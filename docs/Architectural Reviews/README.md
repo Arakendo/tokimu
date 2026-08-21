@@ -264,3 +264,7 @@ across unrelated decisions.
   set-scoped atomic texture-content replacement while meshes, descriptor
   changes, broad dynamic-resource vocabulary, and physical reclamation remain
   outside the contract
+- [AR-0034: CGM Semantic Lowering Boundary](AR-0034-cgm-semantic-lowering-boundary.md)
+  — Incubating; CGM reaches a source-to-vector boundary, while explicit paint,
+  edge, and enabled rectangular clipping semantics require evidence before mesh
+  realization or any shared-contract change

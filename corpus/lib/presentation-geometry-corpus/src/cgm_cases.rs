@@ -16,6 +16,10 @@ use cgm_corpus::{
 };
 
 pub fn run_cgm_case(case: CgmCase) -> CaseReport {
+    run_cgm_case_from_path(case, fixture_path(case.file_name))
+}
+
+fn run_cgm_case_from_path(case: CgmCase, source_path: PathBuf) -> CaseReport {
     let mut report = CaseReport {
         id: case.id.to_owned(),
         producer: "cgm/webcgm".to_owned(),
@@ -28,18 +32,15 @@ pub fn run_cgm_case(case: CgmCase) -> CaseReport {
         diagnostics: Vec::new(),
     };
 
-    let inspection =
-        match inspect_binary_cgm_file(fixture_path(case.file_name), DecodeLimits::default()) {
-            Ok(inspection) => inspection,
-            Err(error) => {
-                let message = format!("CGM decode failed: {error}");
-                report
-                    .stages
-                    .push(failed_stage(CorpusStage::Vector, &message));
-                report.diagnostics.push(message);
-                return report;
-            }
-        };
+    let inspection = match inspect_binary_cgm_file(source_path, DecodeLimits::default()) {
+        Ok(inspection) => inspection,
+        Err(error) => {
+            let message = format!("CGM decode failed: {error}");
+            report.stages[0] = failed_stage(CorpusStage::Source, &message);
+            report.diagnostics.push(message);
+            return report;
+        }
+    };
     report.stages[0].summary = source_summary(case, &inspection);
     if case.expectation == CgmExpectation::SourceOnly {
         return report;
@@ -215,4 +216,25 @@ fn fixture_path(file_name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10")
         .join(file_name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decode_failure_is_attributed_to_source_before_vector_lowering() {
+        let case = CgmCase::source_only(
+            "cgm/test/missing-source",
+            "missing-source.cgm",
+            "missing source control",
+        );
+        let report = run_cgm_case_from_path(case, PathBuf::from("missing-source.cgm"));
+
+        assert_eq!(report.stages.len(), 1);
+        assert_eq!(report.stages[0].stage, CorpusStage::Source);
+        assert_eq!(report.stages[0].status, StageStatus::Failed);
+        assert!(report.stages[0].summary.starts_with("CGM decode failed:"));
+        assert_eq!(report.diagnostics, vec![report.stages[0].summary.clone()]);
+    }
 }

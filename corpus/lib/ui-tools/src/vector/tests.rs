@@ -375,6 +375,24 @@ fn general_fill_preserves_self_intersecting_font_outline_extents() {
 }
 
 #[test]
+fn general_fill_omits_zero_area_halves_at_a_self_intersection() {
+    let path = VectorPath::new(vec![VectorContour::new(
+        vec![[0.45, 0.7], [0.55, 0.9], [0.4, 0.9], [0.6, 0.7]],
+        true,
+    )]);
+
+    let triangles = tessellate_general_fill_with_rule(&path, VectorFillRule::NonZero)
+        .expect("self-intersecting contour should retain its two filled lobes");
+
+    assert_eq!(triangles.len(), 6, "the two lobes should be two triangles");
+    assert!(triangles.chunks_exact(3).all(|triangle| {
+        let twice_area = (triangle[1][0] - triangle[0][0]) * (triangle[2][1] - triangle[0][1])
+            - (triangle[1][1] - triangle[0][1]) * (triangle[2][0] - triangle[0][0]);
+        twice_area.abs() > f32::EPSILON
+    }));
+}
+
+#[test]
 fn general_fill_tessellates_a_counter_with_multiple_contours() {
     let path = VectorPath::new(vec![
         VectorContour::new(vec![[0.0, 0.0], [4.0, 0.0], [4.0, 4.0], [0.0, 4.0]], true),

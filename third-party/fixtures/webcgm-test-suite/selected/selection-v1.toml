@@ -176,6 +176,18 @@ reason = "Stateful clipping through the provider-neutral clipping boundary."
 expected = "deferred-clipping"
 
 [[case]]
+id = "CLIPNG04"
+source = "static10/CLIPNG04.cgm"
+source_sha256 = "d98f90041774e1c8ecece8bdbbcd21fe81a1d7557b85621d891cb76b4257a7ee"
+reference_image = "static10/images/CLIPNG04.png"
+reference_sha256 = "0bfedb9eea5ee45a2fd35e3b979cdd5d1077f5dec91484c019f0bacfa2919453"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["clip-rectangle", "suite-documented-clip-on", "clipped-geometry", "cell-array-boundary"]
+reason = "Pins a suite-documented enabled subset-rectangle witness. The raw indicator is absent and must remain provenance until an importer-owned CGM profile resolves its documented default."
+expected = "source-only-enabled-clipping-boundary"
+
+[[case]]
 id = "CLIPNG02"
 source = "static10/CLIPNG02.cgm"
 source_sha256 = "f0fa8c2255227f99abb53f65d10a9a3740318497f11823189721adb5d576ced7"

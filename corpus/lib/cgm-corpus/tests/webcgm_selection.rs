@@ -1,11 +1,11 @@
-use std::path::PathBuf;
+use std::{collections::BTreeSet, path::PathBuf};
 
 use cgm_corpus::{
     cgm_element_name, inspect_binary_cgm_file, lower_picture_primitives, summarize_diagnostics,
     CgmAttributeValue, CgmClipIndicator, CgmColor, CgmColorSelectionMode, CgmColorValueExtent,
-    CgmEdgeIntent, CgmFillIntent, CgmInteriorStyle, CgmPolygonSetEdgeFlag, CgmPrimitiveKind,
-    CgmPrimitiveTopology, CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent,
-    DecodeLimits, DelimiterElement, ElementSupport,
+    CgmEdgeIntent, CgmFillIntent, CgmInspection, CgmInteriorStyle, CgmPolygonSetEdgeFlag,
+    CgmPrimitiveKind, CgmPrimitiveTopology, CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind,
+    CgmVdcExtent, DecodeLimits, DelimiterElement, ElementSupport,
 };
 
 const SELECTED_CASES: &[&str] = &[
@@ -24,6 +24,7 @@ const SELECTED_CASES: &[&str] = &[
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
     "CLIPNG02.cgm",
+    "CLIPNG04.cgm",
     "APNTXT01.cgm",
     "CHRHGT01.cgm",
     "CHRORI01.cgm",
@@ -58,18 +59,30 @@ fn selected_polybezier_fixture_preserves_cgm_continuity_and_control_points() {
         .primitives
         .iter()
         .filter_map(|primitive| match &primitive.kind {
-            CgmPrimitiveKind::PolyBezier { continuity, points } => Some((*continuity, points)),
+            CgmPrimitiveKind::PolyBezier { continuity, points } => Some((
+                primitive.source_element,
+                primitive.source_offset,
+                *continuity,
+                points.len(),
+            )),
             _ => None,
         })
         .collect::<Vec<_>>();
 
     assert_eq!(
-        records.len(),
-        8,
-        "POLYBZ01 contains eight polybezier records"
+        records,
+        vec![
+            (37, 436, 1, 4),
+            (38, 456, 1, 4),
+            (39, 476, 1, 4),
+            (40, 496, 1, 4),
+            (41, 516, 1, 4),
+            (42, 536, 1, 8),
+            (43, 574, 1, 8),
+            (44, 612, 1, 8),
+        ],
+        "POLYBZ01 must retain ordered source continuity and control-point records"
     );
-    assert!(records.iter().all(|(_, points)| !points.is_empty()));
-    assert!(records.iter().all(|(_, points)| points.len() >= 2));
     assert!(inspection
         .elements
         .iter()
@@ -89,16 +102,21 @@ fn selected_polybezier_comparison_fixture_preserves_multiple_source_records() {
         .primitives
         .iter()
         .filter_map(|primitive| match &primitive.kind {
-            CgmPrimitiveKind::PolyBezier { continuity, points } => Some((*continuity, points)),
+            CgmPrimitiveKind::PolyBezier { continuity, points } => Some((
+                primitive.source_element,
+                primitive.source_offset,
+                *continuity,
+                points.len(),
+            )),
             _ => None,
         })
         .collect::<Vec<_>>();
 
-    assert!(
-        records.len() > 1,
-        "POLYBZ04 should independently exercise multiple polybezier records"
+    assert_eq!(
+        records,
+        vec![(29, 312, 1, 100), (31, 724, 2, 76)],
+        "POLYBZ04 must independently retain both observed source continuity values"
     );
-    assert!(records.iter().all(|(_, points)| points.len() >= 2));
     assert!(inspection
         .elements
         .iter()
@@ -125,6 +143,82 @@ fn fixture(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10")
         .join(name)
+}
+
+fn selection_manifest() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/selected/selection-v1.toml")
+}
+
+fn upstream_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream")
+}
+
+#[test]
+fn selected_fixture_test_inventory_matches_the_pinned_selection_manifest() {
+    let declared = std::fs::read_to_string(selection_manifest())
+        .expect("read the pinned WebCGM selection manifest")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("id = \"")?.strip_suffix('\"'))
+        .map(|id| format!("{id}.cgm"))
+        .collect::<Vec<_>>();
+    let declared_unique = declared.iter().cloned().collect::<BTreeSet<_>>();
+    assert_eq!(
+        declared.len(),
+        declared_unique.len(),
+        "the pinned selection manifest must not name a fixture twice"
+    );
+    let exercised = SELECTED_CASES
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect::<Vec<_>>();
+    let exercised_unique = exercised.iter().cloned().collect::<BTreeSet<_>>();
+    assert_eq!(
+        exercised.len(),
+        exercised_unique.len(),
+        "the importer provenance sweep must not exercise one selected fixture twice"
+    );
+
+    assert_eq!(
+        declared_unique, exercised_unique,
+        "the full importer provenance sweep must cover every selected upstream fixture exactly once"
+    );
+    assert!(
+        SELECTED_CASES.iter().all(|name| fixture(name).is_file()),
+        "each selected fixture must still resolve under the pinned upstream tree"
+    );
+}
+
+#[test]
+fn pinned_selection_retains_one_existing_upstream_reference_image_per_case() {
+    let manifest = std::fs::read_to_string(selection_manifest())
+        .expect("read the pinned WebCGM selection manifest");
+    let selections = manifest
+        .split("[[case]]")
+        .skip(1)
+        .map(|case| {
+            let value = |key| {
+                case.lines()
+                    .find_map(|line| line.trim().strip_prefix(key)?.strip_suffix('\"'))
+                    .unwrap_or_else(|| panic!("selected case must declare {key}"))
+            };
+            (
+                value("id = \"").to_owned(),
+                value("source = \"").to_owned(),
+                value("reference_image = \"").to_owned(),
+            )
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(selections.len(), SELECTED_CASES.len());
+    for (id, source, reference_image) in selections {
+        assert_eq!(source, format!("static10/{id}.cgm"));
+        assert!(
+            upstream_root().join(&reference_image).is_file(),
+            "{id} must retain an existing upstream reference image at {reference_image}"
+        );
+    }
 }
 
 #[test]
@@ -200,6 +294,175 @@ fn every_selected_binary_fixture_reaches_a_complete_lifecycle() {
             "{name} should contain at most two bytes of record padding"
         );
     }
+}
+
+#[test]
+fn preserved_source_records_retain_exact_binary_element_provenance() {
+    for name in SELECTED_CASES {
+        let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
+            .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
+
+        for picture in &inspection.pictures {
+            for attribute in &picture.attributes {
+                assert_record_source(
+                    &inspection,
+                    name,
+                    "attribute",
+                    attribute.source_element,
+                    attribute.source_offset,
+                    ElementSupport::Attribute,
+                );
+                assert_record_in_picture_body(
+                    name,
+                    "attribute",
+                    attribute.source_element,
+                    picture.begin_element,
+                    picture.body_element,
+                    picture.end_element,
+                );
+            }
+            for primitive in &picture.primitives {
+                assert_record_source(
+                    &inspection,
+                    name,
+                    "primitive",
+                    primitive.source_element,
+                    primitive.source_offset,
+                    ElementSupport::Primitive,
+                );
+                assert_record_in_picture_body(
+                    name,
+                    "primitive",
+                    primitive.source_element,
+                    picture.begin_element,
+                    picture.body_element,
+                    picture.end_element,
+                );
+                assert!(
+                    primitive.attribute_count <= picture.attributes.len(),
+                    "{name} primitive at element {} claims {} attributes but picture contains {}",
+                    primitive.source_element,
+                    primitive.attribute_count,
+                    picture.attributes.len(),
+                );
+                assert!(
+                    picture.attributes[..primitive.attribute_count]
+                        .iter()
+                        .all(|attribute| attribute.source_element < primitive.source_element),
+                    "{name} primitive at element {} must retain only earlier attribute mutations",
+                    primitive.source_element,
+                );
+            }
+            for text in &picture.text_records {
+                assert_record_source(
+                    &inspection,
+                    name,
+                    "text record",
+                    text.source_element,
+                    text.source_offset,
+                    ElementSupport::Text,
+                );
+                assert_record_in_picture_body(
+                    name,
+                    "text record",
+                    text.source_element,
+                    picture.begin_element,
+                    picture.body_element,
+                    picture.end_element,
+                );
+                assert!(
+                    text.attribute_count <= picture.attributes.len(),
+                    "{name} text record at element {} claims {} attributes but picture contains {}",
+                    text.source_element,
+                    text.attribute_count,
+                    picture.attributes.len(),
+                );
+                assert!(
+                    picture.attributes[..text.attribute_count]
+                        .iter()
+                        .all(|attribute| attribute.source_element < text.source_element),
+                    "{name} text record at element {} must retain only earlier attribute mutations",
+                    text.source_element,
+                );
+            }
+            for cell_array in &picture.cell_arrays {
+                assert_record_source(
+                    &inspection,
+                    name,
+                    "cell array",
+                    cell_array.source_element,
+                    cell_array.source_offset,
+                    ElementSupport::Raster,
+                );
+                assert_record_in_picture_body(
+                    name,
+                    "cell array",
+                    cell_array.source_element,
+                    picture.begin_element,
+                    picture.body_element,
+                    picture.end_element,
+                );
+                assert!(
+                    cell_array.attribute_count <= picture.attributes.len(),
+                    "{name} cell array at element {} claims {} attributes but picture contains {}",
+                    cell_array.source_element,
+                    cell_array.attribute_count,
+                    picture.attributes.len(),
+                );
+                assert!(
+                    picture.attributes[..cell_array.attribute_count]
+                        .iter()
+                        .all(|attribute| attribute.source_element < cell_array.source_element),
+                    "{name} cell array at element {} must retain only earlier attribute mutations",
+                    cell_array.source_element,
+                );
+            }
+        }
+    }
+}
+
+fn assert_record_source(
+    inspection: &CgmInspection,
+    fixture_name: &str,
+    record_kind: &str,
+    source_element: usize,
+    source_offset: usize,
+    expected_support: ElementSupport,
+) {
+    let element = inspection
+        .elements
+        .iter()
+        .find(|element| element.index == source_element)
+        .unwrap_or_else(|| {
+            panic!(
+                "{fixture_name} {record_kind} references missing source element {source_element}"
+            )
+        });
+    assert_eq!(
+        element.source_offset, source_offset,
+        "{fixture_name} {record_kind} source offset must identify its exact binary element"
+    );
+    assert_eq!(
+        element.support, expected_support,
+        "{fixture_name} {record_kind} must retain its importer-owned element classification"
+    );
+}
+
+fn assert_record_in_picture_body(
+    fixture_name: &str,
+    record_kind: &str,
+    source_element: usize,
+    picture_begin: usize,
+    picture_body: Option<usize>,
+    picture_end: usize,
+) {
+    let body = picture_body.unwrap_or_else(|| {
+        panic!("{fixture_name} picture with a {record_kind} must have a picture body")
+    });
+    assert!(
+        picture_begin < body && body < source_element && source_element < picture_end,
+        "{fixture_name} {record_kind} element {source_element} must remain within its picture body ({picture_begin} < {body} < record < {picture_end})",
+    );
 }
 
 #[test]
@@ -631,10 +894,64 @@ fn polygon_set_records_and_clipping_controls_remain_explicit_source_state() {
         .first()
         .expect("CLIPNG02 should contain a picture");
     assert!(additional_picture.controls.clip_rectangle.is_some());
+    assert_eq!(
+        additional_picture.controls.clip_indicator,
+        None,
+        "CLIPNG02 has no explicit binary indicator record; its suite-described ON state requires a deferred CGM default interpretation"
+    );
     assert!(additional_picture.primitives.iter().all(|primitive| {
         primitive.controls.clip_rectangle.is_some()
             && primitive.controls.clip_indicator != Some(CgmClipIndicator::On)
     }));
+
+    let subset = inspect_binary_cgm_file(fixture("CLIPNG04.cgm"), DecodeLimits::default())
+        .expect("subset clipping witness should inspect");
+    let subset_picture = subset
+        .pictures
+        .first()
+        .expect("CLIPNG04 should contain a picture");
+    assert_eq!(
+        subset_picture.controls.clip_indicator,
+        None,
+        "CLIPNG04 also omits an explicit indicator record; its suite-documented ON state requires deferred CGM default interpretation"
+    );
+    assert_eq!(
+        subset_picture.controls.clip_rectangle,
+        Some(CgmVdcExtent {
+            first: [0, 0],
+            second: [1000, 1000],
+        }),
+        "the final picture control is full extent after the subset-controlled primitives"
+    );
+    let active_subset = Some(CgmVdcExtent {
+        first: [175, 250],
+        second: [750, 950],
+    });
+    let subset_primitives = subset_picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 37 | 40))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        subset_primitives.len(),
+        2,
+        "CLIPNG04 must retain both graphics primitives authored under the subset control"
+    );
+    assert!(
+        subset_primitives.iter().all(|primitive| {
+            primitive.controls.clip_rectangle == active_subset
+                && primitive.controls.clip_indicator.is_none()
+        }),
+        "CLIPNG04 must retain the subset control on its affected primitive snapshots"
+    );
+    assert!(
+        subset_picture.cell_arrays.iter().any(|cell_array| {
+            cell_array.source_element == 41
+                && cell_array.controls.clip_rectangle == active_subset
+                && cell_array.controls.clip_indicator.is_none()
+        }),
+        "CLIPNG04 must retain the subset control on its affected cell-array snapshot"
+    );
 }
 
 #[test]

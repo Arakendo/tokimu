@@ -45,5 +45,13 @@ The current profile admits only binary encoding. Unknown elements remain
 visible as structured diagnostics carrying class, element ID, picture, and
 source offset.
 
+Every retained attribute, primitive, text record, and cell-array header keeps
+the exact source element index and byte offset that produced it. Selected-fixture
+regression coverage verifies that those records remain within their owning
+picture body, retain the corresponding importer-owned element classification,
+and observe only the earlier attribute mutations named by their snapshot count.
+This is source-provenance evidence for diagnostics and later lowering; it does
+not make source elements part of provider-neutral vector contracts.
+
 See `docs/Libraries/cgm-corpus-testing.md` for the corpus plan, fixture
 provenance, selection policy, and graduation criteria.

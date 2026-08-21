@@ -1,5 +1,11 @@
 use super::*;
 use crate::cases::{CgmExpectation, CGM_SOURCE_STAGES, CGM_STAGES};
+use cgm_corpus::{
+    inspect_binary_cgm_file, lower_picture_primitives, CgmFillIntent, CgmPrimitiveTopology,
+    DecodeLimits, ElementSupport,
+};
+use std::collections::BTreeSet;
+use ui_tools::{tessellate_general_fill_with_rule, VectorFillRule};
 
 #[test]
 fn initial_cases_are_deterministic_and_stage_order_is_stable() {
@@ -151,7 +157,7 @@ fn ui_cases_have_stable_ids() {
 
 #[test]
 fn cgm_cases_are_registered_at_their_honest_stage_boundary() {
-    assert_eq!(cgm_cases().len(), 26);
+    assert_eq!(cgm_cases().len(), 27);
     for case in cgm_cases() {
         let corpus_case = CorpusCase::Cgm(*case);
         assert!(all_cases().contains(&corpus_case));
@@ -171,6 +177,128 @@ fn cgm_cases_are_registered_at_their_honest_stage_boundary() {
                 report.stages[1].status,
                 StageStatus::Ready | StageStatus::ExpectedFailure
             ));
+        }
+    }
+}
+
+#[test]
+fn cgm_runner_registration_matches_the_pinned_selected_source_inventory() {
+    let manifest = std::fs::read_to_string(
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../third-party/fixtures/webcgm-test-suite/selected/selection-v1.toml"),
+    )
+    .expect("read the pinned WebCGM selection manifest");
+    let selected_sources = manifest
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("source = \"")?.strip_suffix('\"'))
+        .filter_map(|source| {
+            std::path::Path::new(source)
+                .file_name()
+                .and_then(|file_name| file_name.to_str())
+                .map(str::to_owned)
+        })
+        .collect::<BTreeSet<_>>();
+    let registered_sources = cgm_cases()
+        .iter()
+        .map(|case| case.file_name.to_owned())
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(selected_sources.len(), 27);
+    assert_eq!(registered_sources.len(), cgm_cases().len());
+    assert_eq!(registered_sources, selected_sources);
+}
+
+#[test]
+fn cgm_intstl01_solid_fill_probe_locates_self_intersection_without_degenerate_output() {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/INTSTL01.cgm");
+    let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+        .expect("INTSTL01 should remain inspectable");
+    let primitives = lower_picture_primitives(&inspection.pictures[0])
+        .expect("INTSTL01 should remain vector-lowerable");
+
+    let mut triangle_count = 0;
+    let mut self_intersecting_sources = Vec::new();
+    let mut degenerate_by_source = Vec::new();
+    for primitive in primitives
+        .iter()
+        .filter(|primitive| primitive.presentation.fill == CgmFillIntent::SourceSolid)
+    {
+        let triangles = tessellate_general_fill_with_rule(&primitive.path, VectorFillRule::NonZero)
+            .expect("explicit-source-solid primitive should reach the shared fill probe");
+        let degenerate = triangles
+            .chunks_exact(3)
+            .filter(|triangle| crate::geometry::triangle_area(triangle) <= f32::EPSILON)
+            .count();
+        triangle_count += triangles.len() / 3;
+        let points = &primitive.path.contours[0].points;
+        if points == &[[0.45, 0.7], [0.55, 0.9], [0.4, 0.9], [0.6, 0.7]] {
+            self_intersecting_sources.push((primitive.source_element, primitive.source_offset));
+        }
+        if degenerate != 0 {
+            degenerate_by_source.push((primitive.source_element, primitive.source_offset));
+        }
+    }
+
+    assert_eq!(triangle_count, 68, "shared tessellation inventory changed");
+    assert_eq!(self_intersecting_sources, vec![(35, 350)]);
+    assert!(
+        degenerate_by_source.is_empty(),
+        "shared fill output must not contain degenerate triangles: {degenerate_by_source:?}"
+    );
+}
+
+#[test]
+fn admitted_cgm_vector_cases_preserve_structural_geometry_and_source_identity() {
+    for case in cgm_cases()
+        .iter()
+        .copied()
+        .filter(|case| case.expectation == CgmExpectation::VectorPass)
+    {
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10")
+            .join(case.file_name);
+        let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+            .unwrap_or_else(|error| panic!("{} should inspect: {error}", case.file_name));
+        let picture = inspection
+            .pictures
+            .first()
+            .unwrap_or_else(|| panic!("{} should contain a picture", case.file_name));
+        let primitives = lower_picture_primitives(picture)
+            .unwrap_or_else(|error| panic!("{} should lower: {error}", case.file_name));
+
+        assert!(
+            !primitives.is_empty(),
+            "{} must retain at least one admitted source primitive",
+            case.file_name
+        );
+        for primitive in primitives {
+            let source = inspection
+                .elements
+                .get(primitive.source_element)
+                .unwrap_or_else(|| panic!("{} lowered an unknown source element", case.file_name));
+            assert_eq!(source.source_offset, primitive.source_offset);
+            assert_eq!(source.support, ElementSupport::Primitive);
+            assert!(primitive.path.is_finite());
+            assert!(primitive.path.bounds().is_some());
+            assert!(!primitive.path.contours.is_empty());
+
+            for contour in &primitive.path.contours {
+                match primitive.topology {
+                    CgmPrimitiveTopology::Open => {
+                        assert!(!contour.closed);
+                        assert!(contour.points.len() >= 2);
+                    }
+                    CgmPrimitiveTopology::Closed => {
+                        assert!(contour.closed);
+                        assert!(contour.points.len() >= 3);
+                    }
+                }
+                assert!(contour
+                    .points
+                    .iter()
+                    .all(|point| point[0].is_finite() && point[1].is_finite()));
+            }
         }
     }
 }
@@ -316,7 +444,8 @@ fn cgm_vector_artifacts_emit_repeatable_structural_fingerprints() {
 #[test]
 fn cgm_source_only_artifact_writing_clears_stale_downstream_evidence() {
     let source_only = cgm_cases()[0];
-    let root = std::path::PathBuf::from("target/presentation-geometry-corpus").join(source_only.id);
+    let root = std::path::PathBuf::from("target/presentation-geometry-corpus")
+        .join("test-stale-source-only-artifacts");
     std::fs::create_dir_all(&root).expect("create source-only artifact directory");
     for file_name in [
         "vector.json",
@@ -331,7 +460,8 @@ fn cgm_source_only_artifact_writing_clears_stale_downstream_evidence() {
             .unwrap_or_else(|error| panic!("seed stale {file_name}: {error}"));
     }
 
-    let root = crate::write_cgm_artifacts(source_only).expect("write source-only CGM artifacts");
+    let root = crate::cgm_artifacts::write_cgm_artifacts_at_root(source_only, root)
+        .expect("write isolated source-only CGM artifacts");
     assert!(!root.join("vector.json").exists());
     assert!(!root.join("vector-fingerprint.json").exists());
     assert!(!root.join("mesh.json").exists());
@@ -348,14 +478,16 @@ fn cgm_vector_artifact_writing_clears_stale_mesh_evidence() {
         .copied()
         .find(|case| case.id == "cgm/webcgm/interior-style")
         .expect("interior-style case should be registered");
-    let root = std::path::PathBuf::from("target/presentation-geometry-corpus").join(vector_case.id);
+    let root = std::path::PathBuf::from("target/presentation-geometry-corpus")
+        .join("test-stale-vector-artifacts");
     std::fs::create_dir_all(&root).expect("create vector artifact directory");
     for file_name in ["mesh.json", "mesh-fingerprint.json", "mesh.svg"] {
         std::fs::write(root.join(file_name), "stale")
             .unwrap_or_else(|error| panic!("seed stale {file_name}: {error}"));
     }
 
-    let root = crate::write_cgm_artifacts(vector_case).expect("write CGM vector artifacts");
+    let root = crate::cgm_artifacts::write_cgm_artifacts_at_root(vector_case, root)
+        .expect("write isolated CGM vector artifacts");
     assert!(root.join("vector.json").is_file());
     assert!(root.join("vector-fingerprint.json").is_file());
     assert!(!root.join("mesh.json").exists());

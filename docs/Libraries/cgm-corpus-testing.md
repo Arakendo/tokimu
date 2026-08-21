@@ -5,11 +5,11 @@
 As of 2026-07-28, acquisition, v1 selection, and the first bounded binary
 inspection slice are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
 the dated OASIS archive with provenance, exact archive and selected-case
-hashes, a generated inventory, and a 26-case geometry-first selection. Offline
+hashes, a generated inventory, and a 27-case geometry-first selection. Offline
 verification reproduces 955 files, 353 CGM files, 341 reference PNGs, and all
-26 selected cases. The example-side `cgm-corpus` library decodes binary element
+27 selected cases. The example-side `cgm-corpus` library decodes binary element
 framing, metafile/picture lifecycle, and the initial VDC descriptor profile for
-all 26 selected fixtures. The resolved profile preserves integer VDC type and
+all 27 selected fixtures. The resolved profile preserves integer VDC type and
 precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
 source-ordered VDC extent, explicit selected line/fill/edge attribute
 mutations, and picture-body clipping controls. Every decoded primitive carries
@@ -67,10 +67,10 @@ reports 31 finite open paths; and `cgm/webcgm/elliptical-arc` reports 55. This
 is structural source-to-vector evidence only; it is not CGM fill, stroke,
 mesh, or image evidence.
 
-All 26 selected fixtures are now registered in the runner at their honest
+All 27 selected fixtures are now registered in the runner at their honest
 stage boundary. `ALLELM01` stops at `source` as broad lifecycle and element
 inventory evidence, while `VDCEXT01` stops at `source` as VDC descriptor
-evidence. `CLIPNG02`, `APNTXT01`, `CHRHGT01`, `CHRORI01`, `TXTALN01`,
+evidence. `CLIPNG02`, `CLIPNG04`, `APNTXT01`, `CHRHGT01`, `CHRORI01`, `TXTALN01`,
 `CHRSPA01`, `TXTPTH01`, and `CELARY01` are also source-only because they
 currently exercise clip-control, text, and raster boundaries rather than
 admitted vector behavior. `APNTXT01`
@@ -83,11 +83,12 @@ source values. This is not a claim of font selection, shaping, layout, glyph
 generation, glyph placement, or renderer text output.
 `POLYBZ01` and `POLYBZ04` are source-only curve-boundary evidence. Their
 class-4, element-26 records preserve the CGM continuity indicator and integer
-VDC control-point sequence, with `POLYBZ01` contributing eight records and
-`POLYBZ04` independently exercising multiple records. Neither lowers to
-generic cubic segments yet: record-to-segment continuity behavior now has two
-source witnesses, but still needs a deliberate source-to-vector policy before
-it can enter the shared presentation-geometry contract.
+VDC control-point sequence. `POLYBZ01` contributes eight ordered continuity-1
+records; independent `POLYBZ04` supplies both observed source values,
+continuity-1 and continuity-2. Neither lowers to generic cubic segments yet:
+these values remain CGM grammar until record-to-segment continuity behavior has
+a deliberate source-to-vector policy before entering the shared
+presentation-geometry contract.
 `CELARY01` similarly preserves a bounded cell-array header: its three VDC
 corners, dimensions, local colour precision, representation, active state, and
 encoded payload size. This is source-raster evidence only; it does not decode
@@ -104,14 +105,40 @@ are observations of CGM
 source state, not claims that the shared vector layer has resolved CGM paint,
 clipping, or coordinate-normalization behavior. `CLIPNG01` records nine
 primitives with an inherited clip rectangle and an explicit `OFF` indicator;
-`CLIPNG02` broadens that source-only evidence with inherited rectangles but no
-enabled indicator. Neither fixture is admitted as clipping-execution evidence,
-and their vector stages still report only finite provider-neutral paths.
+`CLIPNG02` broadens that source-only evidence with an inherited rectangle but
+no explicit binary indicator record. FIPS PUB 128 Appendix E.4.4 documents
+that the CGM `CLIP INDICATOR` default is `on`, matching the pinned suite's
+documented `on` state. `CLIPNG04` is a separate source-only enabled-clipping
+witness: suite metadata documents `ON` and an authored subset rectangle, while
+the binary retains the rectangle but also omits an explicit indicator. The raw
+omission remains provenance; a later CGM-profile resolver may derive effective
+`On` before handing a generic rectangle to presentation geometry. Its intended
+clipped primitives and cell-array boundary remain source evidence only. None
+of the three fixtures is admitted as clipping-execution evidence, and their
+vector stages still report only finite provider-neutral paths.
 
 `PLGSET01` is also registered as an expected source-to-vector boundary. It
 retains its six source point/edge records, then reports
 `polygon-set point/flag topology` as an intentional unsupported lowering
 instead of being silently omitted or coerced into an ordinary polygon.
+
+The remaining paint, edge, clipping, and mesh question is recorded in
+`AR-0034-cgm-semantic-lowering-boundary.md`. The review is incubating rather
+than a new shared contract: the selected clip fixtures preserve the evidence
+needed to resolve effective enabled clipping at the CGM boundary, but
+`CLIPNG04` has visible edges and therefore is not the proposed explicit
+solid-fill/no-edge composite profile. Bundles, palette behavior, edge
+realization, mesh attribution, and clip execution remain CGM-owned or
+unadmitted interpretation. No CGM mesh or image output may be represented as
+admitted while that review remains open.
+
+A corpus-private scan of all 353 pinned upstream CGM files found no
+successfully inspected primitive that simultaneously carries closed geometry,
+explicit solid fill, an explicitly resolvable colour, explicit hidden edge,
+and a non-`OFF` clip rectangle. The next lowering experiment therefore cannot
+quietly stitch `INTSTL01` paint/edge state and `CLIPNG04` clipping state into a
+fictional source primitive. It must either retain those fixtures as separate
+controls or acquire a genuine composite witness.
 
 Each passing CGM corpus invocation now writes `source.cgm`, `cgm.json`, and
 `graph.json` below `target/presentation-geometry-corpus/<case-id>/`. A
@@ -139,12 +166,18 @@ Source-only and expected-boundary rewrites also clear every stale vector, mesh,
 and image artifact, so an earlier capability experiment cannot make a deferred
 case appear renderable.
 
-An explicit-solid-fill probe on `INTSTL01.cgm` was intentionally stopped before
-mesh admission. Its source state can resolve an authored solid interior and
-indexed fill colour, but the shared nonzero fill tessellator produced 70
-triangles including two zero-area triangles. The fixture therefore remains an
-honest source-to-vector case. This is retained as a targeted shared
-vector/fill diagnostic, not normalized away as a CGM rendering success.
+An explicit-solid-fill probe on `INTSTL01.cgm` remains intentionally stopped
+before mesh admission. The probe identified one authored self-intersecting
+polygon (source element 35 at byte offset 350) rather than a CGM decode or
+lowering defect. Its intersection creates a zero-width edge of each scanline
+band; the shared nonzero fill tessellator previously emitted that collapsed
+half as two zero-area triangles. The shared tessellator now omits only those
+empty halves, retaining the two legitimate lobes: the probe deterministically
+produces 68 finite, non-degenerate triangles. `INTSTL01` remains an honest
+source-to-vector case because CGM paint and edge intent are still source
+semantics, not provider-neutral mesh/rendering policy. This is retained as a
+targeted shared vector/fill regression, not normalized into CGM rendering
+success.
 These artifacts preserve the pinned source hash, decoder counts, normalization
 and flattening identity, and the first intentional boundary at which the
 pipeline stops.
@@ -371,19 +404,19 @@ The current acquisition and selection baseline is:
 341 acquired reference PNG files
 232 published static case IDs
 129 geometry-classified CGM files
-26 selected unmodified static cases
-13 selected geometry-classified cases
-26 lifecycle-decoded cases
-26 corpus-runner cases
-12 source-only corpus-runner cases
+27 selected unmodified static cases
+14 selected geometry-classified cases
+27 lifecycle-decoded cases
+27 corpus-runner cases
+13 source-only corpus-runner cases
 13 source-to-vector corpus-runner passes
 1 expected source-to-vector topology boundary
 0 conformance claims
 ```
 
-The 26 selected cases represent 7.4% of the 353 CGM files in the archive.
+The 27 selected cases represent 7.6% of the 353 CGM files in the archive.
 This is a source-file ratio, not the geometry-selection metric and not a
-conformance score. The 13 selected geometry-classified cases represent 10.1%
+conformance score. The 14 selected geometry-classified cases represent 10.9%
 of the current 129-case geometry denominator; this remains scope evidence,
 not a conformance score.
 
@@ -833,7 +866,10 @@ Acceptance criteria:
       semantics can be preserved.
 - [ ] Clipped output remains within the resolved clip region.
 - [ ] Synthetic diagnostics do not increase upstream coverage.
-- [ ] Geometry failures remain attributable to CGM lowering, vector, or mesh.
+- [~] Source/decode failure is attributed to the source stage before vector
+      lowering, and the explicit polygon-set boundary is attributed to CGM
+      vector lowering. Mesh-stage attribution remains pending because CGM mesh
+      production is intentionally unadmitted.
 
 ### Slice 7: Integrate Mesh And Stage Artifacts
 
@@ -852,12 +888,16 @@ Deliverables:
       identities. Source/vector artifacts record input hash and CGM flattening;
       stroke and tessellator identities remain intentionally unavailable until
       a paint-to-mesh slice is admitted.
-- [ ] Add structural assertions for finite geometry, indices, degenerates,
-      bounds, contours, and components.
-- [ ] Investigate `INTSTL01` explicit-solid-fill degenerates before admitting
-      any CGM mesh artifact. The probe produced 70 nonzero-fill triangles with
-      two zero-area triangles, so its current source-to-vector boundary is
-      intentional.
+- [~] Add structural assertions for finite geometry, indices, degenerates,
+      bounds, contours, and components. Every admitted source-to-vector case
+      now verifies exact primitive provenance, finite geometry and bounds, and
+      source-declared open/closed contour topology. Mesh indices, components,
+      and mesh degenerates remain pending until CGM paint-to-mesh is admitted.
+- [x] Investigate `INTSTL01` explicit-solid-fill degenerates without admitting
+      any CGM mesh artifact. One source self-intersection produced two
+      zero-width scanline halves in the shared tessellator; its generic repair
+      retains 68 finite, non-degenerate triangles. CGM still stops at
+      source-to-vector because paint and edge semantics remain unresolved.
 - [x] Clear stale downstream artifacts after an earlier-stage failure. Source
       and expected-boundary cases remove stale vector, mesh, and image outputs;
       successful vector-only cases also remove stale mesh outputs before
@@ -879,7 +919,11 @@ Deliverables:
 
 - [ ] Save deterministic CPU images through the existing screenshot helper.
 - [ ] Record dimensions, color assumptions, source stage, and image hash.
-- [ ] Associate upstream reference images by case identity when available.
+- [x] Associate upstream reference images by case identity when available.
+      All 27 selected cases retain upstream PNG paths and SHA-256 values in
+      `selection-v1.toml`; `verify-webcgm-corpus.ps1` verifies that reference
+      provenance beside the pinned source corpus. These images remain upstream
+      reference evidence, never generated Tokimu output.
 - [ ] Add optional manual native-window screenshots as separately labeled
       evidence.
 - [ ] Evaluate differential image comparison only after structural stages are
@@ -916,7 +960,7 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Record whether CGM is a genuinely independent producer of the shared
+- [~] Record whether CGM is a genuinely independent producer of the shared
       presentation-geometry boundary.
 - [ ] Record whether native curve ownership remains importer-side or gains new
       pressure for shared curve representation.
@@ -928,6 +972,10 @@ Deliverables:
       findings.
 - [ ] Update the SDD, roadmap, Architectural Review, or ADR only when observed
       evidence changes an accepted boundary.
+
+`AR-0034` now records the current semantic-lowering question. It confirms CGM
+as independent source-to-vector pressure but withholds any conclusion about
+paint, edge, clipping, mesh, capability promotion, or shared-contract change.
 
 Acceptance criteria:
 

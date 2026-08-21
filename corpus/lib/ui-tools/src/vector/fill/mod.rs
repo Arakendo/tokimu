@@ -467,14 +467,25 @@ fn tessellate_intersecting_single_contour(
                     let lower_right = x_at_y(crossing.start, crossing.end, bottom);
                     let upper_left = x_at_y(left.start, left.end, top);
                     let upper_right = x_at_y(crossing.start, crossing.end, top);
-                    triangles.extend([
-                        [lower_left, bottom],
-                        [lower_right, bottom],
-                        [upper_right, top],
-                        [lower_left, bottom],
-                        [upper_right, top],
-                        [upper_left, top],
-                    ]);
+                    // A band can collapse to a point at either end where a
+                    // self-intersection meets its scanline.  Its other half
+                    // is still a legitimate triangular lobe; omit only the
+                    // zero-area half rather than emitting it as a degenerate
+                    // triangle for downstream consumers to discover.
+                    if (lower_right - lower_left).abs() > 1.0e-6 {
+                        triangles.extend([
+                            [lower_left, bottom],
+                            [lower_right, bottom],
+                            [upper_right, top],
+                        ]);
+                    }
+                    if (upper_right - upper_left).abs() > 1.0e-6 {
+                        triangles.extend([
+                            [lower_left, bottom],
+                            [upper_right, top],
+                            [upper_left, top],
+                        ]);
+                    }
                 }
                 _ => {}
             }

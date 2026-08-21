@@ -362,7 +362,7 @@ const W3C_SVG_CASES: [W3cSvgCase; 50] = [
 
 const UI_CASES: [UiCase; 1] = [UiCase::new("ui/panel-surface", "default panel surface")];
 
-const CGM_CASES: [CgmCase; 26] = [
+const CGM_CASES: [CgmCase; 27] = [
     CgmCase::source_only(
         "cgm/webcgm/element-inventory",
         "ALLELM01.cgm",
@@ -494,9 +494,14 @@ const CGM_CASES: [CgmCase; 26] = [
         "POLYBZ04.cgm",
         "WebCGM comparison polybezier continuity and control-point source records",
     ),
+    CgmCase::source_only(
+        "cgm/webcgm/enabled-clip-source-boundary",
+        "CLIPNG04.cgm",
+        "WebCGM selected suite-documented enabled subset clip source controls",
+    ),
 ];
 
-const ALL_CASES: [CorpusCase; 88] = [
+const ALL_CASES: [CorpusCase; 89] = [
     CorpusCase::Glyph(GLYPH_CASES[0]),
     CorpusCase::Glyph(GLYPH_CASES[1]),
     CorpusCase::Glyph(GLYPH_CASES[2]),
@@ -585,6 +590,7 @@ const ALL_CASES: [CorpusCase; 88] = [
     CorpusCase::Cgm(CGM_CASES[23]),
     CorpusCase::Cgm(CGM_CASES[24]),
     CorpusCase::Cgm(CGM_CASES[25]),
+    CorpusCase::Cgm(CGM_CASES[26]),
 ];
 
 #[cfg(test)]

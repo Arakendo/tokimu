@@ -25,6 +25,18 @@ use crate::{
 /// case. Mesh artifacts are intentionally omitted until the source adapter can
 /// resolve CGM fill and edge intent without guessing standard defaults.
 pub fn write_cgm_artifacts(case: CgmCase) -> Result<PathBuf, String> {
+    write_cgm_artifacts_at_root(
+        case,
+        PathBuf::from("target/presentation-geometry-corpus").join(case.id),
+    )
+}
+
+/// Writes one CGM case into a caller-selected artifact root.
+///
+/// Production callers use [`write_cgm_artifacts`]. The narrower entry point
+/// lets corpus tests isolate intentionally seeded stale artifacts rather than
+/// racing the canonical per-case target directory.
+pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Result<PathBuf, String> {
     let source_path = fixture_path(case.file_name);
     let source = fs::read(&source_path)
         .map_err(|error| format!("read CGM fixture {}: {error}", source_path.display()))?;
@@ -34,7 +46,6 @@ pub fn write_cgm_artifacts(case: CgmCase) -> Result<PathBuf, String> {
         .pictures
         .first()
         .ok_or_else(|| format!("CGM fixture {} contains no picture", case.file_name))?;
-    let root = PathBuf::from("target/presentation-geometry-corpus").join(case.id);
     fs::create_dir_all(&root).map_err(|error| format!("create artifact directory: {error}"))?;
     let input_hash = format!("fnv1a64:{:016x}", fnv1a64(&source, '\0'));
     let algorithms = ArtifactAlgorithms {
