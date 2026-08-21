@@ -10,8 +10,8 @@ use std::f64::consts::TAU;
 use ui_tools::{VectorContour, VectorPath};
 
 use crate::{
-    CgmError, CgmInteriorStyle, CgmPicture, CgmPictureControlState, CgmPresentationState,
-    CgmPrimitive, CgmPrimitiveKind, CgmResult, CgmVdcExtent,
+    CgmArcClosure, CgmError, CgmInteriorStyle, CgmPicture, CgmPictureControlState,
+    CgmPresentationState, CgmPrimitive, CgmPrimitiveKind, CgmResult, CgmVdcExtent,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -176,6 +176,25 @@ pub fn lower_primitive(
             false,
             CgmPrimitiveTopology::Open,
         ),
+        CgmPrimitiveKind::CircularArcClose {
+            center,
+            start_vector,
+            end_vector,
+            radius,
+            closure,
+        } => (
+            normalize_closed_circular_arc(
+                *center,
+                *start_vector,
+                *end_vector,
+                *radius,
+                *closure,
+                extent,
+                primitive.source_offset,
+            )?,
+            true,
+            CgmPrimitiveTopology::Closed,
+        ),
         CgmPrimitiveKind::EllipticalArc {
             center,
             first_axis,
@@ -194,6 +213,27 @@ pub fn lower_primitive(
             )?,
             false,
             CgmPrimitiveTopology::Open,
+        ),
+        CgmPrimitiveKind::EllipticalArcClose {
+            center,
+            first_axis,
+            second_axis,
+            start_vector,
+            end_vector,
+            closure,
+        } => (
+            normalize_closed_elliptical_arc(
+                *center,
+                *first_axis,
+                *second_axis,
+                *start_vector,
+                *end_vector,
+                *closure,
+                extent,
+                primitive.source_offset,
+            )?,
+            true,
+            CgmPrimitiveTopology::Closed,
         ),
     };
 
@@ -379,6 +419,54 @@ fn normalize_elliptical_arc(
             f64::from(center[1]) + first[1] * angle.cos() + second[1] * angle.sin(),
         ]
     })
+}
+
+fn normalize_closed_circular_arc(
+    center: [i32; 2],
+    start_vector: [i32; 2],
+    end_vector: [i32; 2],
+    radius: i32,
+    closure: CgmArcClosure,
+    extent: CgmVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let mut points = normalize_circular_arc(
+        center,
+        start_vector,
+        end_vector,
+        radius,
+        extent,
+        source_offset,
+    )?;
+    if closure == CgmArcClosure::Pie {
+        points.extend(normalize_points(&[center], extent, source_offset)?);
+    }
+    Ok(points)
+}
+
+fn normalize_closed_elliptical_arc(
+    center: [i32; 2],
+    first_axis: [i32; 2],
+    second_axis: [i32; 2],
+    start_vector: [i32; 2],
+    end_vector: [i32; 2],
+    closure: CgmArcClosure,
+    extent: CgmVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let mut points = normalize_elliptical_arc(
+        center,
+        first_axis,
+        second_axis,
+        start_vector,
+        end_vector,
+        extent,
+        source_offset,
+    )?;
+    if closure == CgmArcClosure::Pie {
+        points.extend(normalize_points(&[center], extent, source_offset)?);
+    }
+    Ok(points)
 }
 
 fn normalize_arc_samples(

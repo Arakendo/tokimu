@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Incubating |
+| Status | Closed -- No shared semantic contract admitted |
 | Opened | 2026-08-21 |
 | Last reviewed | 2026-08-21 |
 | Scope | Presentation-geometry capability / external-format adapter |
@@ -157,30 +157,44 @@ depend on `cgm-corpus`, CGM types, or WebCGM fixtures.
    not authority to reinterpret CGM controls.
 4. The selected clipping fixtures establish the CGM default needed by an
    importer-owned effective-state resolver: absent `CLIP INDICATOR` is `On`
-   for this profile, while explicit `Off` remains `Off`. The resolver remains
-   unimplemented. `CLIPNG04` is a valid enabled-rectangle clipping witness,
+   for this profile, while explicit `Off` remains `Off`. The corpus-private
+   resolver preserves that raw-versus-effective distinction. `CLIPNG04` is a
+   valid enabled-rectangle clipping witness,
    but its visible-edge state excludes it from a no-edge fill profile.
-5. A new shared contract is not yet justified. The first investigation must
-   determine whether existing provider-neutral inputs are sufficient.
+5. No new shared contract is justified for the demonstrated cases; existing
+   provider-neutral inputs are sufficient.
 6. Mesh, image, and reference-PNG comparison remain unadmitted until semantic
    resolution is independently evidenced and stage attribution is complete.
+7. The first control-matrix tests demonstrate that existing generic operations
+   accept the two narrow inputs independently: `INTSTL01` supplies an explicit
+   solid/resolved-colour/hidden-edge fill control to the nonzero tessellator,
+   and `CLIPNG04` supplies a default-resolved enabled rectangle to the generic
+   clip helper. Neither test combines their source semantics or claims a CGM
+   presentation result.
+8. Separate P1 and C1 artifacts retain each source element, raw versus derived
+   clip fact, selected generic operation, output boundary, and excluded source
+   semantics. Their schema serializes an artifact label for CGM edge intent,
+   rather than expanding CGM source types merely to serve JSON diagnostics.
 
 ## Disposition
 
-**Incubating.** Continue CGM source/vector corpus work, but do not create mesh
-output, execute clipping, or add a shared paint/edge API yet. The
-suite-documented subset-rectangle witness is now pinned and its default-state
-rule is evidenced for a future CGM-boundary resolver. Before a composite
-fill-and-clip experiment, select or add an upstream fixture that also has
-explicit solid fill, resolved colour, and explicit no-edge state. Open a
-separate review if that experiment demonstrates that existing fill, edge, or
-clip inputs are insufficient.
+**Closed -- No Change.** Existing provider-neutral fill and rectangular-clip
+operations suffice for the two independently demonstrated, explicitly
+attributed CGM inputs. No shared CGM paint, edge, clip, mesh, or renderer
+contract is admitted. The normal CGM pipeline remains source-to-vector; P1/C1
+are corpus-private generic-operation controls, not a composite CGM rendering
+profile.
+
+Reopen or create a new review only if one genuine source primitive requires a
+causally coupled fill, edge, clip, raster, or other presentation outcome that
+existing provider-neutral operations cannot express without CGM vocabulary.
 
 ## Consequences
 
 - CGM remains an example-side, evidence-producing external-format adapter.
-- The current vector-only artifacts remain the authoritative CGM output.
-- Any future paint-to-mesh experiment must identify its precise CGM source
+- The ordinary CGM pipeline remains source-to-vector. Its separate P1/C1
+  generic-operation controls do not alter that output boundary.
+- Any future CGM paint-to-mesh experiment must identify one precise source
   premise, provider-neutral input, expected stage, and failure containment.
 - Upstream reference images may guide fixture selection or manual inspection,
   but cannot replace source, semantic, vector, or mesh assertions.
@@ -193,21 +207,20 @@ clip inputs are insufficient.
       source/reference hashes and subset rectangle; its omitted binary
       indicator is retained as provenance; the documented CGM default supports
       a later importer-owned effective-`On` resolver.
-- [ ] Write a corpus-private explicit-source paint/edge resolution proposal;
-      distinguish explicit values from CGM defaults, bundles, and missing
-      palette entries.
-- [ ] Select an upstream fixture whose one primitive simultaneously carries
-      explicit solid fill, a resolved explicit colour, explicit hidden edge,
-      and the enabled subset rectangle, or deliberately define a multi-fixture
-      control matrix. The 353-fixture upstream audit found no such single
-      successfully inspected primitive. `INTSTL01` supplies the first three
-      paint/edge facts; `CLIPNG04` supplies enabled subset clipping but has a
-      visible edge.
-- [ ] Test whether one explicit solid-fill, no-edge, enabled-rectangle profile
-      can lower through existing provider-neutral contracts without CGM types.
-- [ ] Add mesh-stage failure attribution before any CGM mesh success claim.
-- [ ] Obtain a second, independent producer or consumer before admitting a new
-      shared fill, edge, or clipping contract.
+- [x] Write and execute a corpus-private explicit-source paint/edge resolution
+      control; distinguish explicit values from CGM defaults, bundles, and
+      missing palette entries.
+- [x] Deliberately define and execute a multi-fixture control matrix after the
+      353-fixture upstream audit found no single composite witness. P1 and C1
+      remain separate and attributable.
+- [x] Test the independent explicit solid-fill/no-edge and
+      enabled-rectangle-clip inputs through existing provider-neutral
+      contracts without CGM types.
+- [x] Retain control-stage output attribution and preserve the normal
+      source-to-vector CGM boundary; no CGM mesh success claim is made.
+- [x] Determine that no new shared fill, edge, or clipping contract is needed
+      for the bounded controls; therefore no additional producer/consumer gate
+      is required for a contract admission that is not proposed.
 
 ## Reopening Triggers
 
@@ -288,6 +301,40 @@ clip inputs are insufficient.
   adapter on stitched source semantics.
 - Resulting ADR or documentation change: none.
 
+### Cycle 5 -- 2026-08-21
+
+- Status entering review: Incubating
+- New evidence: the corpus-private documented-default resolver preserves raw
+  absence and reports effective `On` for `CLIPNG02/04`; explicit `Off` remains
+  effective `Off`. P1 successfully invokes the existing nonzero fill helper
+  only after asserting `INTSTL01` source element 42's source-solid,
+  resolvable-colour, and source-hidden-edge facts. C1 successfully invokes the
+  existing generic rectangle clip helper for `CLIPNG04` source element 40, retains its
+  source-visible edge as unexecuted state, and verifies that clipping trims the
+  rectangle's left side.
+- Findings: existing generic fill and rectangle-clip operations are sufficient
+  for these two independent control inputs. This does not establish a unified
+  CGM paint/clip lowering profile, a CGM mesh artifact, or renderer output.
+- Disposition: remain Incubating; explicit control-stage artifact attribution
+  exists. Keep P1/C1 separate before evaluating broader admission.
+- Resulting ADR or documentation change:
+  `docs/Plans/Standalone/cgm-semantic-lowering-control-matrix.md`.
+
+### Cycle 6 -- 2026-08-21
+
+- Status entering review: Incubating
+- New evidence: P1 and C1 each retain a deterministic JSON control artifact
+  with source element/offset, source versus derived state, generic operation,
+  finite output boundary, and excluded semantics. `CLIPNG01` confirms that
+  explicit `Off` does not execute clipping.
+- Findings: the demonstrated translation boundary needs no new shared semantic
+  contract. CGM-specific default/colour/edge resolution stays importer-owned;
+  shared geometry receives only already-resolved generic inputs.
+- Disposition: Closed -- No Change. Retain existing generic contracts and the
+  normal source-to-vector CGM pipeline. A composite CGM presentation profile
+  remains unadmitted pending a genuine composite source witness.
+- Resulting ADR or documentation change: none.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
@@ -295,6 +342,7 @@ clip inputs are insufficient.
 - `docs/ADR/ADR-0012-supplied-mesh-texture-coordinates-and-sampling-policy.md`
 - `docs/ADR/ADR-0013-textured-surface-alpha-and-depth-policy.md`
 - `docs/Libraries/cgm-corpus-testing.md`
+- `docs/Plans/Standalone/cgm-semantic-lowering-control-matrix.md`
 - [FIPS PUB 128, Appendix E.4.4: CGM clipping default](https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub128.pdf)
 - `corpus/lib/cgm-corpus`
 - `corpus/lib/presentation-geometry-corpus`

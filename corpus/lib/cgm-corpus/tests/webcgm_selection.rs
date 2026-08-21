@@ -2,10 +2,11 @@ use std::{collections::BTreeSet, path::PathBuf};
 
 use cgm_corpus::{
     cgm_element_name, inspect_binary_cgm_file, lower_picture_primitives, summarize_diagnostics,
-    CgmAttributeValue, CgmClipIndicator, CgmColor, CgmColorSelectionMode, CgmColorValueExtent,
-    CgmEdgeIntent, CgmFillIntent, CgmInspection, CgmInteriorStyle, CgmPolygonSetEdgeFlag,
-    CgmPrimitiveKind, CgmPrimitiveTopology, CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind,
-    CgmVdcExtent, DecodeLimits, DelimiterElement, ElementSupport,
+    CgmArcClosure, CgmAttributeValue, CgmClipIndicator, CgmClipIndicatorResolution, CgmColor,
+    CgmColorSelectionMode, CgmColorValueExtent, CgmEdgeIntent, CgmFillIntent, CgmInspection,
+    CgmInteriorStyle, CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology,
+    CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent, DecodeLimits,
+    DelimiterElement, ElementSupport,
 };
 
 const SELECTED_CASES: &[&str] = &[
@@ -45,6 +46,29 @@ fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
     assert_eq!(cgm_element_name(4, 9), "CGM cell array raster primitive");
     assert_eq!(cgm_element_name(4, 26), "CGM polybezier primitive");
     assert_eq!(cgm_element_name(9, 99), "CGM class 9 element 99");
+}
+
+#[test]
+fn closed_circular_arc_fixture_preserves_chord_and_pie_source_selectors() {
+    let inspection = inspect_binary_cgm_file(fixture("CRARCC01.cgm"), DecodeLimits::default())
+        .expect("closed circular-arc fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("CRARCC01 should contain one picture");
+    let closures = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcClose { closure, .. } => Some(closure),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(
+        closures,
+        BTreeSet::from([CgmArcClosure::Chord, CgmArcClosure::Pie])
+    );
 }
 
 #[test]
@@ -903,6 +927,14 @@ fn polygon_set_records_and_clipping_controls_remain_explicit_source_state() {
         primitive.controls.clip_rectangle.is_some()
             && primitive.controls.clip_indicator != Some(CgmClipIndicator::On)
     }));
+    assert!(additional_picture.primitives.iter().all(|primitive| {
+        let effective = primitive
+            .controls
+            .resolve_documented_default_on_clip_indicator();
+        effective.raw.is_none()
+            && effective.effective == CgmClipIndicator::On
+            && effective.resolution == CgmClipIndicatorResolution::DocumentedDefaultOn
+    }));
 
     let subset = inspect_binary_cgm_file(fixture("CLIPNG04.cgm"), DecodeLimits::default())
         .expect("subset clipping witness should inspect");
@@ -944,6 +976,14 @@ fn polygon_set_records_and_clipping_controls_remain_explicit_source_state() {
         }),
         "CLIPNG04 must retain the subset control on its affected primitive snapshots"
     );
+    assert!(subset_primitives.iter().all(|primitive| {
+        let effective = primitive
+            .controls
+            .resolve_documented_default_on_clip_indicator();
+        effective.raw.is_none()
+            && effective.effective == CgmClipIndicator::On
+            && effective.resolution == CgmClipIndicatorResolution::DocumentedDefaultOn
+    }));
     assert!(
         subset_picture.cell_arrays.iter().any(|cell_array| {
             cell_array.source_element == 41

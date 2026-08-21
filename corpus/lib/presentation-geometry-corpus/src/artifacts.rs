@@ -6,8 +6,9 @@
 use serde::Serialize;
 
 use cgm_corpus::{
-    CgmCellArrayRecord, CgmClipIndicator, CgmDeferredFeature, CgmDiagnostic, CgmMetafileDescriptor,
-    CgmPictureControlState, CgmPresentationState, CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
+    CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmDeferredFeature,
+    CgmDiagnostic, CgmMetafileDescriptor, CgmPictureControlState, CgmPresentationState,
+    CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -139,6 +140,30 @@ pub struct CgmSolidFillCandidateArtifact {
     pub source_element: usize,
     pub source_offset: usize,
     pub fill_rgb: [f32; 3],
+}
+
+/// One explicitly bounded CGM semantic-control result.
+///
+/// These artifacts are corpus evidence, not normal CGM pipeline artifacts:
+/// P1 and C1 intentionally originate from different source primitives and
+/// must not be interpreted as a composite CGM presentation result.
+#[derive(Clone, Debug, Serialize)]
+pub struct CgmSemanticControlArtifact {
+    pub metadata: ArtifactEnvelope,
+    pub control: String,
+    pub source_element: usize,
+    pub source_offset: usize,
+    pub source_fill_rgb: Option<[f32; 3]>,
+    /// Corpus artifact label for the CGM-owned source edge intent. This avoids
+    /// making CGM source enums serializable merely for diagnostic formatting.
+    pub source_edge: String,
+    pub raw_clip_indicator: Option<CgmClipIndicator>,
+    pub effective_clip_indicator: Option<CgmClipIndicator>,
+    pub clip_resolution: Option<CgmClipIndicatorResolution>,
+    pub generic_operation: String,
+    pub output_bounds: Option<([f32; 2], [f32; 2])>,
+    pub output_triangle_count: Option<usize>,
+    pub exclusions: Vec<String>,
 }
 
 /// Structural evidence for an SVG fixture that is valid XML but intentionally

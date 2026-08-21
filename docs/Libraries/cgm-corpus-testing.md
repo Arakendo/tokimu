@@ -111,26 +111,35 @@ that the CGM `CLIP INDICATOR` default is `on`, matching the pinned suite's
 documented `on` state. `CLIPNG04` is a separate source-only enabled-clipping
 witness: suite metadata documents `ON` and an authored subset rectangle, while
 the binary retains the rectangle but also omits an explicit indicator. The raw
-omission remains provenance; a later CGM-profile resolver may derive effective
-`On` before handing a generic rectangle to presentation geometry. Its intended
-clipped primitives and cell-array boundary remain source evidence only. None
-of the three fixtures is admitted as clipping-execution evidence, and their
-vector stages still report only finite provider-neutral paths.
+omission remains provenance; the corpus-private CGM-profile resolver may
+derive effective `On` before handing a generic rectangle to the C1 control.
+Its intended clipped primitives and cell-array boundary remain source evidence
+only. No fixture is admitted as ordinary-pipeline clipping execution, and
+their normal vector stages still report only finite provider-neutral paths.
 
 `PLGSET01` is also registered as an expected source-to-vector boundary. It
 retains its six source point/edge records, then reports
 `polygon-set point/flag topology` as an intentional unsupported lowering
 instead of being silently omitted or coerced into an ordinary polygon.
 
-The remaining paint, edge, clipping, and mesh question is recorded in
-`AR-0034-cgm-semantic-lowering-boundary.md`. The review is incubating rather
-than a new shared contract: the selected clip fixtures preserve the evidence
-needed to resolve effective enabled clipping at the CGM boundary, but
-`CLIPNG04` has visible edges and therefore is not the proposed explicit
-solid-fill/no-edge composite profile. Bundles, palette behavior, edge
-realization, mesh attribution, and clip execution remain CGM-owned or
-unadmitted interpretation. No CGM mesh or image output may be represented as
-admitted while that review remains open.
+`AR-0034-cgm-semantic-lowering-boundary.md` is closed with no shared semantic
+contract admitted. The bounded evidence confirms that importer-owned CGM
+resolution can supply already-resolved generic fill or rectangle-clip inputs
+to existing presentation geometry operations. `CLIPNG04` still has a visible
+edge and cannot be joined with the no-edge `INTSTL01` control to claim a
+composite profile. Bundles, palette behavior beyond the selected explicit
+entry, edge realization, raster execution, and composite CGM presentation
+remain CGM-owned or unadmitted interpretation. The ordinary CGM pipeline still
+ends at source-to-vector output; no CGM mesh or image output is admitted.
+
+The first AR-0034 control matrix now writes two separate test artifacts below
+`target/presentation-geometry-corpus/cgm-semantic-controls/`. P1 identifies
+`INTSTL01` element 42's explicit solid, palette-resolved green, hidden-edge
+fill input and its two generic nonzero-fill triangles. C1 identifies
+`CLIPNG04` element 40's raw-absent/documented-default-`ON` clip state and its
+generic clipped-path bounds, while explicitly excluding its visible-edge and
+cell-array semantics. These controls are intentionally not a combined CGM
+render result and do not change the normal source-to-vector CGM artifacts.
 
 A corpus-private scan of all 353 pinned upstream CGM files found no
 successfully inspected primitive that simultaneously carries closed geometry,
@@ -806,8 +815,10 @@ Deliverables:
       from closed fill and edge intent, including explicit visible or hidden
       edges. Raw source colours and widths remain provenance until colour
       normalization, palette, and default-style policy are established.
-- [ ] Reuse shared vector curves, flattening, fill, and stroke contracts where
-      they already exist.
+- [~] Reuse shared vector and flattening contracts where they already exist.
+      The closed P1 control separately reuses existing generic nonzero fill;
+      stroke execution remains unadmitted because no bounded source profile
+      establishes it.
 - [x] Emit `cgm.json` and `vector.json` through the shared corpus artifact
       writer. The records preserve CGM source evidence separately from the
       provider-neutral lowered paths.
@@ -842,7 +853,10 @@ Deliverables:
       conjugate diameters with start/end vectors.
 - [~] Preserve arc direction and closure semantics. The admitted open forms
       sweep counter-clockwise with endpoint-inclusive deterministic samples;
-      arc-close variants remain deferred.
+      arc-close variants remain deferred. The next named source-only expansion
+      is `CRARCC01` / `ELARCC01`: preserve their CGM chord-versus-pie closure
+      selectors before deciding whether each can lower to an existing closed
+      `VectorPath` contour without paint or mesh execution.
 - [~] Preserve one bounded polygon-set source profile. `PLGSET01` now decodes
       its ordered 16-bit VDC point records with explicit `visible`,
       `invisible`, `close-visible`, and `close-invisible` edge semantics.
@@ -850,8 +864,9 @@ Deliverables:
       topology can be modeled without treating it as an ordinary polygon.
 - [~] Preserve one admitted clipping-rectangle profile. `CLIPNG01` decodes
       `CLIP RECTANGLE` and `CLIP INDICATOR` into explicit CGM control state;
-      semantic clipping remains deferred until source paint and edge behavior
-      can lower honestly into a provider-neutral clip contract.
+      C1 separately proves importer-resolved rectangular clipping through the
+      existing generic helper, while ordinary-pipeline clipping remains
+      deferred without a composite source witness.
 - [x] Add focused synthetic cases for ambiguous or malformed boundaries exposed
       by upstream inputs. Partial polygon-set records and unknown clip
       indicators fail during CGM decoding before any vector geometry exists.
@@ -864,12 +879,13 @@ Acceptance criteria:
       endpoints remain inside finite lowered bounds.
 - [x] Polygon-set topology is rejected explicitly until its point/flag
       semantics can be preserved.
-- [ ] Clipped output remains within the resolved clip region.
+- [x] The separate C1 control output remains within its importer-resolved clip
+      region. The ordinary source-to-vector pipeline does not execute clipping.
 - [ ] Synthetic diagnostics do not increase upstream coverage.
-- [~] Source/decode failure is attributed to the source stage before vector
+- [x] Source/decode failure is attributed to the source stage before vector
       lowering, and the explicit polygon-set boundary is attributed to CGM
-      vector lowering. Mesh-stage attribution remains pending because CGM mesh
-      production is intentionally unadmitted.
+      vector lowering. P1/C1 retain separate generic-operation attribution;
+      the ordinary pipeline correctly reports no CGM mesh production.
 
 ### Slice 7: Integrate Mesh And Stage Artifacts
 
@@ -897,7 +913,8 @@ Deliverables:
       any CGM mesh artifact. One source self-intersection produced two
       zero-width scanline halves in the shared tessellator; its generic repair
       retains 68 finite, non-degenerate triangles. CGM still stops at
-      source-to-vector because paint and edge semantics remain unresolved.
+      source-to-vector because a composite CGM paint-and-edge profile remains
+      unadmitted.
 - [x] Clear stale downstream artifacts after an earlier-stage failure. Source
       and expected-boundary cases remove stale vector, mesh, and image outputs;
       successful vector-only cases also remove stale mesh outputs before
@@ -905,7 +922,9 @@ Deliverables:
 
 Acceptance criteria:
 
-- [ ] At least one open stroke and one closed fill reach finite mesh evidence.
+- [~] P1 retains finite generic closed-fill control geometry. No open-stroke
+      or composite CGM mesh result is admitted, so this criterion remains
+      incomplete for the ordinary CGM pipeline.
 - [x] The first intentional downstream boundary is visible in `graph.json`.
       Current cases end at provider-neutral vectors and label mesh as an
       expected non-production state; a full failure report remains pending.
@@ -973,18 +992,21 @@ Deliverables:
 - [ ] Update the SDD, roadmap, Architectural Review, or ADR only when observed
       evidence changes an accepted boundary.
 
-`AR-0034` now records the current semantic-lowering question. It confirms CGM
-as independent source-to-vector pressure but withholds any conclusion about
-paint, edge, clipping, mesh, capability promotion, or shared-contract change.
+`AR-0034` confirms CGM as independent source-to-vector pressure and closes
+with no shared-contract change. It demonstrates separate importer-resolved
+paint and clipping controls through existing generic operations, while
+withholding a composite profile, edge execution, raster execution, CGM mesh,
+and capability-promotion claims.
 
 Acceptance criteria:
 
-- [ ] The review distinguishes source-format support from geometry capability
+- [x] The review distinguishes source-format support from geometry capability
       evidence.
-- [ ] At least two independent producers share every proposed promoted contract.
-- [ ] No crate is promoted solely because the fixture corpus exists.
-- [ ] Deferred text, raster, interaction, encoding, and profile questions remain
-      documented.
+- [x] No shared contract is proposed; the independent-producer promotion gate
+      is therefore not invoked.
+- [x] No crate is promoted solely because the fixture corpus exists.
+- [x] Deferred text, raster, interaction, encoding, profile, and composite
+      presentation questions remain documented.
 
 ## First Working Milestone
 

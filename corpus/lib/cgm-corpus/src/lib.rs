@@ -17,11 +17,12 @@ pub use lowering::{
     CgmPrimitivePresentation, CgmPrimitiveTopology, CgmStrokeIntent, CgmVectorPrimitive,
 };
 pub use model::{
-    cgm_element_name, summarize_diagnostics, CgmAttribute, CgmAttributeValue, CgmCellArrayRecord,
-    CgmClipIndicator, CgmColor, CgmColorSelectionMode, CgmColorValueExtent, CgmDeferredFeature,
-    CgmDiagnostic, CgmDiagnosticCode, CgmElement, CgmEncoding, CgmInspection, CgmInteriorStyle,
-    CgmMetafileDescriptor, CgmPartition, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
-    CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
-    CgmPrimitiveKind, CgmScalingMode, CgmTextAlignment, CgmTextOrientation, CgmTextRecord,
-    CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
+    cgm_element_name, summarize_diagnostics, CgmArcClosure, CgmAttribute, CgmAttributeValue,
+    CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmColor,
+    CgmColorSelectionMode, CgmColorValueExtent, CgmDeferredFeature, CgmDiagnostic,
+    CgmDiagnosticCode, CgmEffectiveClipIndicator, CgmElement, CgmEncoding, CgmInspection,
+    CgmInteriorStyle, CgmMetafileDescriptor, CgmPartition, CgmPicture, CgmPictureControlState,
+    CgmPictureDescriptor, CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState,
+    CgmPrimitive, CgmPrimitiveKind, CgmScalingMode, CgmTextAlignment, CgmTextOrientation,
+    CgmTextRecord, CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
 };

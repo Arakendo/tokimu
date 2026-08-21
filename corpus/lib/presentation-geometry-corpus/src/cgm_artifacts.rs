@@ -3,17 +3,19 @@
 use std::{fs, path::PathBuf};
 
 use cgm_corpus::{
-    inspect_binary_cgm_file, lower_picture_primitives, CgmColor, CgmInteriorStyle,
-    CgmMetafileDescriptor, CgmPresentationState, DecodeLimits,
+    inspect_binary_cgm_file, lower_picture_primitives, CgmClipIndicator, CgmColor, CgmEdgeIntent,
+    CgmFillIntent, CgmInteriorStyle, CgmMetafileDescriptor, CgmPresentationState, DecodeLimits,
 };
-use ui_tools::VectorPath;
+use ui_tools::{
+    clip_path_to_axis_aligned_rect, tessellate_general_fill_with_rule, VectorFillRule, VectorPath,
+};
 
 use crate::{
     artifact_io::write_json,
     artifacts::{
         ArtifactAlgorithms, ArtifactEnvelope, CgmArtifact, CgmPrimitiveSourceArtifact,
-        GraphArtifact, GraphEdge, GraphNode, VectorArtifact, VectorContourArtifact,
-        VectorFingerprint,
+        CgmSemanticControlArtifact, GraphArtifact, GraphEdge, GraphNode, VectorArtifact,
+        VectorContourArtifact, VectorFingerprint,
     },
     cases::CgmExpectation,
     evidence::{canonical_path_hash, fnv1a64, segment_intersections},
@@ -29,6 +31,175 @@ pub fn write_cgm_artifacts(case: CgmCase) -> Result<PathBuf, String> {
         case,
         PathBuf::from("target/presentation-geometry-corpus").join(case.id),
     )
+}
+
+/// Writes the two independent AR-0034 semantic controls.
+///
+/// These records are intentionally outside the normal CGM case artifact
+/// pipeline: P1 and C1 originate from different source primitives, so their
+/// results must not imply a single composite CGM presentation result.
+pub fn write_cgm_semantic_control_artifacts() -> Result<PathBuf, String> {
+    let root = PathBuf::from("target/presentation-geometry-corpus/cgm-semantic-controls");
+    fs::create_dir_all(&root)
+        .map_err(|error| format!("create control artifact directory: {error}"))?;
+
+    let p1_file = fixture_path("INTSTL01.cgm");
+    let p1_source = fs::read(&p1_file)
+        .map_err(|error| format!("read P1 source {}: {error}", p1_file.display()))?;
+    let p1_inspection = inspect_binary_cgm_file(&p1_file, DecodeLimits::default())
+        .map_err(|error| format!("inspect P1 source: {error}"))?;
+    let p1_picture = p1_inspection
+        .pictures
+        .first()
+        .ok_or_else(|| "P1 contains no picture".to_owned())?;
+    let p1_source_primitive = p1_picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 42)
+        .ok_or_else(|| "P1 source element 42 is absent".to_owned())?;
+    let p1_primitive = lower_picture_primitives(p1_picture)
+        .map_err(|error| format!("lower P1 source: {error}"))?
+        .into_iter()
+        .find(|primitive| primitive.source_element == 42)
+        .ok_or_else(|| "P1 vector element 42 is absent".to_owned())?;
+    if p1_primitive.presentation.fill != CgmFillIntent::SourceSolid
+        || p1_primitive.presentation.edge != CgmEdgeIntent::SourceHidden
+    {
+        return Err("P1 source presentation no longer matches solid/no-edge control".to_owned());
+    }
+    let p1_rgb = p1_source_primitive
+        .state
+        .fill_color
+        .as_ref()
+        .and_then(|color| {
+            p1_source_primitive
+                .state
+                .normalize_explicit_color(&p1_inspection.metafile, color)
+        })
+        .ok_or_else(|| {
+            "P1 fill colour no longer resolves through explicit palette state".to_owned()
+        })?;
+    let p1_triangles =
+        tessellate_general_fill_with_rule(&p1_primitive.path, VectorFillRule::NonZero)
+            .map_err(|error| format!("tessellate P1 generic fill: {error}"))?;
+    if p1_triangles.len() % 3 != 0 || p1_triangles.len() != 6 {
+        return Err("P1 generic fill no longer produces two complete triangles".to_owned());
+    }
+    write_json(
+        &root.join("p1-intstl01-explicit-no-edge-fill.json"),
+        &CgmSemanticControlArtifact {
+            metadata: semantic_control_envelope(
+                "cgm-semantic-control",
+                "P1",
+                "INTSTL01.cgm",
+                &p1_source,
+                "cgm-basic-primitives-v1",
+                "ui-tools-general-fill-v1",
+                "nonzero-generic-control-not-cgm-fill-policy",
+            ),
+            control: "P1-explicit-solid-resolved-colour-hidden-edge".to_owned(),
+            source_element: p1_primitive.source_element,
+            source_offset: p1_primitive.source_offset,
+            source_fill_rgb: Some(p1_rgb),
+            source_edge: source_edge_label(p1_primitive.presentation.edge).to_owned(),
+            raw_clip_indicator: p1_source_primitive.controls.clip_indicator,
+            effective_clip_indicator: None,
+            clip_resolution: None,
+            generic_operation: "generic-nonzero-fill-tessellation".to_owned(),
+            output_bounds: p1_primitive.path.bounds(),
+            output_triangle_count: Some(p1_triangles.len() / 3),
+            exclusions: vec![
+                "no-clipping".to_owned(),
+                "no-stroke-or-edge-execution".to_owned(),
+                "no-general-CGM-fill-policy".to_owned(),
+            ],
+        },
+    )?;
+
+    let c1_file = fixture_path("CLIPNG04.cgm");
+    let c1_source = fs::read(&c1_file)
+        .map_err(|error| format!("read C1 source {}: {error}", c1_file.display()))?;
+    let c1_inspection = inspect_binary_cgm_file(&c1_file, DecodeLimits::default())
+        .map_err(|error| format!("inspect C1 source: {error}"))?;
+    let c1_picture = c1_inspection
+        .pictures
+        .first()
+        .ok_or_else(|| "C1 contains no picture".to_owned())?;
+    let c1_source_primitive = c1_picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 40)
+        .ok_or_else(|| "C1 source element 40 is absent".to_owned())?;
+    let c1_primitive = lower_picture_primitives(c1_picture)
+        .map_err(|error| format!("lower C1 source: {error}"))?
+        .into_iter()
+        .find(|primitive| primitive.source_element == 40)
+        .ok_or_else(|| "C1 vector element 40 is absent".to_owned())?;
+    if c1_primitive.presentation.edge != CgmEdgeIntent::SourceVisible {
+        return Err("C1 must retain its source-visible edge as excluded state".to_owned());
+    }
+    let effective = c1_source_primitive
+        .controls
+        .resolve_documented_default_on_clip_indicator();
+    if effective.raw.is_some() || effective.effective != CgmClipIndicator::On {
+        return Err("C1 requires documented-default effective clip On with raw absence".to_owned());
+    }
+    let rectangle = c1_source_primitive
+        .controls
+        .clip_rectangle
+        .ok_or_else(|| "C1 has no source clip rectangle".to_owned())?;
+    let extent = c1_picture
+        .descriptor
+        .vdc_extent
+        .ok_or_else(|| "C1 has no VDC extent".to_owned())?;
+    let first = extent
+        .normalize(rectangle.first)
+        .ok_or_else(|| "C1 first clip corner does not normalize".to_owned())?;
+    let second = extent
+        .normalize(rectangle.second)
+        .ok_or_else(|| "C1 second clip corner does not normalize".to_owned())?;
+    let min = [first[0].min(second[0]), first[1].min(second[1])];
+    let max = [first[0].max(second[0]), first[1].max(second[1])];
+    let c1_clipped = clip_path_to_axis_aligned_rect(&c1_primitive.path, min, max)
+        .map_err(|error| format!("clip C1 generic rectangle: {error}"))?;
+    let c1_bounds = c1_clipped
+        .bounds()
+        .ok_or_else(|| "C1 generic clipping produced no finite bounds".to_owned())?;
+    if c1_bounds.0[0] < min[0] - 1.0e-6 || c1_bounds.1[0] > max[0] + 1.0e-6 {
+        return Err("C1 output escaped its generic clip bounds".to_owned());
+    }
+    write_json(
+        &root.join("c1-clipng04-default-on-rectangle-clip.json"),
+        &CgmSemanticControlArtifact {
+            metadata: semantic_control_envelope(
+                "cgm-semantic-control",
+                "C1",
+                "CLIPNG04.cgm",
+                &c1_source,
+                "cgm-basic-primitives-v1",
+                "not-run:generic-rectangle-clip-only",
+                "not-run:clip-control-no-fill-policy",
+            ),
+            control: "C1-documented-default-on-subset-rectangle".to_owned(),
+            source_element: c1_primitive.source_element,
+            source_offset: c1_primitive.source_offset,
+            source_fill_rgb: None,
+            source_edge: source_edge_label(c1_primitive.presentation.edge).to_owned(),
+            raw_clip_indicator: effective.raw,
+            effective_clip_indicator: Some(effective.effective),
+            clip_resolution: Some(effective.resolution),
+            generic_operation: "generic-axis-aligned-rectangle-clip".to_owned(),
+            output_bounds: Some(c1_bounds),
+            output_triangle_count: None,
+            exclusions: vec![
+                "no-fill-tessellation".to_owned(),
+                "no-stroke-or-edge-execution".to_owned(),
+                "no-cell-array-decoding".to_owned(),
+                "no-composite-CGM-presentation-result".to_owned(),
+            ],
+        },
+    )?;
+    Ok(root)
 }
 
 /// Writes one CGM case into a caller-selected artifact root.
@@ -275,6 +446,39 @@ fn graph_edge(case: CgmCase, from: &str, to: &str) -> GraphEdge {
     GraphEdge {
         from: format!("{}/{from}", case.id),
         to: format!("{}/{to}", case.id),
+    }
+}
+
+fn semantic_control_envelope(
+    artifact: &str,
+    control: &str,
+    file_name: &str,
+    source: &[u8],
+    flatten: &str,
+    tessellator: &str,
+    fill_rule: &str,
+) -> ArtifactEnvelope {
+    ArtifactEnvelope {
+        schema: 1,
+        artifact: artifact.to_owned(),
+        producer: "cgm/webcgm-semantic-control".to_owned(),
+        case_id: format!("cgm/webcgm/control/{control}"),
+        input_hash: format!("fnv1a64:{:016x}", fnv1a64(source, '\0')),
+        source: format!("WebCGM static10/{file_name}"),
+        algorithms: ArtifactAlgorithms {
+            flatten: flatten.to_owned(),
+            tessellator: tessellator.to_owned(),
+            fill_rule: fill_rule.to_owned(),
+        },
+    }
+}
+
+fn source_edge_label(edge: CgmEdgeIntent) -> &'static str {
+    match edge {
+        CgmEdgeIntent::NotApplicable => "not-applicable",
+        CgmEdgeIntent::SourceVisible => "source-visible",
+        CgmEdgeIntent::SourceHidden => "source-hidden",
+        CgmEdgeIntent::Unspecified => "unspecified",
     }
 }
 

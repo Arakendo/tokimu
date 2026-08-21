@@ -16,10 +16,16 @@ This crate does not define a Tokimu CGM capability. It performs no rendering,
 mesh creation, or engine-state mutation. Its admitted primitive adapter can
 lower bounded source geometry into `VectorPath` while preserving CGM-only
 provenance and fill/edge/stroke intent beside that provider-neutral path. CGM
-solid-interior classification is source evidence only; colour, palette,
-default-style, clipping, edge-width, and renderer policy remain inside this
-adapter until independent consumers and Architectural Review justify a
-different boundary.
+solid-interior classification is source evidence only. A bounded,
+importer-owned resolver may retain a raw absent `CLIP INDICATOR` while deriving
+the documented CGM-profile default `On`; explicit `Off` remains distinct. That
+resolved fact may feed a corpus-private generic rectangle-clip control, just
+as a selected explicit solid/no-edge palette-resolved input may feed a
+corpus-private generic fill control. Neither control changes the ordinary
+source-to-vector CGM pipeline or admits a composite CGM presentation profile.
+Colour/palette policy beyond the selected explicit evidence, edge-width,
+renderer policy, raster execution, and composite source semantics remain
+inside this adapter until new evidence and review justify a different boundary.
 
 The selected text fixture also preserves bounded restricted-text and
 append-text source records beside geometry. These records retain the source

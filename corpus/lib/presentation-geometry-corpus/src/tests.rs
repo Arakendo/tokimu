@@ -1,11 +1,12 @@
 use super::*;
 use crate::cases::{CgmExpectation, CGM_SOURCE_STAGES, CGM_STAGES};
 use cgm_corpus::{
-    inspect_binary_cgm_file, lower_picture_primitives, CgmFillIntent, CgmPrimitiveTopology,
-    DecodeLimits, ElementSupport,
+    inspect_binary_cgm_file, lower_picture_primitives, CgmClipIndicator,
+    CgmClipIndicatorResolution, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology, DecodeLimits,
+    ElementSupport,
 };
 use std::collections::BTreeSet;
-use ui_tools::{tessellate_general_fill_with_rule, VectorFillRule};
+use ui_tools::{clip_path_to_axis_aligned_rect, tessellate_general_fill_with_rule, VectorFillRule};
 
 #[test]
 fn initial_cases_are_deterministic_and_stage_order_is_stable() {
@@ -217,6 +218,28 @@ fn cgm_intstl01_solid_fill_probe_locates_self_intersection_without_degenerate_ou
     let primitives = lower_picture_primitives(&inspection.pictures[0])
         .expect("INTSTL01 should remain vector-lowerable");
 
+    let explicit_no_edge_fills = primitives
+        .iter()
+        .filter(|primitive| {
+            primitive.presentation.fill == CgmFillIntent::SourceSolid
+                && primitive.presentation.edge == CgmEdgeIntent::SourceHidden
+                && primitive
+                    .state
+                    .fill_color
+                    .as_ref()
+                    .and_then(|color| {
+                        primitive
+                            .state
+                            .normalize_explicit_color(&inspection.metafile, color)
+                    })
+                    .is_some()
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        !explicit_no_edge_fills.is_empty(),
+        "P1 requires source-solid, explicitly resolved colour, and source-hidden edge"
+    );
+
     let mut triangle_count = 0;
     let mut self_intersecting_sources = Vec::new();
     let mut degenerate_by_source = Vec::new();
@@ -246,6 +269,174 @@ fn cgm_intstl01_solid_fill_probe_locates_self_intersection_without_degenerate_ou
         degenerate_by_source.is_empty(),
         "shared fill output must not contain degenerate triangles: {degenerate_by_source:?}"
     );
+}
+
+#[test]
+fn cgm_intstl01_explicit_no_edge_fill_control_reuses_only_generic_fill() {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/INTSTL01.cgm");
+    let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+        .expect("INTSTL01 should remain inspectable");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL01 should contain a picture");
+    let source = picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 42)
+        .expect("P1 selects INTSTL01's explicit no-edge rectangle");
+    let lowered = lower_picture_primitives(picture)
+        .expect("INTSTL01 should remain vector-lowerable")
+        .into_iter()
+        .find(|primitive| primitive.source_element == 42)
+        .expect("P1 rectangle must lower to one generic path");
+
+    assert_eq!(lowered.presentation.fill, CgmFillIntent::SourceSolid);
+    assert_eq!(lowered.presentation.edge, CgmEdgeIntent::SourceHidden);
+    assert_eq!(
+        source.state.fill_color.as_ref().and_then(|color| source
+            .state
+            .normalize_explicit_color(&inspection.metafile, color)),
+        Some([0.0, 1.0, 0.0]),
+        "P1 must use only its explicit picture-local palette entry"
+    );
+    let triangles = tessellate_general_fill_with_rule(&lowered.path, VectorFillRule::NonZero)
+        .expect("P1 should reach the existing generic fill helper");
+    assert_eq!(
+        triangles.len(),
+        6,
+        "P1 rectangle should produce two triangles"
+    );
+    assert!(triangles
+        .chunks_exact(3)
+        .all(|triangle| crate::geometry::triangle_area(triangle) > f32::EPSILON));
+}
+
+#[test]
+fn cgm_clipng04_default_on_control_reuses_only_generic_rectangle_clipping() {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/CLIPNG04.cgm");
+    let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+        .expect("CLIPNG04 should remain inspectable");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("CLIPNG04 should contain a picture");
+    let primitive = picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 40)
+        .expect("CLIPNG04 source element 40 is the subset-controlled rectangle");
+    let lowered = lower_picture_primitives(picture)
+        .expect("CLIPNG04 should remain vector-lowerable")
+        .into_iter()
+        .find(|primitive| primitive.source_element == 40)
+        .expect("CLIPNG04 rectangle must lower to one generic path");
+
+    let effective = primitive
+        .controls
+        .resolve_documented_default_on_clip_indicator();
+    assert_eq!(effective.raw, None);
+    assert_eq!(effective.effective, CgmClipIndicator::On);
+    assert_eq!(
+        effective.resolution,
+        CgmClipIndicatorResolution::DocumentedDefaultOn
+    );
+    assert_eq!(
+        lowered.presentation.edge,
+        CgmEdgeIntent::SourceVisible,
+        "C1 must retain the source-visible edge rather than borrowing P1's no-edge state"
+    );
+
+    let source_clip = primitive
+        .controls
+        .clip_rectangle
+        .expect("C1 requires its explicit source rectangle");
+    let extent = picture
+        .descriptor
+        .vdc_extent
+        .expect("C1 requires a source VDC extent for generic-coordinate lowering");
+    let first = extent
+        .normalize(source_clip.first)
+        .expect("first clip corner should normalize");
+    let second = extent
+        .normalize(source_clip.second)
+        .expect("second clip corner should normalize");
+    let min = [first[0].min(second[0]), first[1].min(second[1])];
+    let max = [first[0].max(second[0]), first[1].max(second[1])];
+    let clipped = clip_path_to_axis_aligned_rect(&lowered.path, min, max)
+        .expect("C1 should use the existing generic rectangle helper");
+    assert!(clipped.is_finite());
+    let (bounds_min, bounds_max) = clipped.bounds().expect("clipped rectangle has bounds");
+    assert!(bounds_min[0] >= min[0] - 1.0e-6);
+    assert!(bounds_min[1] >= min[1] - 1.0e-6);
+    assert!(bounds_max[0] <= max[0] + 1.0e-6);
+    assert!(bounds_max[1] <= max[1] + 1.0e-6);
+    assert!(
+        bounds_min[0] > lowered.path.bounds().expect("source bounds").0[0],
+        "the generic clip must visibly trim the source rectangle's left side"
+    );
+
+    let off_fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/CLIPNG01.cgm");
+    let off_inspection = inspect_binary_cgm_file(&off_fixture, DecodeLimits::default())
+        .expect("CLIPNG01 should remain inspectable");
+    let off_primitive = &off_inspection.pictures[0].primitives[0];
+    let off_effective = off_primitive
+        .controls
+        .resolve_documented_default_on_clip_indicator();
+    assert_eq!(off_effective.raw, Some(CgmClipIndicator::Off));
+    assert_eq!(off_effective.effective, CgmClipIndicator::Off);
+    assert_eq!(
+        off_effective.resolution,
+        CgmClipIndicatorResolution::Explicit
+    );
+    assert!(
+        off_effective.effective != CgmClipIndicator::On,
+        "C1 must not call the generic rectangle helper when CGM explicitly disables clipping"
+    );
+}
+
+#[test]
+fn cgm_semantic_control_artifacts_preserve_separate_source_and_derived_authority() {
+    let root = write_cgm_semantic_control_artifacts()
+        .expect("write independent CGM semantic control artifacts");
+    let p1: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("p1-intstl01-explicit-no-edge-fill.json"))
+            .expect("read P1 control artifact"),
+    )
+    .expect("parse P1 control artifact");
+    assert_eq!(
+        p1["control"],
+        "P1-explicit-solid-resolved-colour-hidden-edge"
+    );
+    assert_eq!(p1["source_element"], 42);
+    assert_eq!(p1["source_fill_rgb"], serde_json::json!([0.0, 1.0, 0.0]));
+    assert_eq!(p1["source_edge"], "source-hidden");
+    assert_eq!(p1["output_triangle_count"], 2);
+    assert!(p1["exclusions"]
+        .as_array()
+        .expect("P1 exclusions")
+        .iter()
+        .any(|value| value == "no-clipping"));
+
+    let c1: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("c1-clipng04-default-on-rectangle-clip.json"))
+            .expect("read C1 control artifact"),
+    )
+    .expect("parse C1 control artifact");
+    assert_eq!(c1["control"], "C1-documented-default-on-subset-rectangle");
+    assert_eq!(c1["source_element"], 40);
+    assert!(c1["raw_clip_indicator"].is_null());
+    assert_eq!(c1["effective_clip_indicator"], "on");
+    assert_eq!(c1["clip_resolution"], "documented-default-on");
+    assert!(c1["output_triangle_count"].is_null());
+    assert!(c1["exclusions"]
+        .as_array()
+        .expect("C1 exclusions")
+        .iter()
+        .any(|value| value == "no-composite-CGM-presentation-result"));
 }
 
 #[test]

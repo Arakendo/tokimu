@@ -140,7 +140,10 @@ impl CgmVdcExtent {
 
 #[cfg(test)]
 mod tests {
-    use super::{CgmColor, CgmColorValueExtent, CgmMetafileDescriptor, CgmVdcExtent};
+    use super::{
+        CgmClipIndicator, CgmClipIndicatorResolution, CgmColor, CgmColorValueExtent,
+        CgmMetafileDescriptor, CgmPictureControlState, CgmVdcExtent,
+    };
 
     #[test]
     fn normalization_preserves_source_axis_order_and_remains_finite() {
@@ -204,6 +207,27 @@ mod tests {
             .normalize_direct_rgb(&[0, 50, 50]),
             None
         );
+    }
+
+    #[test]
+    fn documented_default_clip_resolution_preserves_raw_absence() {
+        let absent =
+            CgmPictureControlState::default().resolve_documented_default_on_clip_indicator();
+        assert_eq!(absent.raw, None);
+        assert_eq!(absent.effective, CgmClipIndicator::On);
+        assert_eq!(
+            absent.resolution,
+            CgmClipIndicatorResolution::DocumentedDefaultOn
+        );
+
+        let explicit = CgmPictureControlState {
+            clip_rectangle: None,
+            clip_indicator: Some(CgmClipIndicator::Off),
+        }
+        .resolve_documented_default_on_clip_indicator();
+        assert_eq!(explicit.raw, Some(CgmClipIndicator::Off));
+        assert_eq!(explicit.effective, CgmClipIndicator::Off);
+        assert_eq!(explicit.resolution, CgmClipIndicatorResolution::Explicit);
     }
 }
 
@@ -298,6 +322,27 @@ pub struct CgmPictureDescriptor {
 pub enum CgmClipIndicator {
     Off,
     On,
+}
+
+/// The source fact that selected the effective clipping indicator for one
+/// deliberately declared CGM profile.
+///
+/// This is CGM importer state, not a provider-neutral clipping policy. In
+/// particular, callers must select the profile that permits the standard
+/// default; an absent raw record remains absent in provenance.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmClipIndicatorResolution {
+    Explicit,
+    DocumentedDefaultOn,
+}
+
+/// One profile-resolved clipping-indicator observation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmEffectiveClipIndicator {
+    pub raw: Option<CgmClipIndicator>,
+    pub effective: CgmClipIndicator,
+    pub resolution: CgmClipIndicatorResolution,
 }
 
 /// Picture-body controls active when a primitive was encountered.
@@ -560,6 +605,27 @@ impl CgmPictureControlState {
     pub const fn is_default(&self) -> bool {
         self.clip_rectangle.is_none() && self.clip_indicator.is_none()
     }
+
+    /// Resolves the clip indicator only for the corpus' documented
+    /// standard-default CGM profile.
+    ///
+    /// FIPS PUB 128 Appendix E.4.4 records `On` as the default value. This
+    /// helper deliberately does not mutate [`Self::clip_indicator`], model
+    /// metafile-default replacement, or imply a generic geometry policy.
+    pub const fn resolve_documented_default_on_clip_indicator(&self) -> CgmEffectiveClipIndicator {
+        match self.clip_indicator {
+            Some(indicator) => CgmEffectiveClipIndicator {
+                raw: Some(indicator),
+                effective: indicator,
+                resolution: CgmClipIndicatorResolution::Explicit,
+            },
+            None => CgmEffectiveClipIndicator {
+                raw: None,
+                effective: CgmClipIndicator::On,
+                resolution: CgmClipIndicatorResolution::DocumentedDefaultOn,
+            },
+        }
+    }
 }
 
 /// A bounded CGM primitive record before provider-neutral vector lowering.
@@ -643,6 +709,18 @@ pub enum CgmPolygonSetEdgeFlag {
     CloseVisible,
 }
 
+/// CGM's source-level closure selector for closed arc primitives.
+///
+/// `Chord` closes directly from the arc end to its start. `Pie` closes through
+/// the source arc center. This remains importer-owned source meaning until it
+/// is lowered into ordinary closed path points.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmArcClosure {
+    Chord,
+    Pie,
+}
+
 /// One source-order point/edge record from a CGM POLYGON SET element.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmPolygonSetRecord {
@@ -692,6 +770,13 @@ pub enum CgmPrimitiveKind {
         end_vector: [i32; 2],
         radius: i32,
     },
+    CircularArcClose {
+        center: [i32; 2],
+        start_vector: [i32; 2],
+        end_vector: [i32; 2],
+        radius: i32,
+        closure: CgmArcClosure,
+    },
     /// An open elliptical arc defined by two conjugate-diameter endpoints and
     /// start/end vectors relative to the center.
     EllipticalArc {
@@ -700,6 +785,14 @@ pub enum CgmPrimitiveKind {
         second_axis: [i32; 2],
         start_vector: [i32; 2],
         end_vector: [i32; 2],
+    },
+    EllipticalArcClose {
+        center: [i32; 2],
+        first_axis: [i32; 2],
+        second_axis: [i32; 2],
+        start_vector: [i32; 2],
+        end_vector: [i32; 2],
+        closure: CgmArcClosure,
     },
 }
 

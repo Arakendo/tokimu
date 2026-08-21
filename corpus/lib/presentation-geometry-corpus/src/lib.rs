@@ -32,11 +32,11 @@ mod xml_stage;
 
 pub use artifacts::{
     ArtifactAlgorithms, ArtifactEnvelope, CgmArtifact, CgmPrimitiveSourceArtifact,
-    CgmResolvedSourceColorArtifact, CgmSolidFillCandidateArtifact, GraphArtifact, GraphEdge,
-    GraphNode, ImageFingerprint, MeshArtifact, MeshFingerprint, MeshValidation, OutlineArtifact,
-    OutlineContourArtifact, OutlineSegmentArtifact, SegmentIntersectionArtifact,
-    SvgProfileExclusionArtifact, VectorArtifact, VectorContourArtifact, VectorFingerprint,
-    XmlArtifact,
+    CgmResolvedSourceColorArtifact, CgmSemanticControlArtifact, CgmSolidFillCandidateArtifact,
+    GraphArtifact, GraphEdge, GraphNode, ImageFingerprint, MeshArtifact, MeshFingerprint,
+    MeshValidation, OutlineArtifact, OutlineContourArtifact, OutlineSegmentArtifact,
+    SegmentIntersectionArtifact, SvgProfileExclusionArtifact, VectorArtifact,
+    VectorContourArtifact, VectorFingerprint, XmlArtifact,
 };
 pub use cases::{
     CgmCase, CorpusCase, GlyphCase, SvgCase, SyntheticCase, SyntheticSvgCase, UiCase, W3cSvgCase,
@@ -46,7 +46,7 @@ pub use catalog::{
     all_cases, cgm_cases, find_case, find_glyph_case, glyph_cases, run_case, svg_cases,
     synthetic_cases, synthetic_svg_cases, ui_cases, w3c_svg_cases,
 };
-pub use cgm_artifacts::write_cgm_artifacts;
+pub use cgm_artifacts::{write_cgm_artifacts, write_cgm_semantic_control_artifacts};
 pub use cgm_cases::run_cgm_case;
 pub use generated_cases::run_generated_case;
 pub use glyph_artifacts::write_glyph_artifacts;

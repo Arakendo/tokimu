@@ -1,7 +1,7 @@
 use std::{fs, path::Path};
 
 use crate::{
-    CgmAttribute, CgmAttributeValue, CgmCellArrayRecord, CgmClipIndicator, CgmColor,
+    CgmArcClosure, CgmAttribute, CgmAttributeValue, CgmCellArrayRecord, CgmClipIndicator, CgmColor,
     CgmColorSelectionMode, CgmDiagnostic, CgmDiagnosticCode, CgmElement, CgmEncoding, CgmError,
     CgmInspection, CgmMetafileDescriptor, CgmPartition, CgmPicture, CgmPictureControlState,
     CgmPictureDescriptor, CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState,
@@ -686,6 +686,16 @@ fn apply_primitive(
                 radius: values[6],
             }
         }
+        16 => {
+            let values = decode_fixed_i16_values(parameters, metafile, element, 8)?;
+            CgmPrimitiveKind::CircularArcClose {
+                center: [values[0], values[1]],
+                start_vector: [values[2], values[3]],
+                end_vector: [values[4], values[5]],
+                radius: values[6],
+                closure: decode_arc_closure(values[7], element)?,
+            }
+        }
         18 => {
             let points = decode_fixed_integer_vdc_points(parameters, metafile, element, 5)?;
             CgmPrimitiveKind::EllipticalArc {
@@ -694,6 +704,17 @@ fn apply_primitive(
                 second_axis: points[2],
                 start_vector: points[3],
                 end_vector: points[4],
+            }
+        }
+        19 => {
+            let values = decode_fixed_i16_values(parameters, metafile, element, 11)?;
+            CgmPrimitiveKind::EllipticalArcClose {
+                center: [values[0], values[1]],
+                first_axis: [values[2], values[3]],
+                second_axis: [values[4], values[5]],
+                start_vector: [values[6], values[7]],
+                end_vector: [values[8], values[9]],
+                closure: decode_arc_closure(values[10], element)?,
             }
         }
         _ => return Ok(false),
@@ -978,6 +999,17 @@ fn decode_fixed_integer_vdc_points(
         .chunks_exact(2)
         .map(|pair| [pair[0], pair[1]])
         .collect())
+}
+
+fn decode_arc_closure(value: i32, element: &CgmElement) -> CgmResult<CgmArcClosure> {
+    match value {
+        0 => Ok(CgmArcClosure::Chord),
+        1 => Ok(CgmArcClosure::Pie),
+        other => Err(CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: format!("closed arc closure must be CHORD (0) or PIE (1), found {other}"),
+        }),
+    }
 }
 
 fn decode_fixed_i16_values(
