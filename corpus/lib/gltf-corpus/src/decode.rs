@@ -40,6 +40,8 @@ pub struct DecodedPrimitive {
     pub normals: Vec<[f32; 3]>,
     pub tex_coords_0: Vec<[f32; 2]>,
     pub colors_0: Vec<[f32; 4]>,
+    pub joints_0: Vec<[u16; 4]>,
+    pub weights_0: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub bounds: DecodedBounds,
 }
@@ -97,12 +99,22 @@ pub struct DecodedAnimation {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedSkin {
+    pub name: Option<String>,
+    pub skeleton: Option<usize>,
+    pub joints: Vec<usize>,
+    /// Column-major inverse-bind matrices in joint order.
+    pub inverse_bind_matrices: Vec<[f32; 16]>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DecodedModel {
     pub summary: GltfSummary,
     pub nodes: Vec<DecodedNode>,
     pub scenes: Vec<DecodedScene>,
     pub primitives: Vec<DecodedPrimitive>,
     pub animations: Vec<DecodedAnimation>,
+    pub skins: Vec<DecodedSkin>,
 }
 
 pub fn decode_gltf(bytes: &[u8], base_path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
@@ -156,7 +168,11 @@ pub fn decode_glb_file(path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
 fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedModel> {
     let summary = GltfSummary::from_root(root);
     let meshes = array(root, "meshes")?;
-    let (nodes, scenes) = decode_scenes(root, meshes.len())?;
+    let skin_count = root
+        .get("skins")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    let (nodes, scenes) = decode_scenes(root, meshes.len(), skin_count)?;
     let mut primitives = Vec::new();
 
     for (mesh_index, mesh) in meshes.iter().enumerate() {
@@ -182,11 +198,11 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             if let Some(unsupported) = attributes.keys().find(|name| {
                 !matches!(
                     name.as_str(),
-                    "POSITION" | "NORMAL" | "TEXCOORD_0" | "COLOR_0"
+                    "POSITION" | "NORMAL" | "TEXCOORD_0" | "COLOR_0" | "JOINTS_0" | "WEIGHTS_0"
                 )
             }) {
                 return Err(CorpusError::UnsupportedAccessor(format!(
-                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, TEXCOORD_0, and COLOR_0 are admitted"
+                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, TEXCOORD_0, COLOR_0, JOINTS_0, and WEIGHTS_0 are admitted"
                 )));
             }
             let position_accessor = index_value(attributes.get("POSITION"), "POSITION accessor")?;
@@ -239,6 +255,35 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 }
                 None => Vec::new(),
             };
+            let joints_0 = match attributes.get("JOINTS_0") {
+                Some(value) => read_joints_0(
+                    root,
+                    buffers,
+                    index_value(Some(value), "JOINTS_0 accessor")?,
+                )?,
+                None => Vec::new(),
+            };
+            let weights_0 = match attributes.get("WEIGHTS_0") {
+                Some(value) => read_weights_0(
+                    root,
+                    buffers,
+                    index_value(Some(value), "WEIGHTS_0 accessor")?,
+                )?,
+                None => Vec::new(),
+            };
+            if joints_0.is_empty() != weights_0.is_empty() {
+                return Err(invalid(format!(
+                    "mesh {mesh_index} primitive {primitive_index} must supply JOINTS_0 and WEIGHTS_0 together"
+                )));
+            }
+            if !joints_0.is_empty()
+                && (joints_0.len() != positions.len() || weights_0.len() != positions.len())
+            {
+                return Err(invalid(format!(
+                    "mesh {mesh_index} primitive {primitive_index} skin attribute counts do not match POSITION count {}",
+                    positions.len()
+                )));
+            }
             let indices = match primitive.get("indices") {
                 Some(value) => {
                     let accessor = index_value(Some(value), "index accessor")?;
@@ -275,6 +320,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 normals,
                 tex_coords_0,
                 colors_0,
+                joints_0,
+                weights_0,
                 indices,
                 bounds,
             });
@@ -282,6 +329,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
     }
 
     let animations = decode_animations(root, buffers, nodes.len())?;
+    let skins = decode_skins(root, buffers, nodes.len())?;
+    validate_skinned_primitive_references(&nodes, &skins, &primitives)?;
 
     Ok(DecodedModel {
         summary,
@@ -289,7 +338,99 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         scenes,
         primitives,
         animations,
+        skins,
     })
+}
+
+fn decode_skins(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    node_count: usize,
+) -> CorpusResult<Vec<DecodedSkin>> {
+    root.get("skins")
+        .and_then(Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+        .iter()
+        .enumerate()
+        .map(|(skin_index, skin)| {
+            let joints = array(skin, "joints")?
+                .iter()
+                .map(|value| index_value(Some(value), "skin joint"))
+                .collect::<CorpusResult<Vec<_>>>()?;
+            if joints.is_empty() || joints.iter().any(|joint| *joint >= node_count) {
+                return Err(invalid(format!(
+                    "skin {skin_index} has no joints or references a missing node"
+                )));
+            }
+            let skeleton = skin
+                .get("skeleton")
+                .map(|value| index_value(Some(value), "skin skeleton"))
+                .transpose()?;
+            if skeleton.is_some_and(|node| node >= node_count) {
+                return Err(invalid(format!(
+                    "skin {skin_index} references a missing skeleton node"
+                )));
+            }
+            let inverse_bind_matrices = match skin.get("inverseBindMatrices") {
+                Some(value) => read_mat4_f32(
+                    root,
+                    buffers,
+                    index_value(Some(value), "inverse bind matrix accessor")?,
+                    "inverse bind matrices",
+                )?,
+                None => Vec::new(),
+            };
+            if !inverse_bind_matrices.is_empty() && inverse_bind_matrices.len() != joints.len() {
+                return Err(invalid(format!(
+                    "skin {skin_index} has {} joints and {} inverse bind matrices",
+                    joints.len(),
+                    inverse_bind_matrices.len()
+                )));
+            }
+            Ok(DecodedSkin {
+                name: skin.get("name").and_then(Value::as_str).map(str::to_owned),
+                skeleton,
+                joints,
+                inverse_bind_matrices,
+            })
+        })
+        .collect()
+}
+
+fn validate_skinned_primitive_references(
+    nodes: &[DecodedNode],
+    skins: &[DecodedSkin],
+    primitives: &[DecodedPrimitive],
+) -> CorpusResult<()> {
+    for node in nodes {
+        let (Some(mesh), Some(skin_index)) = (node.mesh, node.skin) else {
+            continue;
+        };
+        let joint_count = skins[skin_index].joints.len();
+        for primitive in primitives
+            .iter()
+            .filter(|primitive| primitive.location.mesh == mesh)
+        {
+            if primitive.joints_0.is_empty() {
+                return Err(invalid(format!(
+                    "skinned node {} references mesh {mesh} without JOINTS_0/WEIGHTS_0",
+                    node.index
+                )));
+            }
+            if let Some(joint) = primitive
+                .joints_0
+                .iter()
+                .flatten()
+                .copied()
+                .find(|joint| usize::from(*joint) >= joint_count)
+            {
+                return Err(invalid(format!(
+                    "mesh {mesh} joint index {joint} exceeds skin {skin_index} joint count {joint_count}"
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn validate_primitive_element_count(mode: u32, count: usize) -> CorpusResult<()> {
@@ -1108,6 +1249,94 @@ fn read_vec4_f32(
     values
 }
 
+fn read_joints_0(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+) -> CorpusResult<Vec<[u16; 4]>> {
+    let view = AccessorView::new(root, buffers, accessor_index)?;
+    if !matches!(view.component_type, COMPONENT_U8 | COMPONENT_U16) || view.accessor_type != "VEC4"
+    {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "JOINTS_0 accessor {accessor_index} must be UNSIGNED_BYTE or UNSIGNED_SHORT VEC4, got component {} {}",
+            view.component_type, view.accessor_type
+        )));
+    }
+    let component_size = component_size(view.component_type)?;
+    let values = view
+        .elements(component_size * 4)?
+        .map(|element| {
+            let element = element?;
+            let mut joints = [0_u16; 4];
+            for (component_index, joint) in joints.iter_mut().enumerate() {
+                let offset = component_index * component_size;
+                *joint = if component_size == 1 {
+                    u16::from(element[offset])
+                } else {
+                    u16::from_le_bytes(
+                        element[offset..offset + 2]
+                            .try_into()
+                            .expect("component size is checked"),
+                    )
+                };
+            }
+            Ok(joints)
+        })
+        .collect();
+    values
+}
+
+fn read_weights_0(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+) -> CorpusResult<Vec<[f32; 4]>> {
+    let weights = read_vec4_f32(root, buffers, accessor_index, "WEIGHTS_0")?;
+    if weights.iter().any(|weight| {
+        weight
+            .iter()
+            .any(|component| !(0.0..=1.0).contains(component))
+            || (weight.iter().sum::<f32>() - 1.0).abs() > 1.0e-4
+    }) {
+        return Err(invalid(format!(
+            "WEIGHTS_0 accessor {accessor_index} contains values outside [0, 1] or a vector that does not sum to 1"
+        )));
+    }
+    Ok(weights)
+}
+
+fn read_mat4_f32(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+) -> CorpusResult<Vec<[f32; 16]>> {
+    let view = AccessorView::new(root, buffers, accessor_index)?;
+    if view.component_type != COMPONENT_F32 || view.accessor_type != "MAT4" {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "{semantic} accessor {accessor_index} must be FLOAT MAT4, got component {} {}",
+            view.component_type, view.accessor_type
+        )));
+    }
+    let values = view
+        .elements(64)?
+        .map(|element| {
+            let element = element?;
+            let mut matrix = [0.0_f32; 16];
+            for (component_index, component) in matrix.iter_mut().enumerate() {
+                *component = read_f32(element, component_index * 4)?;
+            }
+            if matrix.iter().any(|component| !component.is_finite()) {
+                return Err(invalid(format!(
+                    "{semantic} accessor {accessor_index} contains a non-finite value"
+                )));
+            }
+            Ok(matrix)
+        })
+        .collect();
+    values
+}
+
 fn validate_unit_quaternions(accessor_index: usize, rotations: &[[f32; 4]]) -> CorpusResult<()> {
     if rotations.iter().any(|rotation| {
         let length_squared = rotation
@@ -1652,6 +1881,28 @@ mod tests {
         let error = read_color_0(&root, &[bytes], 0).expect_err("range must reject");
         assert!(matches!(error, CorpusError::InvalidDocument(_)));
         assert!(error.to_string().contains("finite [0, 1]"));
+    }
+
+    #[test]
+    fn weights_reject_vector_that_does_not_sum_to_one() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":16}],
+                "accessors":[
+                    {"bufferView":0,"componentType":5126,"count":1,"type":"VEC4"}
+                ]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let weights = [0.25_f32, 0.25, 0.25, 0.0];
+        let bytes = weights
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        let error =
+            read_weights_0(&root, &[bytes], 0).expect_err("non-normalized weights must reject");
+        assert!(error.to_string().contains("does not sum to 1"));
     }
 
     #[test]

@@ -37,8 +37,9 @@ from the pinned revision.
 
 The closed `selection-v1.toml` denominator remains the ten cases above.
 `selected/expansion-v1.toml` begins the next deliberately bounded batch with
-`InterpolationTest/glTF-Binary/InterpolationTest.glb`; expansion results are
-reported separately rather than rewriting the v1 coverage claim.
+`InterpolationTest/glTF-Binary/InterpolationTest.glb` and
+`RiggedSimple/glTF-Binary/RiggedSimple.glb`; expansion results are reported
+separately rather than rewriting the v1 coverage claim.
 
 Selected upstream metadata and source variants are retained locally so later
 comparisons can use the same logical models without changing the v1 coverage

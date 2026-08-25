@@ -42,10 +42,18 @@ quaternions; their derivative tangents are deliberately not treated as
 quaternions. No sampling, interpolation execution, or runtime animation
 contract is claimed.
 
+`RiggedSimple/glTF-Binary/RiggedSimple.glb` adds a second expansion model. Its
+single primitive retains 160 `UNSIGNED_SHORT VEC4` JOINTS_0 records and 160
+finite normalized `FLOAT VEC4` WEIGHTS_0 records. The source skin retains two
+joint-node references, its skeleton root, two finite column-major inverse-bind
+matrices, and the node-to-skin reference. Joint indices are checked against the
+referenced skin. This is importer-owned source evidence only: no deformation,
+pose evaluation, skeleton capability, or renderer contract is claimed.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants with animation source keys decoded | 1 / 1 selected | **100% of expansion-v1** | Reported separately from v1; source keys and tangents only |
+| Expansion variants decoded | 2 / 2 selected | **100% of expansion-v1** | Reported separately from v1; animation source keys/tangents and skin source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -56,5 +64,6 @@ The official importer progress number is therefore:
 10 source variants decoded into corpus-owned primitive evidence
 0 selected source variants stopped before bounded decode
 1 expansion variant decoded into corpus-owned animation source-key evidence
+1 expansion variant decoded into corpus-owned skin source evidence
 0 source variants lowered into Tokimu model or mesh data
 ```

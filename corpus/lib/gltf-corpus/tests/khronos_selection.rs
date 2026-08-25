@@ -236,6 +236,58 @@ fn interpolation_test_glb_retains_all_source_key_shapes_without_sampling() {
 }
 
 #[test]
+fn rigged_simple_glb_decodes_bounded_skin_source_evidence() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/RiggedSimple/glTF-Binary/RiggedSimple.glb");
+    let inspection = inspect_glb_file(&path).expect("RiggedSimple should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 15_104);
+    assert_eq!(inspection.chunks.len(), 2);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 5);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 1);
+    assert_eq!(inspection.summary.animations, 1);
+    assert_eq!(inspection.summary.skins, 1);
+    assert_eq!(inspection.summary.accessors, 10);
+
+    let model = decode_glb_file(path).expect("RiggedSimple skin source evidence should decode");
+    assert_eq!(model.primitives.len(), 1);
+    let primitive = &model.primitives[0];
+    assert_eq!(primitive.positions.len(), 160);
+    assert_eq!(primitive.normals.len(), 160);
+    assert_eq!(primitive.joints_0.len(), 160);
+    assert_eq!(primitive.weights_0.len(), 160);
+    assert_eq!(primitive.indices.len(), 564);
+    assert!(primitive.joints_0.iter().flatten().all(|joint| *joint <= 1));
+    assert!(primitive
+        .weights_0
+        .iter()
+        .all(|weights| (weights.iter().sum::<f32>() - 1.0).abs() <= 1.0e-4));
+
+    assert_eq!(model.nodes[2].mesh, Some(0));
+    assert_eq!(model.nodes[2].skin, Some(0));
+    assert_eq!(model.skins.len(), 1);
+    let skin = &model.skins[0];
+    assert_eq!(skin.name.as_deref(), Some("Armature"));
+    assert_eq!(skin.skeleton, Some(3));
+    assert_eq!(skin.joints, [3, 4]);
+    assert_eq!(skin.inverse_bind_matrices.len(), 2);
+    assert!(skin
+        .inverse_bind_matrices
+        .iter()
+        .flatten()
+        .all(|component| component.is_finite()));
+
+    assert_eq!(model.animations.len(), 1);
+    assert_eq!(model.animations[0].channels.len(), 1);
+    assert_eq!(model.animations[0].rotation_channels.len(), 1);
+    assert_eq!(model.animations[0].scale_channels.len(), 1);
+    assert_eq!(model.animations[0].channels[0].times.len(), 50);
+}
+
+#[test]
 fn box_interleaved_glb_decodes_strided_positions_normals_and_indices() {
     let root = fixture_root();
     let interleaved_path =

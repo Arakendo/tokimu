@@ -19,3 +19,21 @@ capability = [
 reason = "Exercises independently authored STEP, LINEAR, and CUBICSPLINE source keys across scale, rotation, and translation while leaving runtime sampling semantics unclaimed."
 expected = "source-structural-pass; bounded-animation-source-key-decode-pass"
 source_sha256 = "a86eb331b4a083715e75fe19a1f747eac5692d5b9ff120f1eaa457c23ba72bca"
+
+[[case]]
+id = "rigged-simple-glb"
+logical_model = "RiggedSimple"
+source = "Models/RiggedSimple/glTF-Binary/RiggedSimple.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "skin-inventory",
+    "joints-0-unsigned-short-vec4",
+    "weights-0-float-vec4",
+    "inverse-bind-matrices",
+    "skinned-node-reference",
+]
+reason = "Exercises an independently authored GLB skin with two joint nodes, FLOAT MAT4 inverse-bind matrices, and matching JOINTS_0/WEIGHTS_0 vertex streams without admitting a shared skeleton or deformation contract."
+expected = "source-structural-pass; bounded-skin-source-evidence-decode-pass"
+source_sha256 = "3a79dabb67bb0cd598a18d08b954d9d357c27c30672f82ef5d3f4e7fe6ca3401"

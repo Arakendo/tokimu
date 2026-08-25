@@ -10,6 +10,7 @@ pub struct DecodedNode {
     pub index: usize,
     pub name: Option<String>,
     pub mesh: Option<usize>,
+    pub skin: Option<usize>,
     pub children: Vec<usize>,
     /// Column-major glTF local transform.
     pub local_transform: TransformMatrix,
@@ -33,6 +34,7 @@ pub struct DecodedScene {
 pub(crate) fn decode_scenes(
     root: &Value,
     mesh_count: usize,
+    skin_count: usize,
 ) -> CorpusResult<(Vec<DecodedNode>, Vec<DecodedScene>)> {
     let nodes = root
         .get("nodes")
@@ -40,7 +42,7 @@ pub(crate) fn decode_scenes(
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .enumerate()
-        .map(|(index, node)| decode_node(node, index, mesh_count))
+        .map(|(index, node)| decode_node(node, index, mesh_count, skin_count))
         .collect::<CorpusResult<Vec<_>>>()?;
 
     for node in &nodes {
@@ -66,7 +68,12 @@ pub(crate) fn decode_scenes(
     Ok((nodes, scenes))
 }
 
-fn decode_node(node: &Value, index: usize, mesh_count: usize) -> CorpusResult<DecodedNode> {
+fn decode_node(
+    node: &Value,
+    index: usize,
+    mesh_count: usize,
+    skin_count: usize,
+) -> CorpusResult<DecodedNode> {
     let mesh = node
         .get("mesh")
         .map(|value| index_value(value, "mesh"))
@@ -74,6 +81,15 @@ fn decode_node(node: &Value, index: usize, mesh_count: usize) -> CorpusResult<De
     if let Some(mesh) = mesh.filter(|mesh| *mesh >= mesh_count) {
         return Err(invalid(format!(
             "node {index} references missing mesh {mesh}"
+        )));
+    }
+    let skin = node
+        .get("skin")
+        .map(|value| index_value(value, "skin"))
+        .transpose()?;
+    if let Some(skin) = skin.filter(|skin| *skin >= skin_count) {
+        return Err(invalid(format!(
+            "node {index} references missing skin {skin}"
         )));
     }
 
@@ -91,6 +107,7 @@ fn decode_node(node: &Value, index: usize, mesh_count: usize) -> CorpusResult<De
         index,
         name: node.get("name").and_then(Value::as_str).map(str::to_owned),
         mesh,
+        skin,
         children,
         local_transform: local_transform(node)?,
     })
@@ -283,7 +300,7 @@ mod tests {
             "nodes": [{"children": [1]}, {"children": [0]}],
             "scenes": [{"nodes": [0]}]
         });
-        let error = decode_scenes(&root, 0).expect_err("cycles must be rejected");
+        let error = decode_scenes(&root, 0, 0).expect_err("cycles must be rejected");
         assert!(error.to_string().contains("cycle"));
     }
 }

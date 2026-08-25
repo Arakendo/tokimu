@@ -49,13 +49,13 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Measure | Count | Percentage | Meaning |
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
-| Logical upstream models represented | 11 | Denominator inventory pending | The closed v1 denominator retains its 10 models; `InterpolationTest` is registered separately in expansion-v1 |
+| Logical upstream models represented | 12 | Denominator inventory pending | The closed v1 denominator retains its 10 models; `InterpolationTest` and `RiggedSimple` are registered separately in expansion-v1 |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Expansion variants structurally inspected and decoded | 1 / 1 selected | **100% of expansion-v1** | `InterpolationTest` retains STEP, LINEAR, and CUBICSPLINE keys for scale, rotation, and translation, including cubic tangents; sampling is not claimed |
-| Focused `gltf-corpus` tests | 33 / 33 | **100% of current tests** | 20 unit tests and 13 Khronos-selection integration tests |
+| Expansion variants structurally inspected and decoded | 2 / 2 selected | **100% of expansion-v1** | `InterpolationTest` retains animation source keys/tangents; `RiggedSimple` retains bounded joint, weight, inverse-bind, and skinned-node evidence; execution is not claimed |
+| Focused `gltf-corpus` tests | 35 / 35 | **100% of current tests** | 21 unit tests and 14 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
@@ -64,6 +64,7 @@ The official importer progress number is therefore:
 10 source variants decoded into corpus-owned primitive evidence
 0 selected source variants stop before bounded decode
 1 expansion variant decoded into corpus-owned animation source-key evidence
+1 expansion variant decoded into corpus-owned skin source evidence
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -441,11 +442,15 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Add small batches for textures/materials, skinning,
-      morph targets, additional sparse accessor forms, and selected extensions.
+- [ ] Add small batches for textures/materials, morph targets, additional
+      sparse accessor forms, and selected extensions.
 - [x] Add the first animation-form expansion batch without changing the closed
       v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
       CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
+- [x] Add the first skin-source expansion batch: `RiggedSimple.glb` preserves
+      paired JOINTS_0/WEIGHTS_0 streams, skin joint-node references,
+      inverse-bind matrices, and node-to-skin identity without admitting
+      deformation or a shared skeleton contract.
 - [ ] Add malformed, unsupported, and differential cases.
 - [ ] Record runtime, allocation, and artifact-size budgets.
 
@@ -465,12 +470,11 @@ The following are currently unimplemented or explicitly deferred:
 - sparse accessor forms beyond bounded `FLOAT VEC3` reconstruction and general
   accessor/component combinations;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
-- tangent, normalized-integer color, joint, and weight streams in the imported
-  path;
+- tangent and normalized-integer color streams in the imported path;
 - canonical scene and node hierarchy import;
 - material, texture, sampler, and image import;
-- runtime animation sampling, weights, skeleton, skinning, and morph-target
-  import beyond the admitted source-key evidence;
+- runtime animation sampling, skeleton/deformation execution, and morph-target
+  import beyond the admitted source-key and skin evidence;
 - cameras and lights from glTF;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;
