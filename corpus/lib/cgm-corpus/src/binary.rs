@@ -1791,6 +1791,29 @@ mod tests {
     }
 
     #[test]
+    fn rejects_truncated_embedded_defaults_replacement_record() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        // Embedded header declares one parameter byte, but the payload ends
+        // before that byte. The enclosing record itself remains well framed.
+        bytes.extend(element(1, 12, &header(5, 29, 1)));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let error = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect_err("truncated embedded defaults record must fail source inspection");
+        assert!(matches!(
+            error,
+            CgmError::Truncated {
+                context: "short-form parameters",
+                ..
+            }
+        ));
+    }
+
+    #[test]
     fn rejects_non_binary_signature() {
         let error = inspect_binary_cgm(b"BEGMF sample", DecodeLimits::default())
             .expect_err("clear-text signature must not enter the binary decoder");
