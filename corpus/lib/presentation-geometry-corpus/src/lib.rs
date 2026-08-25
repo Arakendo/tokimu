@@ -362,7 +362,7 @@ const W3C_SVG_CASES: [W3cSvgCase; 50] = [
 
 const UI_CASES: [UiCase; 1] = [UiCase::new("ui/panel-surface", "default panel surface")];
 
-const CGM_CASES: [CgmCase; 63] = [
+const CGM_CASES: [CgmCase; 64] = [
     CgmCase::source_only(
         "cgm/webcgm/element-inventory",
         "ALLELM01.cgm",
@@ -681,9 +681,14 @@ const CGM_CASES: [CgmCase; 63] = [
         "SPECMD05.cgm",
         "WebCGM extended line specification-mode source state",
     ),
+    CgmCase::source_only(
+        "cgm/webcgm/color-table-source-boundary",
+        "COLTAB01.cgm",
+        "WebCGM chunked indexed colour-table source state",
+    ),
 ];
 
-const ALL_CASES: [CorpusCase; 125] = [
+const ALL_CASES: [CorpusCase; 126] = [
     CorpusCase::Glyph(GLYPH_CASES[0]),
     CorpusCase::Glyph(GLYPH_CASES[1]),
     CorpusCase::Glyph(GLYPH_CASES[2]),
@@ -809,6 +814,7 @@ const ALL_CASES: [CorpusCase; 125] = [
     CorpusCase::Cgm(CGM_CASES[60]),
     CorpusCase::Cgm(CGM_CASES[61]),
     CorpusCase::Cgm(CGM_CASES[62]),
+    CorpusCase::Cgm(CGM_CASES[63]),
 ];
 
 #[cfg(test)]

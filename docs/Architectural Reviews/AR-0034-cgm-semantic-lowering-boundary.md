@@ -444,6 +444,18 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 14 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `COLTAB01` emits five ordered 8-bit colour-table updates and
+  its primitive snapshots retain the authored black/white indices used by the
+  fixture.
+- Findings: an importer-owned indexed source palette is not generic paint,
+  text, or renderer colour policy.
+- Disposition: Closed -- No Change.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

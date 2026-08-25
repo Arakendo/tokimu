@@ -344,6 +344,18 @@ reason = "Independent width-mode control retaining scaled, fractional, millimetr
 expected = "source-only-specification-modes"
 
 [[case]]
+id = "COLTAB01"
+source = "static10/COLTAB01.cgm"
+source_sha256 = "34a6283d8b48ee84208f2f9fec9c6cee90668243e609b66eda8f9d61d0108515"
+reference_image = "static10/images/COLTAB01.png"
+reference_sha256 = "0d0e30492440d4edf37a4a2d9bc03bff0d34dc9c3385b1eecb844a326234bb39"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["color-table", "indexed-color-source-state", "source-state"]
+reason = "Dedicated chunked 8-bit colour-table control retaining the authored palette indices used by the fixture without paint or text realization."
+expected = "source-only-color-table"
+
+[[case]]
 id = "LINCAP01"
 source = "static10/LINCAP01.cgm"
 source_sha256 = "dbd3339b48fb6d73b5819a2fd0d653a05d222794c2c7350ef337334c0a9494b8"

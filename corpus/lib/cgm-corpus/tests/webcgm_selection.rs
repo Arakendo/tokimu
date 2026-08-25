@@ -54,6 +54,7 @@ const SELECTED_CASES: &[&str] = &[
     "BGCOLR04.cgm",
     "SPECMD03.cgm",
     "SPECMD05.cgm",
+    "COLTAB01.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1636,6 +1637,39 @@ fn extended_specification_mode_fixture_preserves_each_encoded_line_mode() {
                     == Some(CgmSpecificationMode::Absolute)
         }),
         "the independently explicit marker and edge source modes remain distinct from line mode changes"
+    );
+}
+
+#[test]
+fn color_table_control_inspects_before_selection_admission() {
+    let inspection = inspect_binary_cgm_file(fixture("COLTAB01.cgm"), DecodeLimits::default())
+        .expect("COLTAB01 should inspect before selection admission");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("COLTAB01 should contain one picture");
+    assert_eq!(
+        picture
+            .attributes
+            .iter()
+            .filter(|attribute| matches!(attribute.value, CgmAttributeValue::ColorTable { .. }))
+            .count(),
+        5,
+        "the 256-entry source palette remains represented as five ordered CGM updates"
+    );
+    assert!(
+        picture.primitives.iter().any(|primitive| {
+            primitive.state.color_table.get(&241) == Some(&[0, 0, 0])
+                && primitive.state.color_table.get(&242) == Some(&[255, 255, 255])
+        }),
+        "the authored black and white indices survive in the source snapshot without paint realization"
+    );
+    assert!(
+        inspection
+            .diagnostics
+            .iter()
+            .all(|diagnostic| !(diagnostic.class == 5 && diagnostic.id == 34)),
+        "all colour-table chunks stay in the supported source-state path"
     );
 }
 
