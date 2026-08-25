@@ -475,6 +475,45 @@ fn box_textured_positions_normals_indices_and_uvs_decode() {
 }
 
 #[test]
+fn box_textured_glb_retains_embedded_image_and_material_source_evidence() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb");
+    let inspection = inspect_glb_file(&path).expect("BoxTextured GLB should inspect");
+    assert_eq!(inspection.declared_byte_length, 5_956);
+    assert_eq!(inspection.summary.materials, 1);
+    assert_eq!(inspection.summary.textures, 1);
+    assert_eq!(inspection.summary.images, 1);
+
+    let model = decode_glb_file(path).expect("BoxTextured GLB should decode");
+    assert_eq!(model.primitives.len(), 1);
+    assert_eq!(model.primitives[0].material, Some(0));
+    assert_eq!(model.materials.len(), 1);
+    assert_eq!(model.materials[0].name.as_deref(), Some("Texture"));
+    assert_eq!(model.materials[0].base_color_factor, [1.0; 4]);
+    assert_eq!(model.materials[0].base_color_texture, Some(0));
+    assert_eq!(model.materials[0].metallic_factor, 0.0);
+    assert_eq!(model.materials[0].roughness_factor, 1.0);
+    assert!(!model.materials[0].double_sided);
+
+    assert_eq!(model.textures.len(), 1);
+    assert_eq!(model.textures[0].source, Some(0));
+    assert_eq!(model.textures[0].sampler, Some(0));
+    assert_eq!(model.samplers.len(), 1);
+    assert_eq!(model.samplers[0].mag_filter, Some(9_729));
+    assert_eq!(model.samplers[0].min_filter, Some(9_986));
+    assert_eq!(model.samplers[0].wrap_s, Some(10_497));
+    assert_eq!(model.samplers[0].wrap_t, Some(10_497));
+
+    assert_eq!(model.images.len(), 1);
+    let image = &model.images[0];
+    assert_eq!(image.mime_type.as_deref(), Some("image/png"));
+    assert_eq!(image.uri, None);
+    assert_eq!(image.buffer_view, Some(3));
+    assert_eq!(image.encoded_bytes.len(), 3_750);
+    assert_eq!(&image.encoded_bytes[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
 fn multiple_scenes_decode_independent_meshes_buffers_and_transforms() {
     let root = fixture_root();
     let path = root.join("upstream/Models/MultipleScenes/glTF/MultipleScenes.gltf");

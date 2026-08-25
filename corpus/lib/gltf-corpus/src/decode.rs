@@ -115,6 +115,55 @@ pub struct DecodedSkin {
     pub inverse_bind_matrices: Vec<[f32; 16]>,
 }
 
+/// Bounded source material evidence. This is not a Tokimu renderer material.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedMaterial {
+    pub name: Option<String>,
+    pub base_color_factor: [f32; 4],
+    pub base_color_texture: Option<usize>,
+    pub metallic_factor: f32,
+    pub roughness_factor: f32,
+    pub double_sided: bool,
+}
+
+/// Source texture identity and its image/sampler references.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct DecodedTexture {
+    pub name: Option<String>,
+    pub source: Option<usize>,
+    pub sampler: Option<usize>,
+}
+
+/// Explicit sampler state retained without creating a provider sampler.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct DecodedSampler {
+    pub name: Option<String>,
+    pub mag_filter: Option<u32>,
+    pub min_filter: Option<u32>,
+    pub wrap_s: Option<u32>,
+    pub wrap_t: Option<u32>,
+}
+
+/// Source image identity and, for buffer-view images, its encoded payload.
+///
+/// Image decoding and provider upload remain outside this corpus importer.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct DecodedImage {
+    pub name: Option<String>,
+    pub mime_type: Option<String>,
+    pub uri: Option<String>,
+    pub buffer_view: Option<usize>,
+    pub encoded_bytes: Vec<u8>,
+}
+
+#[derive(Debug)]
+struct DecodedTextureMaterialEvidence {
+    materials: Vec<DecodedMaterial>,
+    textures: Vec<DecodedTexture>,
+    samplers: Vec<DecodedSampler>,
+    images: Vec<DecodedImage>,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DecodedModel {
     pub summary: GltfSummary,
@@ -123,6 +172,10 @@ pub struct DecodedModel {
     pub primitives: Vec<DecodedPrimitive>,
     pub animations: Vec<DecodedAnimation>,
     pub skins: Vec<DecodedSkin>,
+    pub materials: Vec<DecodedMaterial>,
+    pub textures: Vec<DecodedTexture>,
+    pub samplers: Vec<DecodedSampler>,
+    pub images: Vec<DecodedImage>,
 }
 
 pub fn decode_gltf(bytes: &[u8], base_path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
@@ -181,6 +234,12 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     let (nodes, scenes) = decode_scenes(root, meshes.len(), skin_count)?;
+    let DecodedTextureMaterialEvidence {
+        materials,
+        textures,
+        samplers,
+        images,
+    } = decode_texture_material_evidence(root, buffers)?;
     let mut primitives = Vec::new();
 
     for (mesh_index, mesh) in meshes.iter().enumerate() {
@@ -382,13 +441,20 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             }
 
             let bounds = bounds(&positions)?;
+            let material = primitive
+                .get("material")
+                .map(|value| index_value(Some(value), "material reference"))
+                .transpose()?;
+            if material.is_some_and(|index| index >= materials.len()) {
+                return Err(invalid(format!(
+                    "mesh {mesh_index} primitive {primitive_index} references missing material {}",
+                    material.expect("material is present")
+                )));
+            }
             primitives.push(DecodedPrimitive {
                 location,
                 mode,
-                material: primitive
-                    .get("material")
-                    .and_then(Value::as_u64)
-                    .map(|value| value as usize),
+                material,
                 positions,
                 normals,
                 tex_coords_0,
@@ -414,7 +480,228 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         primitives,
         animations,
         skins,
+        materials,
+        textures,
+        samplers,
+        images,
     })
+}
+
+fn decode_texture_material_evidence(
+    root: &Value,
+    buffers: &[Vec<u8>],
+) -> CorpusResult<DecodedTextureMaterialEvidence> {
+    let images = optional_array(root, "images")
+        .iter()
+        .enumerate()
+        .map(|(image_index, image)| {
+            let uri = image.get("uri").and_then(Value::as_str).map(str::to_owned);
+            let buffer_view = image
+                .get("bufferView")
+                .map(|value| index_value(Some(value), "image bufferView"))
+                .transpose()?;
+            if uri.is_some() == buffer_view.is_some() {
+                return Err(invalid(format!(
+                    "image {image_index} must supply exactly one of uri or bufferView"
+                )));
+            }
+            let mime_type = image
+                .get("mimeType")
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let encoded_bytes = match buffer_view {
+                Some(view_index) => {
+                    if mime_type.is_none() {
+                        return Err(invalid(format!(
+                            "buffer-view image {image_index} has no mimeType"
+                        )));
+                    }
+                    buffer_view_bytes(root, buffers, view_index)?.to_vec()
+                }
+                None => Vec::new(),
+            };
+            Ok(DecodedImage {
+                name: optional_string(image, "name"),
+                mime_type,
+                uri,
+                buffer_view,
+                encoded_bytes,
+            })
+        })
+        .collect::<CorpusResult<Vec<_>>>()?;
+
+    let samplers = optional_array(root, "samplers")
+        .iter()
+        .map(|sampler| {
+            Ok(DecodedSampler {
+                name: optional_string(sampler, "name"),
+                mag_filter: optional_u32(sampler, "magFilter")?,
+                min_filter: optional_u32(sampler, "minFilter")?,
+                wrap_s: optional_u32(sampler, "wrapS")?,
+                wrap_t: optional_u32(sampler, "wrapT")?,
+            })
+        })
+        .collect::<CorpusResult<Vec<_>>>()?;
+
+    let textures = optional_array(root, "textures")
+        .iter()
+        .enumerate()
+        .map(|(texture_index, texture)| {
+            let source = texture
+                .get("source")
+                .map(|value| index_value(Some(value), "texture source"))
+                .transpose()?;
+            let sampler = texture
+                .get("sampler")
+                .map(|value| index_value(Some(value), "texture sampler"))
+                .transpose()?;
+            if source.is_some_and(|index| index >= images.len()) {
+                return Err(invalid(format!(
+                    "texture {texture_index} references missing image {}",
+                    source.expect("source is present")
+                )));
+            }
+            if sampler.is_some_and(|index| index >= samplers.len()) {
+                return Err(invalid(format!(
+                    "texture {texture_index} references missing sampler {}",
+                    sampler.expect("sampler is present")
+                )));
+            }
+            Ok(DecodedTexture {
+                name: optional_string(texture, "name"),
+                source,
+                sampler,
+            })
+        })
+        .collect::<CorpusResult<Vec<_>>>()?;
+
+    let materials = optional_array(root, "materials")
+        .iter()
+        .enumerate()
+        .map(|(material_index, material)| {
+            let pbr = material.get("pbrMetallicRoughness").unwrap_or(&Value::Null);
+            let base_color_factor = finite_f32_array::<4>(
+                pbr.get("baseColorFactor"),
+                [1.0; 4],
+                &format!("material {material_index} baseColorFactor"),
+            )?;
+            if base_color_factor
+                .iter()
+                .any(|component| !(0.0..=1.0).contains(component))
+            {
+                return Err(invalid(format!(
+                    "material {material_index} baseColorFactor is outside [0, 1]"
+                )));
+            }
+            let base_color_texture = pbr
+                .get("baseColorTexture")
+                .and_then(|value| value.get("index"))
+                .map(|value| index_value(Some(value), "base color texture"))
+                .transpose()?;
+            if base_color_texture.is_some_and(|index| index >= textures.len()) {
+                return Err(invalid(format!(
+                    "material {material_index} references missing base color texture {}",
+                    base_color_texture.expect("texture is present")
+                )));
+            }
+            let metallic_factor = optional_finite_f32(pbr, "metallicFactor", 1.0)?;
+            let roughness_factor = optional_finite_f32(pbr, "roughnessFactor", 1.0)?;
+            if !(0.0..=1.0).contains(&metallic_factor) || !(0.0..=1.0).contains(&roughness_factor) {
+                return Err(invalid(format!(
+                    "material {material_index} metallic or roughness factor is outside [0, 1]"
+                )));
+            }
+            Ok(DecodedMaterial {
+                name: optional_string(material, "name"),
+                base_color_factor,
+                base_color_texture,
+                metallic_factor,
+                roughness_factor,
+                double_sided: material
+                    .get("doubleSided")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            })
+        })
+        .collect::<CorpusResult<Vec<_>>>()?;
+
+    Ok(DecodedTextureMaterialEvidence {
+        materials,
+        textures,
+        samplers,
+        images,
+    })
+}
+
+fn buffer_view_bytes<'a>(
+    root: &Value,
+    buffers: &'a [Vec<u8>],
+    view_index: usize,
+) -> CorpusResult<&'a [u8]> {
+    let view = array(root, "bufferViews")?
+        .get(view_index)
+        .ok_or_else(|| invalid(format!("missing bufferView {view_index}")))?;
+    let buffer_index = usize_value(view, "buffer")?;
+    let start = optional_usize(view, "byteOffset")?;
+    let end = start
+        .checked_add(usize_value(view, "byteLength")?)
+        .ok_or_else(|| range(format!("bufferView {view_index} range overflow")))?;
+    buffers
+        .get(buffer_index)
+        .and_then(|buffer| buffer.get(start..end))
+        .ok_or_else(|| {
+            range(format!(
+                "bufferView {view_index} exceeds buffer {buffer_index}"
+            ))
+        })
+}
+
+fn optional_array<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    value
+        .get(key)
+        .and_then(Value::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+fn optional_string(value: &Value, key: &str) -> Option<String> {
+    value.get(key).and_then(Value::as_str).map(str::to_owned)
+}
+
+fn optional_u32(value: &Value, key: &str) -> CorpusResult<Option<u32>> {
+    value
+        .get(key)
+        .map(|value| {
+            value
+                .as_u64()
+                .and_then(|value| u32::try_from(value).ok())
+                .ok_or_else(|| invalid(format!("`{key}` is not a 32-bit unsigned integer")))
+        })
+        .transpose()
+}
+
+fn optional_finite_f32(value: &Value, key: &str, default: f32) -> CorpusResult<f32> {
+    value
+        .get(key)
+        .map_or(Ok(default), |value| finite_f32_value(value, key))
+}
+
+fn finite_f32_array<const N: usize>(
+    value: Option<&Value>,
+    default: [f32; N],
+    label: &str,
+) -> CorpusResult<[f32; N]> {
+    let Some(value) = value else {
+        return Ok(default);
+    };
+    let values = value
+        .as_array()
+        .filter(|values| values.len() == N)
+        .ok_or_else(|| invalid(format!("{label} must contain {N} values")))?;
+    let mut result = [0.0; N];
+    for (index, value) in values.iter().enumerate() {
+        result[index] = finite_f32_value(value, &format!("{label}[{index}]"))?;
+    }
+    Ok(result)
 }
 
 fn finite_f32_value(value: &Value, label: &str) -> CorpusResult<f32> {
@@ -1792,6 +2079,46 @@ fn range(message: impl Into<String>) -> CorpusError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn buffer_view_image_requires_mime_type() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":4}],
+                "images":[{"bufferView":0}]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let error = decode_texture_material_evidence(&root, &[vec![0_u8; 4]])
+            .expect_err("embedded image without mime type must fail");
+        assert!(error.to_string().contains("has no mimeType"));
+    }
+
+    #[test]
+    fn texture_rejects_missing_image_reference() {
+        let root: Value =
+            serde_json::from_str(r#"{"textures":[{"source":0}]}"#).expect("fixture JSON");
+        let error = decode_texture_material_evidence(&root, &[])
+            .expect_err("missing image reference must fail");
+        assert!(error.to_string().contains("references missing image 0"));
+    }
+
+    #[test]
+    fn material_rejects_missing_base_color_texture_reference() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "materials":[{
+                    "pbrMetallicRoughness":{"baseColorTexture":{"index":0}}
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let error = decode_texture_material_evidence(&root, &[])
+            .expect_err("missing texture reference must fail");
+        assert!(error
+            .to_string()
+            .contains("references missing base color texture 0"));
+    }
 
     #[test]
     fn rejects_index_outside_position_range() {

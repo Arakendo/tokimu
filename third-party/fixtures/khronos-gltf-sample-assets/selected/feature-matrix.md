@@ -57,10 +57,17 @@ Target counts are checked against their base POSITION streams and default
 weight arity. No target application, animated weights, deformation, or shared
 morph capability is claimed.
 
+`BoxTextured/glTF-Binary/BoxTextured.glb` adds an expansion variant of the
+existing BoxTextured logical model. It retains the primitive-to-material,
+material-to-texture, texture-to-image/sampler, and image-to-buffer-view chain,
+including the 3,750 encoded PNG bytes. Fixed PBR factors and explicit sampler
+values remain importer-owned source evidence. The PNG is not decoded and no
+renderer material, texture, sampler, or upload contract is claimed.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants decoded | 3 / 3 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, and morph source evidence only |
+| Expansion variants decoded | 4 / 4 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, morph, and embedded texture/material source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -73,5 +80,6 @@ The official importer progress number is therefore:
 1 expansion variant decoded into corpus-owned animation source-key evidence
 1 expansion variant decoded into corpus-owned skin source evidence
 1 expansion variant decoded into corpus-owned morph source evidence
+1 expansion variant decoded into embedded texture/material source evidence
 0 source variants lowered into Tokimu model or mesh data
 ```

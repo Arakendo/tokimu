@@ -58,6 +58,7 @@ $files = @(
     "Models/BoxTextured/metadata.json",
     "Models/BoxTextured/README.body.md",
     "Models/BoxTextured/README.md",
+    "Models/BoxTextured/glTF-Binary/BoxTextured.glb",
     "Models/BoxTextured/glTF/BoxTextured.gltf",
     "Models/BoxTextured/glTF/BoxTextured0.bin",
     "Models/BoxTextured/glTF/CesiumLogoFlat.png",

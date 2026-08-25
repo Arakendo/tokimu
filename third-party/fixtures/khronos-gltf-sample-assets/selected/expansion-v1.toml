@@ -53,3 +53,19 @@ capability = [
 reason = "Exercises one independently authored POSITION-delta morph target on each of two mesh primitives plus one mesh-level default weight, without admitting deformation execution or a shared morph contract."
 expected = "source-structural-pass; bounded-morph-source-evidence-decode-pass"
 source_sha256 = "2a5ed6470aca41edc813ef5b7eecf2af53264d8e0ab9e6f32156d54245ca18cf"
+
+[[case]]
+id = "box-textured-glb"
+logical_model = "BoxTextured"
+source = "Models/BoxTextured/glTF-Binary/BoxTextured.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "embedded-png-buffer-view",
+    "texture-image-sampler-references",
+    "bounded-pbr-metallic-roughness-source-evidence",
+]
+reason = "Exercises the binary variant of the existing BoxTextured logical model so encoded image bytes and its material/texture/sampler reference chain are retained without admitting image decoding or a renderer material contract."
+expected = "source-structural-pass; bounded-texture-material-source-evidence-decode-pass"
+source_sha256 = "b510eca2e2ef33f62f9ed57d6e7ce2d10ebb2bdebc4a8e59d347719ba81abdf4"
