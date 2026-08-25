@@ -185,7 +185,7 @@ fn box_interleaved_glb_decodes_strided_positions_normals_and_indices() {
 }
 
 #[test]
-fn box_vertex_colors_glb_rejects_unsupported_attribute_before_geometry_loss() {
+fn box_vertex_colors_glb_decodes_rgb_with_opaque_alpha() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxVertexColors/glTF-Binary/BoxVertexColors.glb");
     let inspection = inspect_glb_file(&path).expect("BoxVertexColors should inspect");
@@ -203,14 +203,17 @@ fn box_vertex_colors_glb_rejects_unsupported_attribute_before_geometry_loss() {
     assert_eq!(inspection.summary.accessors, 4);
     assert_eq!(inspection.summary.buffer_views, 2);
 
-    let error = decode_glb_file(path)
-        .expect_err("COLOR_0 must not silently disappear from the bounded decoder");
-    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
-    assert!(error.to_string().contains("mesh 0 primitive 0"));
-    assert!(error.to_string().contains("attribute `COLOR_0`"));
-    assert!(error
-        .to_string()
-        .contains("only POSITION, NORMAL, and TEXCOORD_0 are admitted"));
+    let model = decode_glb_file(path).expect("BoxVertexColors should decode");
+    assert_eq!(model.primitives.len(), 1);
+    let primitive = &model.primitives[0];
+    assert_eq!(primitive.positions.len(), 24);
+    assert_eq!(primitive.normals.len(), 24);
+    assert_eq!(primitive.colors_0.len(), 24);
+    assert_eq!(primitive.indices.len(), 36);
+    assert_eq!(primitive.bounds.min, [0.0, 0.0, 0.0]);
+    assert_eq!(primitive.bounds.max, [1.0, 1.0, 1.0]);
+    assert!(primitive.colors_0.iter().all(|color| color[3] == 1.0));
+    assert!(primitive.colors_0.contains(&[1.0; 4]));
 }
 
 #[test]

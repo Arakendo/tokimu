@@ -50,18 +50,18 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
 | Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
-| Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved independently checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; unsupported topology, animation, and vertex-color meaning remain explicit |
-| Variants with geometry accessors decoded | 7 / 10 selected | **70% of v1 selection** | Seven cases decode; three stop at verified unsupported topology, animation, or authored-attribute boundaries rather than silently dropping source meaning |
+| Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
+| Variants with geometry accessors decoded | 8 / 10 selected | **80% of v1 selection** | Eight cases decode; two stop at verified unsupported topology or animation boundaries rather than silently dropping source meaning |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 25 / 25 | **100% of current tests** | 13 unit tests and 12 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 27 / 27 | **100% of current tests** | 15 unit tests and 12 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
 ```text
 10 source variants structurally inspected
-7 source variants decoded into corpus-owned primitive evidence
-3 source variants stop at explicit unsupported topology, animation, or authored-attribute boundaries
+8 source variants decoded into corpus-owned primitive evidence
+2 source variants stop at explicit unsupported topology or animation boundaries
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -170,7 +170,7 @@ be verified against the pinned upstream revision before admission.
 | Indexed mesh | Box or equivalent | shared vertices, triangle winding, normals |
 | Binary container | GLB variant of the minimal box | GLB chunks, offsets, embedded buffer |
 | Interleaved attributes | BoxInterleaved GLB | shared buffer view, accessor offsets, and byte stride |
-| Vertex colors | BoxVertexColors GLB | authored `COLOR_0` inventory and explicit unsupported-attribute handling |
+| Vertex colors | BoxVertexColors GLB | authored `FLOAT VEC3 COLOR_0`, opaque-alpha expansion, and unit-interval validation |
 | Sparse accessors | SimpleSparseAccessor glTF | base values, three ordered sparse overrides, and bounded POSITION reconstruction |
 | Texture coordinates | BoxTextured or equivalent | UV attributes and image references |
 | Multiple primitives | MeshPrimitiveModes or equivalent | primitive separation and explicit unsupported-topology evidence |
@@ -333,7 +333,8 @@ cargo test -p gltf-corpus
 
 The v1 decoder accepts triangle primitives with `FLOAT VEC3` positions,
 optional `FLOAT VEC3` normals, optional `FLOAT VEC2` `TEXCOORD_0` streams,
-and unsigned scalar indices. It validates buffer-view bounds, byte offsets and
+optional `FLOAT VEC3` or `VEC4` `COLOR_0` streams, and unsigned scalar indices.
+RGB colors acquire the glTF-defined opaque alpha. It validates buffer-view bounds, byte offsets and
 strides, finite values, attribute counts, index ranges, triangle counts, and
 computed bounds. `BoxTextured` also verifies that a required external PNG can
 be pinned and retained as source evidence. The inspector records PBR
@@ -394,12 +395,12 @@ Deliverables:
       primitives.
 - [x] Decode roots, child links, TRS or matrix transforms, and world traversal.
 - [x] Validate finite values, counts, bounds, strides, and index ranges.
-- [x] Decode seven selected variants; reject unsupported primitive modes,
-      animation target paths, and authored attributes.
+- [x] Decode eight selected variants; reject unsupported primitive modes and
+      animation target paths.
 
 Acceptance criteria:
 
-- [x] Seven selected cases produce deterministic corpus-owned model evidence.
+- [x] Eight selected cases produce deterministic corpus-owned model evidence.
 - [x] Scene cycles and invalid references fail before lowering.
 - [x] glTF-native objects do not enter renderer contracts.
 
@@ -459,7 +460,8 @@ The following are currently unimplemented or explicitly deferred:
 - sparse accessor forms beyond bounded `FLOAT VEC3` reconstruction and general
   accessor/component combinations;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
-- tangent, color, joint, and weight streams in the imported path;
+- tangent, normalized-integer color, joint, and weight streams in the imported
+  path;
 - canonical scene and node hierarchy import;
 - material, texture, sampler, and image import;
 - rotation, scale, weights, cubic interpolation, skeleton, skinning, and

@@ -37,6 +37,7 @@ pub struct DecodedPrimitive {
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub tex_coords_0: Vec<[f32; 2]>,
+    pub colors_0: Vec<[f32; 4]>,
     pub indices: Vec<u32>,
     pub bounds: DecodedBounds,
 }
@@ -142,12 +143,14 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 .get("attributes")
                 .and_then(Value::as_object)
                 .ok_or_else(|| invalid("mesh primitive has no attributes object"))?;
-            if let Some(unsupported) = attributes
-                .keys()
-                .find(|name| !matches!(name.as_str(), "POSITION" | "NORMAL" | "TEXCOORD_0"))
-            {
+            if let Some(unsupported) = attributes.keys().find(|name| {
+                !matches!(
+                    name.as_str(),
+                    "POSITION" | "NORMAL" | "TEXCOORD_0" | "COLOR_0"
+                )
+            }) {
                 return Err(CorpusError::UnsupportedAccessor(format!(
-                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, and TEXCOORD_0 are admitted"
+                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, TEXCOORD_0, and COLOR_0 are admitted"
                 )));
             }
             let position_accessor = index_value(attributes.get("POSITION"), "POSITION accessor")?;
@@ -177,6 +180,21 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                     if values.len() != positions.len() {
                         return Err(invalid(format!(
                             "TEXCOORD_0 count {} does not match POSITION count {}",
+                            values.len(),
+                            positions.len()
+                        )));
+                    }
+                    values
+                }
+                None => Vec::new(),
+            };
+            let colors_0 = match attributes.get("COLOR_0") {
+                Some(value) => {
+                    let accessor = index_value(Some(value), "COLOR_0 accessor")?;
+                    let values = read_color_0(root, buffers, accessor)?;
+                    if values.len() != positions.len() {
+                        return Err(invalid(format!(
+                            "COLOR_0 count {} does not match POSITION count {}",
                             values.len(),
                             positions.len()
                         )));
@@ -225,6 +243,7 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 positions,
                 normals,
                 tex_coords_0,
+                colors_0,
                 indices,
                 bounds,
             });
@@ -823,6 +842,41 @@ fn read_vec2_f32(
     values
 }
 
+fn read_color_0(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+) -> CorpusResult<Vec<[f32; 4]>> {
+    let view = AccessorView::new(root, buffers, accessor_index)?;
+    if view.component_type != COMPONENT_F32 || !matches!(view.accessor_type, "VEC3" | "VEC4") {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "COLOR_0 accessor {accessor_index} must be FLOAT VEC3 or VEC4, got component {} {}",
+            view.component_type, view.accessor_type
+        )));
+    }
+    let component_count = if view.accessor_type == "VEC3" { 3 } else { 4 };
+    let colors = view
+        .elements(component_count * 4)?
+        .map(|element| {
+            let element = element?;
+            let mut color = [0.0, 0.0, 0.0, 1.0];
+            for (component_index, component) in color.iter_mut().enumerate().take(component_count) {
+                *component = read_f32(element, component_index * 4)?;
+            }
+            if color
+                .iter()
+                .any(|component| !component.is_finite() || !(0.0..=1.0).contains(component))
+            {
+                return Err(invalid(format!(
+                    "COLOR_0 accessor {accessor_index} contains a component outside finite [0, 1]"
+                )));
+            }
+            Ok(color)
+        })
+        .collect();
+    colors
+}
+
 fn read_scalar_f32(
     root: &Value,
     buffers: &[Vec<u8>],
@@ -1210,6 +1264,48 @@ mod tests {
         assert_eq!(component_size(COMPONENT_U16).expect("UNSIGNED_SHORT"), 2);
         assert_eq!(component_size(COMPONENT_U32).expect("UNSIGNED_INT"), 4);
         assert_eq!(component_size(COMPONENT_F32).expect("FLOAT"), 4);
+    }
+
+    #[test]
+    fn color_vec4_preserves_authored_alpha() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":16}],
+                "accessors":[
+                    {"bufferView":0,"componentType":5126,"count":1,"type":"VEC4"}
+                ]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let color = [0.25_f32, 0.5, 0.75, 0.125];
+        let bytes = color
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        assert_eq!(read_color_0(&root, &[bytes], 0).expect("COLOR_0"), [color]);
+    }
+
+    #[test]
+    fn color_rejects_component_outside_unit_interval() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":12}],
+                "accessors":[
+                    {"bufferView":0,"componentType":5126,"count":1,"type":"VEC3"}
+                ]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let color = [1.25_f32, 0.5, 0.75];
+        let bytes = color
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        let error = read_color_0(&root, &[bytes], 0).expect_err("range must reject");
+        assert!(matches!(error, CorpusError::InvalidDocument(_)));
+        assert!(error.to_string().contains("finite [0, 1]"));
     }
 
     #[test]
