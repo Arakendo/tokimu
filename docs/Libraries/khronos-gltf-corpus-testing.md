@@ -475,7 +475,9 @@ Deliverables:
       separate from pinned upstream coverage, assigns every case an
       importer-owned diagnostic stage, and records expected rejection or exact
       equality.
-- [ ] Record runtime, allocation, and artifact-size budgets.
+- [x] Record corpus-local runtime, allocation-request, requested-byte, and
+      selected-artifact ceilings with a headless native observation over every
+      selected and expansion variant.
 
 Acceptance criteria:
 
@@ -486,6 +488,24 @@ Acceptance criteria:
 - [x] Passing counts are not substituted for pinned-revision coverage; the
       verifier reports selected cases against 148 models and 333 variants.
 - [x] Structural validation remains headless and deterministic.
+
+The native `budget_observation` test reads source paths directly from both
+selection manifests and decodes all 14 variants under one allocation-request
+observer. Its initial debug observation on 2026-08-25 was:
+
+| Metric | Observation | Corpus-local ceiling |
+| --- | ---: | ---: |
+| Vendored selected artifact bytes | 241,042 | 524,288 |
+| Decode allocation requests | 3,464 | 10,000 |
+| Decode requested bytes | 760,783 | 4,194,304 |
+| Decode elapsed time | 4.515 ms | 30 seconds |
+
+These are coarse regression ceilings owned by this test corpus under ADR-0007,
+not portable importer-performance guarantees, allocator live-set measurements,
+or engine defaults. Allocation observations count allocator requests and bytes
+requested while decoding; they do not claim physical memory residency. The
+large elapsed-time margin is intended to catch hangs or catastrophic changes
+without turning development-machine timing into architecture.
 
 ## Current Exclusions
 
