@@ -158,7 +158,7 @@ fn ui_cases_have_stable_ids() {
 
 #[test]
 fn cgm_cases_are_registered_at_their_honest_stage_boundary() {
-    assert_eq!(cgm_cases().len(), 67);
+    assert_eq!(cgm_cases().len(), 68);
     for case in cgm_cases() {
         let corpus_case = CorpusCase::Cgm(*case);
         assert!(all_cases().contains(&corpus_case));
@@ -216,7 +216,7 @@ fn cgm_runner_registration_matches_the_pinned_selected_source_inventory() {
         .map(|case| case.file_name.to_owned())
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(selected_sources.len(), 67);
+    assert_eq!(selected_sources.len(), 68);
     assert_eq!(registered_sources.len(), cgm_cases().len());
     assert_eq!(registered_sources, selected_sources);
 }
