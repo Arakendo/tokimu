@@ -1127,14 +1127,21 @@ Deliverables:
 - [x] Add explicit expected-invalid and expected-unsupported cases: `VDCEXT05`
       is a typed expected source-profile rejection, while `PLGSET01` and
       `PLGSET02` retain their expected lowering boundaries.
-- [ ] Record runtime and keep focused local execution practical.
+- [x] Record runtime and keep focused local execution practical. A release
+      `run-prefix cgm/` observation completed all 69 selected cases, including
+      diagnostic artifact emission, in 746.804 ms on 2026-08-25. The runner
+      reports end-to-end elapsed time and supports stable case-ID prefixes;
+      this is corpus evidence, not an importer-only budget or performance
+      guarantee.
 
 Acceptance criteria:
 
 - [ ] Every batch has a named capability target and likely owning stage.
 - [ ] Passing case count is not substituted for upstream coverage.
-- [ ] Broad runs can be filtered by case, primitive, profile, encoding, and
-      stage.
+- [~] Broad runs can be filtered by exact case or stable case-ID prefix. The
+      prefix covers producer and curated case families without adding a CGM-
+      specific runner path; primitive, profile, encoding, and stage filters
+      remain open.
 - [ ] Unsupported cases remain useful evidence rather than silent exclusions.
 
 ### Slice 10: Architectural Review

@@ -1,4 +1,4 @@
-use std::process::ExitCode;
+use std::{process::ExitCode, time::Instant};
 
 use presentation_geometry_corpus::{
     all_cases, bless_case, compare_case, find_case, run_case, run_generated_tessellation_batch,
@@ -122,6 +122,14 @@ fn main() -> ExitCode {
 
     let cases = match arguments.as_slice() {
         [] => all_cases().to_vec(),
+        [command, prefix] if command == "run-prefix" => {
+            let cases = cases_with_prefix(prefix);
+            if cases.is_empty() {
+                eprintln!("no corpus cases match prefix: {prefix}");
+                return ExitCode::from(2);
+            }
+            cases
+        }
         [command, id] if command == "run" => match find_case(id) {
             Some(case) => vec![case],
             None => {
@@ -138,7 +146,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: presentation-geometry-corpus [list|run <case-id>|compare <case-id>|bless <case-id>|<case-id>]\n       presentation-geometry-corpus [compare-all|bless-all]\n       presentation-geometry-corpus generate <seed> <count>\n       presentation-geometry-corpus execution-baseline [seed]"
+                "usage: presentation-geometry-corpus [list|run <case-id>|run-prefix <case-prefix>|compare <case-id>|bless <case-id>|<case-id>]\n       presentation-geometry-corpus [compare-all|bless-all]\n       presentation-geometry-corpus generate <seed> <count>\n       presentation-geometry-corpus execution-baseline [seed]"
             );
             return ExitCode::from(2);
         }
@@ -146,6 +154,7 @@ fn main() -> ExitCode {
 
     let total = cases.len();
     let mut passed = 0;
+    let started = Instant::now();
     for case in cases {
         let report = run_case(case);
         print_report(&report);
@@ -199,12 +208,24 @@ fn main() -> ExitCode {
         passed += usize::from(report.passed());
     }
 
-    println!("summary: passed={passed} failed={}", total - passed);
+    println!(
+        "summary: passed={passed} failed={} elapsed-ms={:.3}",
+        total - passed,
+        started.elapsed().as_secs_f64() * 1_000.0
+    );
     if passed == total {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)
     }
+}
+
+fn cases_with_prefix(prefix: &str) -> Vec<CorpusCase> {
+    all_cases()
+        .iter()
+        .copied()
+        .filter(|case| case.id().starts_with(prefix))
+        .collect()
 }
 
 fn run_execution_baseline(seed: u64) -> ExitCode {
@@ -361,5 +382,23 @@ fn print_report(report: &CaseReport) {
     }
     for diagnostic in &report.diagnostics {
         println!("  diagnostic: {diagnostic}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cases_with_prefix;
+
+    #[test]
+    fn cgm_prefix_selects_only_registered_cgm_cases() {
+        let cases = cases_with_prefix("cgm/");
+
+        assert_eq!(cases.len(), 69);
+        assert!(cases.iter().all(|case| case.id().starts_with("cgm/")));
+    }
+
+    #[test]
+    fn unknown_prefix_selects_no_cases() {
+        assert!(cases_with_prefix("not-a-registered-producer/").is_empty());
     }
 }

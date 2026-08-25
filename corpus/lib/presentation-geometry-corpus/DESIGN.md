@@ -114,6 +114,7 @@ From the repository root:
 cargo run -p presentation-geometry-corpus
 cargo run -p presentation-geometry-corpus -- list
 cargo run -p presentation-geometry-corpus -- run glyph/inter/K
+cargo run -p presentation-geometry-corpus -- run-prefix cgm/
 cargo run -p presentation-geometry-corpus -- compare synthetic/convex-rectangle
 cargo run -p presentation-geometry-corpus -- bless synthetic/convex-rectangle
 cargo run -p presentation-geometry-corpus -- compare-all
@@ -129,6 +130,12 @@ case. Fixture directories include a stable case-ID hash so case-sensitive IDs
 remain distinct on case-insensitive filesystems. Normal runs do not compare or
 mutate golden expectations. The `*-all` commands apply the same behavior to
 every registered case; only `bless-all` mutates fixtures.
+
+`run-prefix` executes every registered case whose stable case ID begins with
+the supplied prefix and reports end-to-end elapsed time in the final summary.
+It is intended for focused producer-family or case-family runs such as `cgm/`
+and includes diagnostic artifact emission; the timing is an observation, not
+a performance guarantee or importer-only measurement.
 
 Glyph and fill-producing SVG cases emit a normalized `mesh-fingerprint.json`.
 The fingerprint records mesh bounds and validation metrics plus an
