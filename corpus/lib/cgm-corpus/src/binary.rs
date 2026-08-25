@@ -747,6 +747,9 @@ fn apply_attribute(
         38 => Some(CgmAttributeValue::LineJoin {
             value: read_parameter_u16(parameters, element, "line join")?,
         }),
+        42 => Some(CgmAttributeValue::MitreLimit {
+            bytes: parameters.to_vec(),
+        }),
         15 => Some(CgmAttributeValue::CharacterHeight {
             value: decode_fixed_i16_values(parameters, metafile, element, 1)?[0],
         }),

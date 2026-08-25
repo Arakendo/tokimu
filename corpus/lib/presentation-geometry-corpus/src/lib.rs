@@ -366,7 +366,7 @@ const W3C_SVG_CASES: [W3cSvgCase; 50] = [
 
 const UI_CASES: [UiCase; 1] = [UiCase::new("ui/panel-surface", "default panel surface")];
 
-const CGM_CASES: [CgmCase; 68] = [
+const CGM_CASES: [CgmCase; 69] = [
     CgmCase::source_only(
         "cgm/webcgm/element-inventory",
         "ALLELM01.cgm",
@@ -492,6 +492,11 @@ const CGM_CASES: [CgmCase; 68] = [
         "cgm/webcgm/line-join",
         "LNJOIN01.cgm",
         "WebCGM selected line-join source state",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/mitre-limit-source-control",
+        "MITRLM01.cgm",
+        "WebCGM encoded mitre-limit source state with ordinary open paths",
     ),
     CgmCase::new(
         "cgm/webcgm/clip-controls",
@@ -712,7 +717,7 @@ const CGM_CASES: [CgmCase; 68] = [
     ),
 ];
 
-const ALL_CASES: [CorpusCase; 130] = [
+const ALL_CASES: [CorpusCase; 131] = [
     CorpusCase::Glyph(GLYPH_CASES[0]),
     CorpusCase::Glyph(GLYPH_CASES[1]),
     CorpusCase::Glyph(GLYPH_CASES[2]),
@@ -843,6 +848,7 @@ const ALL_CASES: [CorpusCase; 130] = [
     CorpusCase::Cgm(CGM_CASES[65]),
     CorpusCase::Cgm(CGM_CASES[66]),
     CorpusCase::Cgm(CGM_CASES[67]),
+    CorpusCase::Cgm(CGM_CASES[68]),
 ];
 
 #[cfg(test)]

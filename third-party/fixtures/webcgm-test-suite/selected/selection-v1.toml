@@ -298,7 +298,7 @@ expected = "source-only-empty-interior-style"
 [[case]]
 id = "INTSTL02"
 source = "static10/INTSTL02.cgm"
-source_sha256 = "c951dc800c72c79b4acd861c141e25aa616b74e9443e82aaee3e348df8a2490dc"
+source_sha256 = "c951dc800c72c79b4acd861c141e25aa616b74e9443e82aae3e348df8a2490dc"
 reference_image = "static10/images/INTSTL02.png"
 reference_sha256 = "0dfb07f4193f0d082f700a3ca20543013b8d1130af9230bf9978333c97002327"
 encoding = "binary"
@@ -426,6 +426,18 @@ profile = "WebCGM 1.0"
 capability = ["line-join", "state-resolution", "stroke-intent"]
 reason = "Source join state mapped into shared connected stroke semantics."
 expected = "deferred-stroke-attributes"
+
+[[case]]
+id = "MITRLM01"
+source = "static10/MITRLM01.cgm"
+source_sha256 = "9a5436479d2060e5b65b1fd0403a7925fca91f71d2eb15d2a495e1747d68d548"
+reference_image = "static10/images/MITRLM01.png"
+reference_sha256 = "5a7bfbd7d2aca16b7263af68ab5913052507f452ff9a1205728c87ccfd352287"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["mitre-limit", "line-join", "source-state"]
+reason = "Independent mitre-limit source control; retain encoded limit changes beside ordinary open paths without selecting generic stroke expansion."
+expected = "source-to-vector-mitre-limit-state"
 
 [[case]]
 id = "CLIPNG01"

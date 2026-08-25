@@ -61,6 +61,7 @@ const SELECTED_CASES: &[&str] = &[
     "MDRTST02.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
+    "MITRLM01.cgm",
     "CLIPNG01.cgm",
     "CLIPNG02.cgm",
     "CLIPNG03.cgm",
@@ -89,7 +90,36 @@ fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
     assert_eq!(cgm_element_name(4, 6), "CGM append text primitive");
     assert_eq!(cgm_element_name(4, 9), "CGM cell array raster primitive");
     assert_eq!(cgm_element_name(4, 26), "CGM polybezier primitive");
+    assert_eq!(cgm_element_name(5, 42), "CGM mitre limit");
     assert_eq!(cgm_element_name(9, 99), "CGM class 9 element 99");
+}
+
+#[test]
+fn selected_mitre_limit_fixture_preserves_encoded_source_state() {
+    let inspection = inspect_binary_cgm_file(fixture("MITRLM01.cgm"), DecodeLimits::default())
+        .expect("MITRLM01 should inspect without interpreting mitre limits");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("MITRLM01 should contain one picture");
+    let attributes = picture
+        .attributes
+        .iter()
+        .filter_map(|attribute| match &attribute.value {
+            CgmAttributeValue::MitreLimit { bytes } => Some(bytes),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(attributes.len(), 1, "fixture has one mitre-limit mutation");
+    assert_eq!(attributes[0].as_slice(), [0, 2]);
+    assert!(
+        picture
+            .primitives
+            .iter()
+            .any(|primitive| primitive.state.mitre_limit.is_some()),
+        "later primitives should snapshot active encoded mitre-limit state"
+    );
 }
 
 #[test]

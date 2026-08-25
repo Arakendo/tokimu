@@ -6,9 +6,9 @@ artifact stages exist.
 
 | Capability | Selected cases | Current status | Intended first evidence |
 | --- | --- | --- | --- |
-| Pinned source provenance | All 65 | Fixture ready | Archive and tree hashes |
-| Binary encoding signature | 64 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
-| Metafile and picture lifecycle | 64 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
+| Pinned source provenance | All 69 | Fixture ready | Archive and tree hashes |
+| Binary encoding signature | 68 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
+| Metafile and picture lifecycle | 68 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
 | Element inventory | `ALLELM01` | Source-only corpus case | broad lifecycle and element-count evidence without geometric lowering |
 | VDC type, precision, scaling, and extent | `VDCEXT01` | Source-only corpus case | source-ordered VDC corners and picture-local descriptor state |
 | VDC normalization | `VDCEXT01` | Helper decoded; source-only corpus case | source-order unit-square mapping; primitive consumer pending |
@@ -35,6 +35,7 @@ artifact stages exist.
 | Pattern table | `PATTBL01`, `PATTBL02`, `INTSTL06` | Source-only corpus cases | 64 maximum-count and 9 varying-dimension source table headers with encoded payload spans retained under 16-bit color-index precision; `INTSTL06` independently supplies six 8x8 headers beside changing pattern-index state; pattern cells, textures, sampling, and paint remain deferred |
 | Line caps | `LINCAP01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral cap intent pending |
 | Line joins | `LNJOIN01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral join intent pending |
+| Mitre limit | `MITRLM01` | Source-to-vector corpus case | exact encoded source value retained beside finite open paths; real-number interpretation and generic stroke expansion remain pending |
 | Edge type | `EDGSTL01` | Source-to-vector corpus case | explicit source edge types 2–5 retained beside finite closed paths; type-1 remains an unresolved CGM default and generic edge realization is pending |
 | Edge color | `EDGCOL01` | Source-to-vector corpus case | indexed edge-colour source state retained beside finite closed paths; generic paint and edge realization remain pending |
 | Clipping | `CLIPNG01`, `CLIPNG03` | Source-to-vector corpus cases; C1 negative controls | ordered clip controls retained beside finite vector paths; explicit `OFF` blocks C1 clipping execution |
@@ -51,7 +52,7 @@ artifact stages exist.
 | Colour table | `COLTAB01` | Source-only corpus case | five ordered 8-bit palette updates and authored indices retained without paint or text realization |
 | Width/size specification modes | `SPECMD03`, `SPECMD05` | Source-only corpus cases | ordered descriptor/body modes plus independent four-line-mode control retained without width conversion or realization |
 | Real precision | `REALPR01` | Source-only corpus case | upstream fixed-point real-precision descriptor is retained as an explicit diagnostic; raw width and marker-size bytes do not become generic numeric semantics |
-| Reference image identity | All 65 | Fixture ready | complementary PNG hash |
+| Reference image identity | All 69 | Fixture ready | complementary PNG hash |
 | General text presentation | None | Explicitly excluded | CGM source records do not own font selection, shaping, layout, glyph synthesis, or rendering |
 | Cell arrays and raster | None | Explicitly excluded | future raster boundary |
 | DOM, XCF, links, interaction | None | Explicitly excluded | future WebCGM profile work |
@@ -64,16 +65,16 @@ upstream publication describes approximately 345 tests; the archive contains
 one-to-one.
 
 ```text
-65 selected unmodified static CGM sources
-65 selected reference PNGs
-64 selected cases reach complete lifecycle evidence
+69 selected unmodified static CGM sources
+69 selected reference PNGs
+68 selected cases reach complete lifecycle evidence
 1 selected case reaches an expected source-profile failure
-53 selected cases inspect explicit source-state attributes where present
+Selected decoded cases inspect explicit source-state attributes where present
 Selected primitive records snapshot active explicit presentation state
 5 primitive semantic cases
 14 vector-lowered primitive families
-30 source-only corpus-runner cases
-32 source-to-vector corpus-runner passes
+33 source-only corpus-runner cases
+33 source-to-vector corpus-runner passes
 1 expected source-profile boundary
 2 expected source-to-vector topology boundaries
 0 mesh cases

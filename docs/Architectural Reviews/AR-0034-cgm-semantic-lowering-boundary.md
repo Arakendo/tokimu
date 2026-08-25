@@ -558,6 +558,23 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   boundary and no shared contract is admitted.
 - Resulting ADR or documentation change: none.
 
+### Cycle 22 -- 2026-08-25
+
+- Status entering review: Closed -- No Change; defaults-replacement execution
+  parked.
+- New evidence: `MITRLM01` independently supplies one class-5 mitre-limit
+  mutation with the exact encoded bytes `[0, 2]`. The importer retains that
+  value in later primitive source-state snapshots while the fixture's ordinary
+  polylines continue through the existing provider-neutral vector boundary.
+- Findings: preserving an encoded CGM real-number attribute does not authorize
+  decoding it into Tokimu stroke style or executing source join geometry. The
+  existing source-state and vector contracts remain sufficient for this
+  bounded witness.
+- Disposition: Closed -- No Change. Mitre-limit interpretation and stroke
+  expansion remain unadmitted; defaults-replacement execution remains parked.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

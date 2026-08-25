@@ -572,6 +572,11 @@ pub enum CgmAttributeValue {
     LineJoin {
         value: u16,
     },
+    /// Encoded CGM mitre limit retained as source state. Its real-number
+    /// representation is not interpreted as a provider-neutral stroke limit.
+    MitreLimit {
+        bytes: Vec<u8>,
+    },
     /// Integer-VDC character height retained as CGM source state. This is not
     /// a resolved font size or a renderer-facing text metric.
     CharacterHeight {
@@ -638,6 +643,7 @@ pub struct CgmPresentationState {
     pub edge_visible: Option<bool>,
     pub line_cap: Option<Vec<u8>>,
     pub line_join: Option<u16>,
+    pub mitre_limit: Option<Vec<u8>>,
     pub character_height: Option<i32>,
     pub character_spacing: Option<Vec<u8>>,
     pub character_orientation: Option<CgmTextOrientation>,
@@ -693,6 +699,7 @@ impl CgmPresentationState {
             && self.edge_visible.is_none()
             && self.line_cap.is_none()
             && self.line_join.is_none()
+            && self.mitre_limit.is_none()
             && self.character_height.is_none()
             && self.character_spacing.is_none()
             && self.character_orientation.is_none()
@@ -719,6 +726,7 @@ impl CgmPresentationState {
             CgmAttributeValue::EdgeVisibility { visible } => self.edge_visible = Some(*visible),
             CgmAttributeValue::LineCap { bytes } => self.line_cap = Some(bytes.clone()),
             CgmAttributeValue::LineJoin { value } => self.line_join = Some(*value),
+            CgmAttributeValue::MitreLimit { bytes } => self.mitre_limit = Some(bytes.clone()),
             CgmAttributeValue::CharacterHeight { value } => self.character_height = Some(*value),
             CgmAttributeValue::CharacterSpacing { bytes } => {
                 self.character_spacing = Some(bytes.clone())
@@ -1116,6 +1124,7 @@ pub fn cgm_element_name(class: u8, id: u8) -> String {
         (5, 16) => "character orientation",
         (5, 18) => "text alignment",
         (5, 34) => "color table",
+        (5, 42) => "mitre limit",
         _ => return format!("CGM class {class} element {id}"),
     };
     format!("CGM {name}")
