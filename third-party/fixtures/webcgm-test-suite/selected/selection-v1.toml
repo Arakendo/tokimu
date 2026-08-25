@@ -332,6 +332,18 @@ reason = "Ordered picture-descriptor and picture-body specification-mode source 
 expected = "source-only-specification-modes"
 
 [[case]]
+id = "SPECMD05"
+source = "static10/SPECMD05.cgm"
+source_sha256 = "b893f48ad98f03a9edd8a2c92cd41440529abcaae344664a08f3aa1843fcca95"
+reference_image = "static10/images/SPECMD05.png"
+reference_sha256 = "3ee2be4d3879cc84bba4c52d7cf81082e88970aa48ec51d5e6aca3f7a3bfabb4"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["line-width-specification-mode", "marker-size-specification-mode", "edge-width-specification-mode", "extended-source-state"]
+reason = "Independent width-mode control retaining scaled, fractional, millimetre, and absolute line conventions beside independent marker and edge source modes; no conversion or realization is selected."
+expected = "source-only-specification-modes"
+
+[[case]]
 id = "LINCAP01"
 source = "static10/LINCAP01.cgm"
 source_sha256 = "dbd3339b48fb6d73b5819a2fd0d653a05d222794c2c7350ef337334c0a9494b8"

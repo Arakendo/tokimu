@@ -432,6 +432,18 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 13 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `SPECMD05` independently exercises scaled, fractional,
+  millimetre, and absolute line-width conventions beside explicit marker-size
+  and edge-width modes.
+- Findings: retaining broader CGM source-unit vocabulary still requires no
+  provider-neutral unit conversion or presentation realization contract.
+- Disposition: Closed -- No Change.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

@@ -102,7 +102,7 @@ pub enum CgmColorSelectionMode {
 ///
 /// This is source state only. It does not establish a unit conversion, a
 /// presentation stroke width, or a renderer size policy.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CgmSpecificationMode {
     Absolute,

@@ -53,6 +53,7 @@ const SELECTED_CASES: &[&str] = &[
     "INTSTL02.cgm",
     "BGCOLR04.cgm",
     "SPECMD03.cgm",
+    "SPECMD05.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1601,6 +1602,40 @@ fn specification_mode_fixture_snapshots_descriptor_and_body_source_state() {
             .iter()
             .any(|diagnostic| diagnostic.class == 2 && matches!(diagnostic.id, 3..=5)),
         "explicit source modes no longer fall through as unsupported elements"
+    );
+}
+
+#[test]
+fn extended_specification_mode_fixture_preserves_each_encoded_line_mode() {
+    let inspection = inspect_binary_cgm_file(fixture("SPECMD05.cgm"), DecodeLimits::default())
+        .expect("SPECMD05 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("SPECMD05 should contain one picture");
+    let line_modes = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| primitive.state.line_width_specification_mode)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        line_modes,
+        BTreeSet::from([
+            CgmSpecificationMode::Absolute,
+            CgmSpecificationMode::Scaled,
+            CgmSpecificationMode::Fractional,
+            CgmSpecificationMode::Millimeter,
+        ]),
+        "SPECMD05 retains each explicit source line-width unit convention"
+    );
+    assert!(
+        picture.primitives.iter().all(|primitive| {
+            primitive.state.marker_size_specification_mode
+                == Some(CgmSpecificationMode::Absolute)
+                && primitive.state.edge_width_specification_mode
+                    == Some(CgmSpecificationMode::Absolute)
+        }),
+        "the independently explicit marker and edge source modes remain distinct from line mode changes"
     );
 }
 
