@@ -173,7 +173,7 @@ the native execution and multithreading plan.
 
 - [x] Record the decision in ADR-0006.
 - [x] Create a focused implementation plan.
-- [ ] Select one measured independent workload for the first sequential
+- [x] Select one measured independent workload for the first sequential
   decomposition and native parallel proof.
 - [ ] Preserve identical semantic results and diagnostics across sequential and
   parallel execution.
@@ -205,6 +205,20 @@ the native execution and multithreading plan.
 - Disposition: Accepted.
 - Resulting ADR or documentation change: ADR-0006 and
   `docs/Plans/Standalone/native-execution-and-multithreading.md`.
+
+### Cycle 2 -- 2026-08-25
+
+- Status entering review: Accepted; implementation unstarted
+- New evidence: presentation-geometry seeded tessellation batches at 8, 128,
+  and 1,000 items; stable per-mesh and ordered batch fingerprints; direct versus
+  reverse-completion sequential equivalence; attributed failure and merge
+  falsifiers; native release measurements; WASM library compilation
+- Findings: deterministic threadless decomposition is proven for the first
+  workload. The 1,000-item release batch remains only a few milliseconds on the
+  observed host, so this workload does not yet justify a native worker
+  mechanism. Runtime-internal sequential coordination may proceed independently.
+- Disposition: ownership decision unchanged; first measured-workload follow-up
+  complete; native parallel and public API follow-ups remain open
 
 ## References
 

@@ -20,7 +20,7 @@ document remains authoritative for its exact completed slices and next action.
 | Consumer corpus | [Consumer Corpora](consumer-corpora.md) | Proposed |
 | Consumer corpus | [Particle Simulation And Presentation](particle-simulation-and-presentation.md) | Active |
 | Consumer corpus | [Tokimu Paint](tokimu-paint-consumer-corpus.md) | Active hardening |
-| Execution | [Native Execution And Multithreading](native-execution-and-multithreading.md) | Proposed |
+| Execution | [Native Execution And Multithreading](native-execution-and-multithreading.md) | MVP 0 complete; MVP 1 ready |
 | Execution | [Performance Diagnostics And Runtime Observation](performance-diagnostics-and-runtime-observation.md) | Active |
 | Execution | [Runtime Observation And Command Corpus](runtime-observation-and-command-corpus.md) | Proposed |
 | Execution | [Tokimu Observation Shell](tokimu-observation-shell-consumer-corpus.md) | Complete |

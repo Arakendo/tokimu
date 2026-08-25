@@ -48,7 +48,11 @@ pub use catalog::{
 };
 pub use cgm_artifacts::{write_cgm_artifacts, write_cgm_semantic_control_artifacts};
 pub use cgm_cases::run_cgm_case;
-pub use generated_cases::run_generated_case;
+pub use generated_cases::{
+    run_generated_case, run_generated_tessellation_batch, GeneratedTessellationBatchMode,
+    GeneratedTessellationBatchObservation, GeneratedTessellationBatchOutcome,
+    GeneratedTessellationWork, GeneratedTessellationWorkResult, MAX_GENERATED_TESSELLATION_BATCH,
+};
 pub use glyph_artifacts::write_glyph_artifacts;
 pub use glyph_cases::run_glyph_case;
 pub use golden_workflow::{bless_case, compare_case, golden_snapshot_path};

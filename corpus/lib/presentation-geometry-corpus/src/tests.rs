@@ -53,6 +53,72 @@ fn generated_cases_replay_from_seed_and_index() {
 }
 
 #[test]
+fn generated_tessellation_batch_decomposition_preserves_semantics_and_order() {
+    let direct =
+        run_generated_tessellation_batch(42, 8, GeneratedTessellationBatchMode::DirectSequential)
+            .expect("run direct sequential batch");
+    let decomposed = run_generated_tessellation_batch(
+        42,
+        8,
+        GeneratedTessellationBatchMode::DecomposedSequential,
+    )
+    .expect("run decomposed sequential batch");
+
+    assert_eq!(direct.outcome, decomposed.outcome);
+    assert_eq!(direct.outcome.passed(), 8);
+    assert_eq!(direct.outcome.failed(), 0);
+    assert_eq!(
+        direct
+            .outcome
+            .results
+            .iter()
+            .map(|result| result.ordinal)
+            .collect::<Vec<_>>(),
+        (0..8).collect::<Vec<_>>()
+    );
+    assert!(direct
+        .outcome
+        .results
+        .iter()
+        .all(|result| result.mesh_fingerprint.is_some()));
+    assert_eq!(direct.input_clones, 0);
+    assert_eq!(direct.result_clones, 0);
+}
+
+#[test]
+fn generated_tessellation_batch_bounds_are_explicit() {
+    assert!(run_generated_tessellation_batch(
+        42,
+        0,
+        GeneratedTessellationBatchMode::DirectSequential
+    )
+    .is_err());
+    assert!(run_generated_tessellation_batch(
+        42,
+        MAX_GENERATED_TESSELLATION_BATCH + 1,
+        GeneratedTessellationBatchMode::DirectSequential
+    )
+    .is_err());
+}
+
+#[test]
+fn generated_tessellation_baseline_fingerprints_are_stable() {
+    for (count, expected) in [
+        (8, "fnv1a64:b9d8e81e0b650dbc"),
+        (128, "fnv1a64:5767fb2d1a3629ce"),
+        (1_000, "fnv1a64:dd1a0c3317600f7c"),
+    ] {
+        let observation = run_generated_tessellation_batch(
+            42,
+            count,
+            GeneratedTessellationBatchMode::DirectSequential,
+        )
+        .expect("run baseline fingerprint batch");
+        assert_eq!(observation.outcome.semantic_fingerprint, expected);
+    }
+}
+
+#[test]
 fn case_lookup_does_not_accept_unknown_cases() {
     assert!(find_glyph_case("glyph/inter/k").is_some());
     assert!(find_glyph_case("glyph/inter/unknown").is_none());

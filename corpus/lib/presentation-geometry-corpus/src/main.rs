@@ -1,9 +1,10 @@
 use std::process::ExitCode;
 
 use presentation_geometry_corpus::{
-    all_cases, bless_case, compare_case, find_case, run_case, run_generated_case,
+    all_cases, bless_case, compare_case, find_case, run_case, run_generated_tessellation_batch,
     write_cgm_artifacts, write_glyph_artifacts, write_svg_artifacts, write_synthetic_svg_artifacts,
-    write_w3c_artifacts, CaseReport, CorpusCase,
+    write_w3c_artifacts, CaseReport, CorpusCase, GeneratedTessellationBatchMode,
+    GeneratedTessellationBatchObservation,
 };
 
 fn main() -> ExitCode {
@@ -65,6 +66,24 @@ fn main() -> ExitCode {
         }
     }
 
+    if arguments
+        .first()
+        .is_some_and(|argument| argument == "execution-baseline")
+        && arguments.len() <= 2
+    {
+        let seed = match arguments.get(1) {
+            Some(seed) => match seed.parse::<u64>() {
+                Ok(seed) => seed,
+                Err(_) => {
+                    eprintln!("invalid execution-baseline seed: {seed}");
+                    return ExitCode::from(2);
+                }
+            },
+            None => 42,
+        };
+        return run_execution_baseline(seed);
+    }
+
     if arguments.len() == 3 && arguments[0] == "generate" {
         let Ok(seed) = arguments[1].parse::<u64>() else {
             eprintln!("invalid generation seed: {}", arguments[1]);
@@ -74,16 +93,25 @@ fn main() -> ExitCode {
             eprintln!("invalid generation count: {}", arguments[2]);
             return ExitCode::from(2);
         };
-        if count > 1000 {
-            eprintln!("generation count must be at most 1000");
+        if !(1..=1_000).contains(&count) {
+            eprintln!("generation count must be between 1 and 1000");
             return ExitCode::from(2);
         }
-        let mut failed = 0;
-        for index in 0..count {
-            let report = run_generated_case(seed, index);
-            print_report(&report);
-            failed += usize::from(!report.passed());
+        let observation = match run_generated_tessellation_batch(
+            seed,
+            count,
+            GeneratedTessellationBatchMode::DecomposedSequential,
+        ) {
+            Ok(observation) => observation,
+            Err(error) => {
+                eprintln!("generated batch failed: {error}");
+                return ExitCode::from(1);
+            }
+        };
+        for result in &observation.outcome.results {
+            print_report(&result.report);
         }
+        let failed = observation.outcome.failed();
         println!("generated summary: count={count} failed={failed} seed={seed}");
         return if failed == 0 {
             ExitCode::SUCCESS
@@ -110,7 +138,7 @@ fn main() -> ExitCode {
         },
         _ => {
             eprintln!(
-                "usage: presentation-geometry-corpus [list|run <case-id>|compare <case-id>|bless <case-id>|<case-id>]\n       presentation-geometry-corpus [compare-all|bless-all]\n       presentation-geometry-corpus generate <seed> <count>"
+                "usage: presentation-geometry-corpus [list|run <case-id>|compare <case-id>|bless <case-id>|<case-id>]\n       presentation-geometry-corpus [compare-all|bless-all]\n       presentation-geometry-corpus generate <seed> <count>\n       presentation-geometry-corpus execution-baseline [seed]"
             );
             return ExitCode::from(2);
         }
@@ -177,6 +205,139 @@ fn main() -> ExitCode {
     } else {
         ExitCode::from(1)
     }
+}
+
+fn run_execution_baseline(seed: u64) -> ExitCode {
+    for (class, count) in [("small", 8), ("medium", 128), ("large", 1_000)] {
+        let direct = match measure_execution_baseline(
+            seed,
+            count,
+            GeneratedTessellationBatchMode::DirectSequential,
+        ) {
+            Ok(observation) => observation,
+            Err(error) => {
+                eprintln!("execution baseline {class} direct failed: {error}");
+                return ExitCode::from(1);
+            }
+        };
+        let decomposed = match measure_execution_baseline(
+            seed,
+            count,
+            GeneratedTessellationBatchMode::DecomposedSequential,
+        ) {
+            Ok(observation) => observation,
+            Err(error) => {
+                eprintln!("execution baseline {class} decomposed failed: {error}");
+                return ExitCode::from(1);
+            }
+        };
+        print_batch_observation(class, &direct);
+        print_batch_observation(class, &decomposed);
+        if direct.observation.outcome != decomposed.observation.outcome {
+            eprintln!(
+                "execution baseline {class} semantic mismatch: direct={} decomposed={}",
+                direct.observation.outcome.semantic_fingerprint,
+                decomposed.observation.outcome.semantic_fingerprint
+            );
+            return ExitCode::from(1);
+        }
+        println!(
+            "execution baseline equivalence: class={class}; count={count}; seed={seed}; fingerprint={}; diagnostic-association=identical; merge-order=requested-work-id; status=passed",
+            direct.observation.outcome.semantic_fingerprint
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+const BASELINE_SAMPLES: usize = 7;
+
+struct BatchTimingSummary {
+    observation: GeneratedTessellationBatchObservation,
+    setup_ns: u128,
+    work_ns: u128,
+    merge_ns: u128,
+    total_ns: u128,
+}
+
+fn measure_execution_baseline(
+    seed: u64,
+    count: usize,
+    mode: GeneratedTessellationBatchMode,
+) -> Result<BatchTimingSummary, String> {
+    let _warmup = run_generated_tessellation_batch(seed, count, mode)?;
+    let mut observations = (0..BASELINE_SAMPLES)
+        .map(|_| run_generated_tessellation_batch(seed, count, mode))
+        .collect::<Result<Vec<_>, _>>()?;
+    let expected = &observations[0].outcome;
+    if observations
+        .iter()
+        .skip(1)
+        .any(|observation| observation.outcome != *expected)
+    {
+        return Err(format!(
+            "{} repeated samples produced different semantic outcomes",
+            mode.name()
+        ));
+    }
+
+    let median = |mut values: Vec<u128>| {
+        values.sort_unstable();
+        values[values.len() / 2]
+    };
+    let setup_ns = median(
+        observations
+            .iter()
+            .map(|observation| observation.setup_ns)
+            .collect(),
+    );
+    let work_ns = median(
+        observations
+            .iter()
+            .map(|observation| observation.work_ns)
+            .collect(),
+    );
+    let merge_ns = median(
+        observations
+            .iter()
+            .map(|observation| observation.merge_ns)
+            .collect(),
+    );
+    let total_ns = median(
+        observations
+            .iter()
+            .map(|observation| observation.total_ns)
+            .collect(),
+    );
+    Ok(BatchTimingSummary {
+        observation: observations.remove(0),
+        setup_ns,
+        work_ns,
+        merge_ns,
+        total_ns,
+    })
+}
+
+fn print_batch_observation(class: &str, summary: &BatchTimingSummary) {
+    let nanos_to_ms = |nanos: u128| nanos as f64 / 1_000_000.0;
+    let observation = &summary.observation;
+    println!(
+        "execution baseline: class={class}; mode={}; build={}; warmups=1; samples={BASELINE_SAMPLES}; statistic=median-per-stage; seed={}; requested={}; passed={}; failed={}; setup-ms={:.3}; work-ms={:.3}; merge-ms={:.3}; total-ms={:.3}; work-bytes-lower-bound={}; result-bytes-lower-bound={}; input-clones={}; result-clones={}; failure-policy=retain-attributed-result; cancellation=not-applicable-synchronous; fingerprint={}; authority=corpus-private-sequential-observation-not-performance-guarantee",
+        observation.mode.name(),
+        if cfg!(debug_assertions) { "debug" } else { "release" },
+        observation.outcome.seed,
+        observation.outcome.requested,
+        observation.outcome.passed(),
+        observation.outcome.failed(),
+        nanos_to_ms(summary.setup_ns),
+        nanos_to_ms(summary.work_ns),
+        nanos_to_ms(summary.merge_ns),
+        nanos_to_ms(summary.total_ns),
+        observation.work_bytes_lower_bound,
+        observation.result_bytes_lower_bound,
+        observation.input_clones,
+        observation.result_clones,
+        observation.outcome.semantic_fingerprint,
+    );
 }
 
 fn print_report(report: &CaseReport) {
