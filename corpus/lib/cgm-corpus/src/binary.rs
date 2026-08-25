@@ -6,8 +6,8 @@ use crate::{
     CgmEncoding, CgmError, CgmInspection, CgmMetafileDescriptor, CgmPartition,
     CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
     CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
-    CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmTextRecord, CgmTextRecordKind, CgmVdcExtent,
-    CgmVdcType, DelimiterElement, ElementSupport,
+    CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmSpecificationMode, CgmTextRecord,
+    CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
 };
 
 const LONG_FORM_LENGTH: usize = 31;
@@ -371,6 +371,12 @@ fn apply_delimiter(
                     reason: "BEGIN PICTURE BODY has no active picture".to_owned(),
                 })?;
             picture.body_element = Some(element.index);
+            picture.state.line_width_specification_mode =
+                picture.descriptor.line_width_specification_mode;
+            picture.state.marker_size_specification_mode =
+                picture.descriptor.marker_size_specification_mode;
+            picture.state.edge_width_specification_mode =
+                picture.descriptor.edge_width_specification_mode;
             *lifecycle = Lifecycle::PictureBody;
         }
         DelimiterElement::EndPicture => {
@@ -1315,6 +1321,40 @@ fn apply_descriptor(
                     });
                 }
             };
+            Ok(true)
+        }
+        (2, id @ 3..=5)
+            if matches!(
+                lifecycle,
+                Lifecycle::PictureDescriptor | Lifecycle::PictureBody
+            ) =>
+        {
+            let mode = CgmSpecificationMode::from_source_value(read_parameter_u16(
+                parameters,
+                element,
+                "specification mode",
+            )?);
+            let picture = current_picture
+                .as_mut()
+                .ok_or_else(|| CgmError::InvalidLifecycle {
+                    offset: element.source_offset,
+                    reason: "specification mode has no active picture".to_owned(),
+                })?;
+            match id {
+                3 => {
+                    picture.descriptor.line_width_specification_mode = Some(mode);
+                    picture.state.line_width_specification_mode = Some(mode);
+                }
+                4 => {
+                    picture.descriptor.marker_size_specification_mode = Some(mode);
+                    picture.state.marker_size_specification_mode = Some(mode);
+                }
+                5 => {
+                    picture.descriptor.edge_width_specification_mode = Some(mode);
+                    picture.state.edge_width_specification_mode = Some(mode);
+                }
+                _ => unreachable!("specification-mode element ID is constrained by the match"),
+            }
             Ok(true)
         }
         (2, 7) if lifecycle == Lifecycle::PictureDescriptor => {

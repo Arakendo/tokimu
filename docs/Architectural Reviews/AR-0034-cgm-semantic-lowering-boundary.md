@@ -420,6 +420,18 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 12 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `SPECMD03` orders explicit line-width, marker-size, and
+  edge-width specification modes in its picture descriptor and picture body.
+  Primitive source snapshots retain both absolute and scaled observations.
+- Findings: CGM unit conventions are importer-owned source state. They do not
+  select conversion to presentation dimensions, strokes, markers, or edges.
+- Disposition: Closed -- No Change.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

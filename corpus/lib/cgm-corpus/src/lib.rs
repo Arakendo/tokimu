@@ -24,6 +24,7 @@ pub use model::{
     CgmElement, CgmEncoding, CgmInspection, CgmInteriorStyle, CgmInteriorStyleResolution,
     CgmMetafileDescriptor, CgmPartition, CgmPatternTableRecord, CgmPicture, CgmPictureControlState,
     CgmPictureDescriptor, CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState,
-    CgmPrimitive, CgmPrimitiveKind, CgmScalingMode, CgmTextAlignment, CgmTextOrientation,
-    CgmTextRecord, CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
+    CgmPrimitive, CgmPrimitiveKind, CgmScalingMode, CgmSpecificationMode, CgmTextAlignment,
+    CgmTextOrientation, CgmTextRecord, CgmTextRecordKind, CgmVdcExtent, CgmVdcType,
+    DelimiterElement, ElementSupport,
 };

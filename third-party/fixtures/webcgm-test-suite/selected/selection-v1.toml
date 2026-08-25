@@ -320,6 +320,18 @@ reason = "Picture-descriptor background-colour source boundary; retain encoded c
 expected = "source-only-background-color"
 
 [[case]]
+id = "SPECMD03"
+source = "static10/SPECMD03.cgm"
+source_sha256 = "4d5585ca833f5350845ba80fce44860f2850c5e24a1e5dd953c9cee20aa9d0dc"
+reference_image = "static10/images/SPECMD03.png"
+reference_sha256 = "d2c6cbcbc995ce5a91e278162cd778408ff0e077fc3b124b69e4bed366b85769"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["line-width-specification-mode", "marker-size-specification-mode", "edge-width-specification-mode", "source-state"]
+reason = "Ordered picture-descriptor and picture-body specification-mode source state; retain encoded units without selecting width conversion or stroke, marker, or edge realization."
+expected = "source-only-specification-modes"
+
+[[case]]
 id = "LINCAP01"
 source = "static10/LINCAP01.cgm"
 source_sha256 = "dbd3339b48fb6d73b5819a2fd0d653a05d222794c2c7350ef337334c0a9494b8"

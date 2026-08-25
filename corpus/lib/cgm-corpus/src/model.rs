@@ -98,6 +98,32 @@ pub enum CgmColorSelectionMode {
     Direct,
 }
 
+/// The encoded CGM unit convention for one line, marker, or edge magnitude.
+///
+/// This is source state only. It does not establish a unit conversion, a
+/// presentation stroke width, or a renderer size policy.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmSpecificationMode {
+    Absolute,
+    Scaled,
+    Fractional,
+    Millimeter,
+    Other(u16),
+}
+
+impl CgmSpecificationMode {
+    pub const fn from_source_value(value: u16) -> Self {
+        match value {
+            0 => Self::Absolute,
+            1 => Self::Scaled,
+            2 => Self::Fractional,
+            3 => Self::Millimeter,
+            other => Self::Other(other),
+        }
+    }
+}
+
 /// The two source corners of a CGM VDC extent.
 ///
 /// `first` and `second` deliberately retain source ordering. In particular,
@@ -334,6 +360,13 @@ pub struct CgmPictureDescriptor {
     /// Encoded CGM background colour source state. This does not select a
     /// renderer clear colour or compose a background surface.
     pub background_color: Option<CgmColor>,
+    /// Explicit line-width unit convention. This is copied into a primitive
+    /// source snapshot at the beginning of picture body processing.
+    pub line_width_specification_mode: Option<CgmSpecificationMode>,
+    /// Explicit marker-size unit convention. This remains source state.
+    pub marker_size_specification_mode: Option<CgmSpecificationMode>,
+    /// Explicit edge-width unit convention. This remains source state.
+    pub edge_width_specification_mode: Option<CgmSpecificationMode>,
     pub vdc_extent: Option<CgmVdcExtent>,
 }
 
@@ -554,10 +587,14 @@ pub enum CgmAttributeValue {
 /// relevant CGM defaults, bundles, palettes, and rendering policy.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmPresentationState {
+    /// Active source unit convention for [`Self::line_width`].
+    pub line_width_specification_mode: Option<CgmSpecificationMode>,
     pub line_type: Option<u16>,
     pub line_width: Option<Vec<u8>>,
     pub line_color: Option<CgmColor>,
     pub marker_type: Option<u16>,
+    /// Active source unit convention for [`Self::marker_size`].
+    pub marker_size_specification_mode: Option<CgmSpecificationMode>,
     pub marker_size: Option<Vec<u8>>,
     pub marker_color: Option<CgmColor>,
     pub interior_style: Option<CgmInteriorStyle>,
@@ -565,6 +602,8 @@ pub struct CgmPresentationState {
     pub pattern_index: Option<u16>,
     pub fill_color: Option<CgmColor>,
     pub edge_width: Option<Vec<u8>>,
+    /// Active source unit convention for [`Self::edge_width`].
+    pub edge_width_specification_mode: Option<CgmSpecificationMode>,
     pub edge_type: Option<u16>,
     pub edge_color: Option<CgmColor>,
     pub edge_visible: Option<bool>,
@@ -606,10 +645,12 @@ impl CgmPresentationState {
     }
 
     pub fn is_default(&self) -> bool {
-        self.line_type.is_none()
+        self.line_width_specification_mode.is_none()
+            && self.line_type.is_none()
             && self.line_width.is_none()
             && self.line_color.is_none()
             && self.marker_type.is_none()
+            && self.marker_size_specification_mode.is_none()
             && self.marker_size.is_none()
             && self.marker_color.is_none()
             && self.interior_style.is_none()
@@ -617,6 +658,7 @@ impl CgmPresentationState {
             && self.pattern_index.is_none()
             && self.fill_color.is_none()
             && self.edge_width.is_none()
+            && self.edge_width_specification_mode.is_none()
             && self.edge_type.is_none()
             && self.edge_color.is_none()
             && self.edge_visible.is_none()
@@ -980,6 +1022,9 @@ impl Default for CgmPictureDescriptor {
             metric_scale_bytes: None,
             color_selection_mode: CgmColorSelectionMode::Indexed,
             background_color: None,
+            line_width_specification_mode: None,
+            marker_size_specification_mode: None,
+            edge_width_specification_mode: None,
             vdc_extent: None,
         }
     }

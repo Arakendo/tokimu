@@ -6,8 +6,8 @@ use cgm_corpus::{
     CgmClipIndicatorResolution, CgmColor, CgmColorSelectionMode, CgmColorValueExtent,
     CgmEdgeIntent, CgmError, CgmFillIntent, CgmInspection, CgmInteriorStyle,
     CgmInteriorStyleResolution, CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology,
-    CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent, DecodeLimits,
-    DelimiterElement, ElementSupport,
+    CgmScalingMode, CgmSpecificationMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent,
+    DecodeLimits, DelimiterElement, ElementSupport,
 };
 
 const SELECTED_CASES: &[&str] = &[
@@ -52,6 +52,7 @@ const SELECTED_CASES: &[&str] = &[
     "INTSTL03.cgm",
     "INTSTL02.cgm",
     "BGCOLR04.cgm",
+    "SPECMD03.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1538,6 +1539,68 @@ fn background_color_fixture_preserves_picture_descriptor_source_state() {
             .iter()
             .any(|diagnostic| diagnostic.class == 2 && diagnostic.id == 7),
         "retained picture-descriptor background colour must not be reported as unsupported"
+    );
+}
+
+#[test]
+fn specification_mode_fixture_snapshots_descriptor_and_body_source_state() {
+    let inspection = inspect_binary_cgm_file(fixture("SPECMD03.cgm"), DecodeLimits::default())
+        .expect("SPECMD03 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("SPECMD03 should contain one picture");
+    assert_eq!(
+        picture.descriptor.line_width_specification_mode,
+        Some(CgmSpecificationMode::Scaled),
+        "the final descriptor state preserves the final explicit line mode"
+    );
+    assert_eq!(
+        picture.descriptor.marker_size_specification_mode,
+        Some(CgmSpecificationMode::Scaled),
+        "the final descriptor state preserves the final explicit marker mode"
+    );
+    assert_eq!(
+        picture.descriptor.edge_width_specification_mode,
+        Some(CgmSpecificationMode::Scaled),
+        "the final descriptor state preserves the final explicit edge mode"
+    );
+    assert!(
+        picture.primitives.iter().all(|primitive| {
+            primitive.state.line_width_specification_mode
+                == primitive.state.marker_size_specification_mode
+                && primitive.state.line_width_specification_mode
+                    == primitive.state.edge_width_specification_mode
+        }),
+        "SPECMD03 changes the three encoded mode families together"
+    );
+    assert!(
+        picture.primitives.iter().any(|primitive| {
+            primitive.state.line_width_specification_mode == Some(CgmSpecificationMode::Absolute)
+        }),
+        "a picture-body absolute-mode snapshot remains attached to its primitives"
+    );
+    assert!(
+        picture.primitives.iter().any(|primitive| {
+            primitive.state.line_width_specification_mode == Some(CgmSpecificationMode::Scaled)
+        }),
+        "descriptor and later body scaled-mode snapshots remain attached to their primitives"
+    );
+    assert_eq!(
+        inspection
+            .elements
+            .iter()
+            .filter(|element| element.class == 2 && matches!(element.id, 3..=5))
+            .count(),
+        9,
+        "three ordered mode records occur in the descriptor and in two picture-body changes"
+    );
+    assert!(
+        !inspection
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.class == 2 && matches!(diagnostic.id, 3..=5)),
+        "explicit source modes no longer fall through as unsupported elements"
     );
 }
 
