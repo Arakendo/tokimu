@@ -7,13 +7,14 @@ $ErrorActionPreference = "Stop"
 
 $fixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $provenancePath = Join-Path $fixtureRoot "provenance.json"
+$repositoryIndexPath = Join-Path $fixtureRoot "repository-model-index.json"
 $manifestPaths = @(
     (Join-Path $fixtureRoot "selected\selection-v1.toml"),
     (Join-Path $fixtureRoot "selected\expansion-v1.toml")
 )
 $diagnosticManifestPath = Join-Path $fixtureRoot "selected\diagnostic-v1.toml"
 
-foreach ($required in @($provenancePath) + $manifestPaths + @($diagnosticManifestPath)) {
+foreach ($required in @($provenancePath, $repositoryIndexPath) + $manifestPaths + @($diagnosticManifestPath)) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Missing Khronos glTF corpus input: $required"
     }
@@ -56,6 +57,33 @@ foreach ($diagnosticCase in $diagnosticCases) {
 
 $provenance = Get-Content -LiteralPath $provenancePath -Raw | ConvertFrom-Json
 $revision = $provenance.source.revision
+$repositoryIndexHash = (Get-FileHash -LiteralPath $repositoryIndexPath -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($repositoryIndexHash -ne $provenance.repository_inventory.vendored_sha256) {
+    throw "Repository model index checksum mismatch. Expected $($provenance.repository_inventory.vendored_sha256), got $repositoryIndexHash"
+}
+$repositoryIndexBytes = [IO.File]::ReadAllBytes($repositoryIndexPath)
+if ($repositoryIndexBytes.Length -eq 0 -or $repositoryIndexBytes[-1] -ne 10) {
+    throw "Repository model index does not have its declared single trailing-LF normalization"
+}
+$upstreamIndexBytes = $repositoryIndexBytes[0..($repositoryIndexBytes.Length - 2)]
+$upstreamIndexHash = [Convert]::ToHexString(
+    [Security.Cryptography.SHA256]::HashData($upstreamIndexBytes)
+).ToLowerInvariant()
+if ($upstreamIndexHash -ne $provenance.repository_inventory.source_sha256) {
+    throw "Normalized repository model index does not reconstruct the pinned upstream checksum"
+}
+$repositoryIndex = @(Get-Content -LiteralPath $repositoryIndexPath -Raw | ConvertFrom-Json)
+$repositoryNames = @($repositoryIndex | ForEach-Object { $_.name })
+if (@($repositoryNames | Sort-Object -Unique).Count -ne $repositoryNames.Count) {
+    throw "Repository model index contains duplicate logical model names"
+}
+$repositoryVariants = @($repositoryIndex | ForEach-Object { $_.variants.PSObject.Properties })
+$repositoryVariantKinds = @($repositoryVariants.Name | Sort-Object -Unique)
+if ($repositoryIndex.Count -ne $provenance.repository_inventory.logical_models -or
+    $repositoryVariants.Count -ne $provenance.repository_inventory.source_variants -or
+    $repositoryVariantKinds.Count -ne $provenance.repository_inventory.variant_kinds) {
+    throw "Repository model index inventory does not match pinned provenance counts"
+}
 $caseMatches = @()
 foreach ($manifestPath in $manifestPaths) {
     $manifest = Get-Content -LiteralPath $manifestPath -Raw
@@ -137,6 +165,10 @@ $logicalModels = @(
         Where-Object { $_ } |
         Sort-Object -Unique
 )
+$missingSelectedModels = @($logicalModels | Where-Object { $_ -notin $repositoryNames })
+if ($missingSelectedModels.Count -ne 0) {
+    throw "Selected logical models are absent from the pinned repository index: $($missingSelectedModels -join ', ')"
+}
 
 $triangleBuffer = Join-Path $fixtureRoot "upstream\Models\Triangle\glTF\Triangle.bin"
 if (-not (Test-Path -LiteralPath $triangleBuffer)) {
@@ -150,3 +182,8 @@ Write-Host "  manifests: $($manifestPaths.Count)"
 Write-Host "  selected cases: $($caseMatches.Count)"
 Write-Host "  logical models: $($logicalModels.Count)"
 Write-Host "  reduced diagnostic cases: $($diagnosticCases.Count)"
+Write-Host "  repository logical models: $($repositoryIndex.Count)"
+Write-Host "  repository source variants: $($repositoryVariants.Count)"
+Write-Host "  repository variant kinds: $($repositoryVariantKinds.Count)"
+Write-Host "  selected logical-model coverage: $($logicalModels.Count)/$($repositoryIndex.Count)"
+Write-Host "  selected source-variant coverage: $($caseMatches.Count)/$($repositoryVariants.Count)"

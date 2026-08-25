@@ -369,13 +369,16 @@ Deliverables:
 - [x] Pin a Khronos revision and preserve selected model subtrees.
 - [x] Record provenance, dependencies, reasons, and expected boundaries.
 - [x] Add offline fixture verification and a feature matrix.
-- [ ] Inventory every logical model and source variant at the pinned revision.
+- [x] Inventory every logical model and advertised source variant from the
+      pinned revision's official `Models/model-index.json`: 148 logical models,
+      333 source variants, and 14 variant kinds.
 
 Acceptance criteria:
 
 - [x] Selected bytes and dependencies verify without network access.
 - [x] Logical models and source variants are reported separately.
-- [ ] Repository-wide coverage can be reproduced from a pinned inventory.
+- [x] Repository-wide coverage is reproduced offline from the pinned model
+      index and reported separately from selected executable coverage.
 
 ### Slice 1: Inspect Containers And Documents
 
@@ -480,8 +483,9 @@ Acceptance criteria:
       owning importer stage.
 - [x] Unsupported cases remain visible and filterable by `kind`, `stage`, and
       `expected` in `diagnostic-v1.toml`.
-- [ ] Passing counts are not substituted for pinned-revision coverage.
-- [ ] Structural validation remains headless and deterministic.
+- [x] Passing counts are not substituted for pinned-revision coverage; the
+      verifier reports selected cases against 148 models and 333 variants.
+- [x] Structural validation remains headless and deterministic.
 
 ## Current Exclusions
 

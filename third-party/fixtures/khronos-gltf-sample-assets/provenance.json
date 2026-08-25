@@ -10,9 +10,20 @@
     "upstream": "upstream/",
     "selection": "selected/selection-v1.toml",
     "expansion_selection": "selected/expansion-v1.toml",
+    "diagnostic_selection": "selected/diagnostic-v1.toml",
+    "repository_model_index": "repository-model-index.json",
     "feature_matrix": "selected/feature-matrix.md"
   },
-  "acquisition": "Selected model subtrees and required license texts are copied verbatim from the pinned revision; the complete upstream repository is not vendored.",
+  "repository_inventory": {
+    "source": "Models/model-index.json",
+    "source_sha256": "03d3f5c61a5677bc1a9a0d2d89193d7ccc04bab018888d4bf5ae9c0db8022316",
+    "vendored_sha256": "e7b849f1dd24f54a13a248bd65c67c2c34b7a4dfeb86475cf710e4c5bc0f149d",
+    "normalization": "one trailing LF added to the upstream JSON text",
+    "logical_models": 148,
+    "source_variants": 333,
+    "variant_kinds": 14
+  },
+  "acquisition": "Selected model subtrees and required license texts are copied verbatim from the pinned revision; the complete upstream repository is not vendored. The pinned repository model index is retained with an explicit trailing-LF normalization and separate source/vendored hashes.",
   "validation_boundary": {
     "authoritative": "container, JSON, external-resource, structural summary, and selected primitive-accessor artifacts",
     "not_yet_claimed": [

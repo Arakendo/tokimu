@@ -30,6 +30,12 @@
 
 The matrix describes capability evidence, not file-format conformance.
 
+The pinned repository-wide inventory contains 148 logical models and 333
+advertised source variants across 14 variant kinds. The executable selection
+contains 13 logical models and 14 source variants. The verifier reports these
+as `13/148` logical-model and `14/333` source-variant coverage; passing decoder
+tests are never substituted for those repository-wide denominators.
+
 ## Expansion v1
 
 `InterpolationTest/glTF-Binary/InterpolationTest.glb` is tracked separately
