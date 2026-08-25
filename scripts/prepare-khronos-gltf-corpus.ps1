@@ -95,7 +95,11 @@ $files = @(
     "Models/RiggedSimple/LICENSE.md",
     "Models/RiggedSimple/metadata.json",
     "Models/RiggedSimple/README.md",
-    "Models/RiggedSimple/glTF-Binary/RiggedSimple.glb"
+    "Models/RiggedSimple/glTF-Binary/RiggedSimple.glb",
+    "Models/MorphPrimitivesTest/LICENSE.md",
+    "Models/MorphPrimitivesTest/metadata.json",
+    "Models/MorphPrimitivesTest/README.md",
+    "Models/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb"
 )
 
 foreach ($relativePath in $files) {

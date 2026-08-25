@@ -50,10 +50,17 @@ matrices, and the node-to-skin reference. Joint indices are checked against the
 referenced skin. This is importer-owned source evidence only: no deformation,
 pose evaluation, skeleton capability, or renderer contract is claimed.
 
+`MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb` adds the third
+expansion model. Its two primitives retain independent 21- and 9-element
+POSITION-delta target streams plus the mesh's single finite default weight.
+Target counts are checked against their base POSITION streams and default
+weight arity. No target application, animated weights, deformation, or shared
+morph capability is claimed.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants decoded | 2 / 2 selected | **100% of expansion-v1** | Reported separately from v1; animation source keys/tangents and skin source evidence only |
+| Expansion variants decoded | 3 / 3 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, and morph source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -65,5 +72,6 @@ The official importer progress number is therefore:
 0 selected source variants stopped before bounded decode
 1 expansion variant decoded into corpus-owned animation source-key evidence
 1 expansion variant decoded into corpus-owned skin source evidence
+1 expansion variant decoded into corpus-owned morph source evidence
 0 source variants lowered into Tokimu model or mesh data
 ```

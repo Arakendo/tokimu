@@ -288,6 +288,52 @@ fn rigged_simple_glb_decodes_bounded_skin_source_evidence() {
 }
 
 #[test]
+fn morph_primitives_glb_decodes_per_primitive_position_deltas() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb");
+    let inspection = inspect_glb_file(&path).expect("MorphPrimitivesTest should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 53_656);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 2);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 2);
+    assert_eq!(inspection.summary.accessors, 10);
+    assert_eq!(inspection.summary.animations, 0);
+
+    let model = decode_glb_file(path).expect("morph source evidence should decode");
+    assert_eq!(model.primitives.len(), 2);
+    assert_eq!(model.primitives[0].positions.len(), 21);
+    assert_eq!(model.primitives[1].positions.len(), 9);
+    assert_eq!(model.primitives[0].morph_targets.len(), 1);
+    assert_eq!(model.primitives[1].morph_targets.len(), 1);
+    assert_eq!(
+        model.primitives[0].morph_targets[0].position_deltas.len(),
+        21
+    );
+    assert_eq!(
+        model.primitives[1].morph_targets[0].position_deltas.len(),
+        9
+    );
+    assert_eq!(model.primitives[0].morph_default_weights, [0.5]);
+    assert_eq!(model.primitives[1].morph_default_weights, [0.5]);
+    assert!(model
+        .primitives
+        .iter()
+        .flat_map(|primitive| &primitive.morph_targets)
+        .flat_map(|target| &target.position_deltas)
+        .flatten()
+        .all(|component| component.is_finite()));
+    assert!(model.primitives.iter().all(|primitive| {
+        primitive.morph_targets[0]
+            .position_deltas
+            .iter()
+            .any(|delta| delta[1] > 0.0)
+    }));
+}
+
+#[test]
 fn box_interleaved_glb_decodes_strided_positions_normals_and_indices() {
     let root = fixture_root();
     let interleaved_path =

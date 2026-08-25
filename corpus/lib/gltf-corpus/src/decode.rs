@@ -42,8 +42,16 @@ pub struct DecodedPrimitive {
     pub colors_0: Vec<[f32; 4]>,
     pub joints_0: Vec<[u16; 4]>,
     pub weights_0: Vec<[f32; 4]>,
+    pub morph_targets: Vec<DecodedMorphTarget>,
+    /// Mesh-level source defaults repeated beside each primitive for bounded evidence.
+    pub morph_default_weights: Vec<f32>,
     pub indices: Vec<u32>,
     pub bounds: DecodedBounds,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedMorphTarget {
+    pub position_deltas: Vec<[f32; 3]>,
 }
 
 /// A bounded glTF animation profile retained as importer evidence.
@@ -176,6 +184,21 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
     let mut primitives = Vec::new();
 
     for (mesh_index, mesh) in meshes.iter().enumerate() {
+        let morph_default_weights =
+            mesh.get("weights")
+                .and_then(Value::as_array)
+                .map_or(Ok(Vec::new()), |weights| {
+                    weights
+                        .iter()
+                        .enumerate()
+                        .map(|(weight_index, value)| {
+                            finite_f32_value(
+                                value,
+                                &format!("mesh {mesh_index} morph weight {weight_index}"),
+                            )
+                        })
+                        .collect()
+                })?;
         for (primitive_index, primitive) in array(mesh, "primitives")?.iter().enumerate() {
             let location = PrimitiveLocation {
                 mesh: mesh_index,
@@ -284,6 +307,56 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                     positions.len()
                 )));
             }
+            let morph_targets = primitive
+                .get("targets")
+                .and_then(Value::as_array)
+                .map_or(Ok(Vec::new()), |targets| {
+                    targets
+                        .iter()
+                        .enumerate()
+                        .map(|(target_index, target)| {
+                            let attributes = target.as_object().ok_or_else(|| {
+                                invalid(format!(
+                                    "mesh {mesh_index} primitive {primitive_index} morph target {target_index} is not an attribute object"
+                                ))
+                            })?;
+                            if let Some(unsupported) =
+                                attributes.keys().find(|name| name.as_str() != "POSITION")
+                            {
+                                return Err(CorpusError::UnsupportedAccessor(format!(
+                                    "mesh {mesh_index} primitive {primitive_index} morph target {target_index} supplies `{unsupported}`; only POSITION deltas are admitted"
+                                )));
+                            }
+                            let accessor = index_value(
+                                attributes.get("POSITION"),
+                                "morph POSITION accessor",
+                            )?;
+                            let position_deltas = read_vec3_f32(
+                                root,
+                                buffers,
+                                accessor,
+                                "morph POSITION",
+                            )?;
+                            if position_deltas.len() != positions.len() {
+                                return Err(invalid(format!(
+                                    "mesh {mesh_index} primitive {primitive_index} morph target {target_index} POSITION count {} does not match base POSITION count {}",
+                                    position_deltas.len(),
+                                    positions.len()
+                                )));
+                            }
+                            Ok(DecodedMorphTarget { position_deltas })
+                        })
+                        .collect()
+                })?;
+            if !morph_default_weights.is_empty()
+                && morph_default_weights.len() != morph_targets.len()
+            {
+                return Err(invalid(format!(
+                    "mesh {mesh_index} has {} default morph weights but primitive {primitive_index} has {} targets",
+                    morph_default_weights.len(),
+                    morph_targets.len()
+                )));
+            }
             let indices = match primitive.get("indices") {
                 Some(value) => {
                     let accessor = index_value(Some(value), "index accessor")?;
@@ -322,6 +395,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 colors_0,
                 joints_0,
                 weights_0,
+                morph_targets,
+                morph_default_weights: morph_default_weights.clone(),
                 indices,
                 bounds,
             });
@@ -340,6 +415,18 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         animations,
         skins,
     })
+}
+
+fn finite_f32_value(value: &Value, label: &str) -> CorpusResult<f32> {
+    let value = value
+        .as_f64()
+        .ok_or_else(|| invalid(format!("{label} is not numeric")))?;
+    let value = value as f32;
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(invalid(format!("{label} is not finite")))
+    }
 }
 
 fn decode_skins(

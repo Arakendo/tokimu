@@ -37,3 +37,19 @@ capability = [
 reason = "Exercises an independently authored GLB skin with two joint nodes, FLOAT MAT4 inverse-bind matrices, and matching JOINTS_0/WEIGHTS_0 vertex streams without admitting a shared skeleton or deformation contract."
 expected = "source-structural-pass; bounded-skin-source-evidence-decode-pass"
 source_sha256 = "3a79dabb67bb0cd598a18d08b954d9d357c27c30672f82ef5d3f4e7fe6ca3401"
+
+[[case]]
+id = "morph-primitives-test-glb"
+logical_model = "MorphPrimitivesTest"
+source = "Models/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "multiple-primitives",
+    "position-morph-targets",
+    "mesh-default-morph-weights",
+]
+reason = "Exercises one independently authored POSITION-delta morph target on each of two mesh primitives plus one mesh-level default weight, without admitting deformation execution or a shared morph contract."
+expected = "source-structural-pass; bounded-morph-source-evidence-decode-pass"
+source_sha256 = "2a5ed6470aca41edc813ef5b7eecf2af53264d8e0ab9e6f32156d54245ca18cf"
