@@ -291,6 +291,18 @@ pub struct CgmMetafileDescriptor {
     pub color_value_extent: Option<CgmColorValueExtent>,
 }
 
+/// One encoded `METAFILE DEFAULTS REPLACEMENT` source record.
+///
+/// The enclosed CGM elements remain opaque importer-owned bytes. Retaining a
+/// record makes their source occurrence observable without applying inherited
+/// defaults, changing picture state, or selecting presentation behavior.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmMetafileDefaultsReplacement {
+    pub source_element: usize,
+    pub source_offset: usize,
+    pub parameters: Vec<u8>,
+}
+
 /// The minimum and maximum direct RGB values declared by a CGM metafile.
 ///
 /// The initial binary profile admits 8-bit components only, so each endpoint
@@ -1143,6 +1155,9 @@ pub struct CgmInspection {
     pub trailing_padding_bytes: usize,
     pub metafile_name: String,
     pub metafile: CgmMetafileDescriptor,
+    /// Opaque source records retained before any defaults-replacement execution
+    /// policy is admitted.
+    pub metafile_defaults_replacements: Vec<CgmMetafileDefaultsReplacement>,
     pub elements: Vec<CgmElement>,
     pub pictures: Vec<CgmPicture>,
     pub diagnostics: Vec<CgmDiagnostic>,

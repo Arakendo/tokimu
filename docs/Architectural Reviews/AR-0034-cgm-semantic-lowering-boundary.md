@@ -487,9 +487,9 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Status entering review: Closed -- No Change.
 - New evidence: `MDRTST01` contains a real CGM `METAFILE DEFAULTS
   REPLACEMENT` element followed by a polymarker witness.
-- Findings: the element is retained as an explicit deferred importer diagnostic;
-  applying inherited source defaults would require a deliberately selected
-  CGM importer policy and is not made generic presentation meaning.
+- Findings: the element is retained as an explicit opaque importer source
+  record; applying inherited source defaults would require a deliberately
+  selected CGM importer policy and is not made generic presentation meaning.
 - Disposition: Closed -- No Change. No default-replacement execution is
   admitted.
 - Resulting ADR or documentation change:
@@ -501,7 +501,7 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - New evidence: `MDRTST02` independently contains two `METAFILE DEFAULTS
   REPLACEMENT` elements.
 - Findings: repeated source replacement records remain separately visible as
-  deferred diagnostics. Their presence does not authorize guessed inherited
+  opaque source records. Their presence does not authorize guessed inherited
   source state or presentation behavior.
 - Disposition: Closed -- No Change. CGM defaults-replacement execution remains
   unadmitted.

@@ -3,8 +3,8 @@ use std::{fs, path::Path};
 use crate::{
     CgmArcClosure, CgmAttribute, CgmAttributeValue, CgmCellArrayRecord, CgmClipIndicator, CgmColor,
     CgmColorSelectionMode, CgmColorTableRecord, CgmDiagnostic, CgmDiagnosticCode, CgmElement,
-    CgmEncoding, CgmError, CgmInspection, CgmMetafileDescriptor, CgmPartition,
-    CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
+    CgmEncoding, CgmError, CgmInspection, CgmMetafileDefaultsReplacement, CgmMetafileDescriptor,
+    CgmPartition, CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
     CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
     CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmSpecificationMode, CgmTextRecord,
     CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
@@ -66,6 +66,7 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
     let mut lifecycle = Lifecycle::BeforeMetafile;
     let mut metafile_name = None;
     let mut metafile = CgmMetafileDescriptor::default();
+    let mut metafile_defaults_replacements = Vec::new();
     let mut pictures = Vec::new();
     let mut current_picture: Option<PictureBuilder> = None;
     let mut offset = 0;
@@ -91,7 +92,12 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
                 &mut current_picture,
                 &mut pictures,
             )?;
-        } else if apply_descriptor(
+        } else if apply_metafile_defaults_replacement(
+            &element,
+            &parameters,
+            lifecycle,
+            &mut metafile_defaults_replacements,
+        )? || apply_descriptor(
             &element,
             &parameters,
             lifecycle,
@@ -188,10 +194,30 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
         trailing_padding_bytes: bytes.len() - offset,
         metafile_name: metafile_name.unwrap_or_default(),
         metafile,
+        metafile_defaults_replacements,
         elements,
         pictures,
         diagnostics,
     })
+}
+
+fn apply_metafile_defaults_replacement(
+    element: &CgmElement,
+    parameters: &[u8],
+    lifecycle: Lifecycle,
+    replacements: &mut Vec<CgmMetafileDefaultsReplacement>,
+) -> CgmResult<bool> {
+    if (element.class, element.id) != (1, 12) {
+        return Ok(false);
+    }
+
+    expect_state(lifecycle, Lifecycle::Metafile, element)?;
+    replacements.push(CgmMetafileDefaultsReplacement {
+        source_element: element.index,
+        source_offset: element.source_offset,
+        parameters: parameters.to_vec(),
+    });
+    Ok(true)
 }
 
 pub fn parameter_bytes(bytes: &[u8], element: &CgmElement) -> CgmResult<Vec<u8>> {

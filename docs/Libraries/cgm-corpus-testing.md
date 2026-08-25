@@ -139,10 +139,10 @@ says foreground and background colours are device dependent, so the importer
 retains raw absence rather than selecting paint, line/marker/edge values,
 clipping, or raster realization.
 `MDRTST01` supplies a real `METAFILE DEFAULTS REPLACEMENT` element. It remains
-a deferred source diagnostic: applying inherited defaults is importer-owned
-policy and has not been admitted by this corpus slice.
+a retained opaque source record: applying its inherited defaults is
+importer-owned policy and has not been admitted by this corpus slice.
 `MDRTST02` independently supplies two defaults-replacement elements. They are
-retained separately as source diagnostics; repeated source records do not
+retained separately as opaque source records; repeated source records do not
 authorize implicit inherited-state execution.
 `PATTBL01` retains 64 pattern-table headers, their 16-bit color-index source
 profile, and encoded payload spans. It does not decode pattern cells or create

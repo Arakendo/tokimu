@@ -1741,13 +1741,17 @@ fn default_values_control_preserves_raw_absence_without_device_default_realizati
 fn metafile_defaults_replacement_control_remains_a_deferred_source_boundary() {
     let inspection = inspect_binary_cgm_file(fixture("MDRTST01.cgm"), DecodeLimits::default())
         .expect("MDRTST01 should inspect without applying defaults replacement");
+    assert_eq!(inspection.metafile_defaults_replacements.len(), 1);
+    assert!(!inspection.metafile_defaults_replacements[0]
+        .parameters
+        .is_empty());
     assert!(inspection.elements.iter().any(|element| {
-        element.class == 1 && element.id == 12 && element.support == ElementSupport::Unsupported
+        element.class == 1 && element.id == 12 && element.support == ElementSupport::Descriptor
     }));
     assert!(inspection
         .diagnostics
         .iter()
-        .any(|diagnostic| diagnostic.class == 1 && diagnostic.id == 12));
+        .all(|diagnostic| !(diagnostic.class == 1 && diagnostic.id == 12)));
     assert!(inspection.pictures[0]
         .primitives
         .iter()
@@ -1766,14 +1770,15 @@ fn multiple_metafile_defaults_replacements_remain_deferred_source_boundaries() {
             .count(),
         2
     );
-    assert_eq!(
-        inspection
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.class == 1 && diagnostic.id == 12)
-            .count(),
-        2
-    );
+    assert_eq!(inspection.metafile_defaults_replacements.len(), 2);
+    assert!(inspection
+        .metafile_defaults_replacements
+        .iter()
+        .all(|replacement| !replacement.parameters.is_empty()));
+    assert!(inspection
+        .diagnostics
+        .iter()
+        .all(|diagnostic| !(diagnostic.class == 1 && diagnostic.id == 12)));
 }
 
 #[test]
