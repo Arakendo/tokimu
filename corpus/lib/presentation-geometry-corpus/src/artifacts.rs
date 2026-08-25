@@ -6,9 +6,9 @@
 use serde::Serialize;
 
 use cgm_corpus::{
-    CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmDeferredFeature,
-    CgmDiagnostic, CgmMetafileDescriptor, CgmPictureControlState, CgmPresentationState,
-    CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
+    CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmColorTableRecord,
+    CgmDeferredFeature, CgmDiagnostic, CgmMetafileDescriptor, CgmPictureControlState,
+    CgmPresentationState, CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -75,6 +75,10 @@ pub struct CgmArtifact {
     /// Raster source records retained separately from vector geometry. They
     /// preserve cell-array headers and payload spans, not decoded pixels.
     pub cell_array_count: usize,
+    /// Wide-index color-table records retained as source metadata only.
+    pub color_table_count: usize,
+    /// Pattern-table records retained as source metadata only.
+    pub pattern_table_count: usize,
     pub attribute_count: usize,
     /// Source-format snapshots for every primitive in the picture. These make
     /// CGM state inheritance and control boundaries inspectable without
@@ -82,6 +86,8 @@ pub struct CgmArtifact {
     pub primitives: Vec<CgmPrimitiveSourceArtifact>,
     pub text_records: Vec<CgmTextRecord>,
     pub cell_arrays: Vec<CgmCellArrayRecord>,
+    pub color_tables: Vec<CgmColorTableRecord>,
+    pub pattern_tables: Vec<cgm_corpus::CgmPatternTableRecord>,
     /// Explicit direct or indexed source colours resolved through declared
     /// metafile and picture-local palette state. These are diagnostic
     /// CGM-source observations, not paint records and do not imply that a

@@ -34,6 +34,19 @@ fn run_cgm_case_from_path(case: CgmCase, source_path: PathBuf) -> CaseReport {
 
     let inspection = match inspect_binary_cgm_file(source_path, DecodeLimits::default()) {
         Ok(inspection) => inspection,
+        Err(CgmError::UnsupportedVdcType { value: 1, .. })
+            if matches!(
+                case.expectation,
+                CgmExpectation::ExpectedUnsupportedSource { kind: "real-vdc" }
+            ) =>
+        {
+            report.stages[0] = StageReport {
+                stage: CorpusStage::Source,
+                status: StageStatus::ExpectedFailure,
+                summary: "expected unsupported CGM source profile: real-vdc".to_owned(),
+            };
+            return report;
+        }
         Err(error) => {
             let message = format!("CGM decode failed: {error}");
             report.stages[0] = failed_stage(CorpusStage::Source, &message);
@@ -163,6 +176,11 @@ fn source_summary(case: CgmCase, inspection: &CgmInspection) -> String {
         .iter()
         .map(|picture| picture.cell_arrays.len())
         .sum::<usize>();
+    let pattern_table_count = inspection
+        .pictures
+        .iter()
+        .map(|picture| picture.pattern_tables.len())
+        .sum::<usize>();
     let stateful_primitive_count = inspection
         .pictures
         .iter()
@@ -194,7 +212,7 @@ fn source_summary(case: CgmCase, inspection: &CgmInspection) -> String {
     let direct_color_extent = inspection.metafile.color_value_extent.is_some();
 
     format!(
-        "{} ({}) elements={} pictures={} primitives={} text-records={} cell-arrays={} attributes={} stateful-primitives={} clip-on-primitives={} clip-rectangle-primitives={} vdc-extent-pictures={} metric-scaling-pictures={} direct-color-extent={}",
+        "{} ({}) elements={} pictures={} primitives={} text-records={} cell-arrays={} pattern-tables={} attributes={} stateful-primitives={} clip-on-primitives={} clip-rectangle-primitives={} vdc-extent-pictures={} metric-scaling-pictures={} direct-color-extent={}",
         case.description,
         case.file_name,
         inspection.elements.len(),
@@ -202,6 +220,7 @@ fn source_summary(case: CgmCase, inspection: &CgmInspection) -> String {
         primitive_count,
         text_record_count,
         cell_array_count,
+        pattern_table_count,
         attribute_count,
         stateful_primitive_count,
         clip_on_count,

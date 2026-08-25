@@ -2,11 +2,12 @@ use std::{fs, path::Path};
 
 use crate::{
     CgmArcClosure, CgmAttribute, CgmAttributeValue, CgmCellArrayRecord, CgmClipIndicator, CgmColor,
-    CgmColorSelectionMode, CgmDiagnostic, CgmDiagnosticCode, CgmElement, CgmEncoding, CgmError,
-    CgmInspection, CgmMetafileDescriptor, CgmPartition, CgmPicture, CgmPictureControlState,
-    CgmPictureDescriptor, CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState,
-    CgmPrimitive, CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmTextRecord, CgmTextRecordKind,
-    CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
+    CgmColorSelectionMode, CgmColorTableRecord, CgmDiagnostic, CgmDiagnosticCode, CgmElement,
+    CgmEncoding, CgmError, CgmInspection, CgmMetafileDescriptor, CgmPartition,
+    CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
+    CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
+    CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmTextRecord, CgmTextRecordKind, CgmVdcExtent,
+    CgmVdcType, DelimiterElement, ElementSupport,
 };
 
 const LONG_FORM_LENGTH: usize = 31;
@@ -106,13 +107,22 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
             &mut current_picture,
         )? {
             element.support = ElementSupport::Control;
-        } else if apply_attribute(
-            &element,
-            &parameters,
-            lifecycle,
-            &metafile,
-            &mut current_picture,
-        )? {
+        } else if apply_pattern_table(&element, &parameters, lifecycle, &mut current_picture)?
+            || apply_wide_color_table(
+                &element,
+                &parameters,
+                lifecycle,
+                &metafile,
+                &mut current_picture,
+            )?
+            || apply_attribute(
+                &element,
+                &parameters,
+                lifecycle,
+                &metafile,
+                &mut current_picture,
+            )?
+        {
             element.support = ElementSupport::Attribute;
         } else if apply_text(
             &element,
@@ -347,6 +357,8 @@ fn apply_delimiter(
                 primitives: Vec::new(),
                 text_records: Vec::new(),
                 cell_arrays: Vec::new(),
+                color_tables: Vec::new(),
+                pattern_tables: Vec::new(),
             });
             *lifecycle = Lifecycle::PictureDescriptor;
         }
@@ -388,6 +400,8 @@ fn apply_delimiter(
                 primitives: picture.primitives,
                 text_records: picture.text_records,
                 cell_arrays: picture.cell_arrays,
+                color_tables: picture.color_tables,
+                pattern_tables: picture.pattern_tables,
             });
             *lifecycle = Lifecycle::Metafile;
         }
@@ -450,6 +464,82 @@ fn apply_control(
     }
 }
 
+/// Retains the bounded PATTERN TABLE header and its encoded payload span. The
+/// payload stays source data; pattern cells, texture resources, and sampling
+/// policy are outside this importer profile.
+fn apply_pattern_table(
+    element: &CgmElement,
+    parameters: &[u8],
+    lifecycle: Lifecycle,
+    current_picture: &mut Option<PictureBuilder>,
+) -> CgmResult<bool> {
+    if lifecycle != Lifecycle::PictureBody || element.class != 5 || element.id != 32 {
+        return Ok(false);
+    }
+    let header = parameters
+        .get(..8)
+        .ok_or_else(|| CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: "pattern table requires index, dimensions, and local color precision"
+                .to_owned(),
+        })?;
+    let picture = current_picture
+        .as_mut()
+        .ok_or_else(|| CgmError::InvalidLifecycle {
+            offset: element.source_offset,
+            reason: "pattern table has no active picture".to_owned(),
+        })?;
+    picture.pattern_tables.push(CgmPatternTableRecord {
+        source_element: element.index,
+        source_offset: element.source_offset,
+        index: u16::from_be_bytes([header[0], header[1]]),
+        dimensions: [
+            u16::from_be_bytes([header[2], header[3]]),
+            u16::from_be_bytes([header[4], header[5]]),
+        ],
+        local_color_precision: u16::from_be_bytes([header[6], header[7]]),
+        payload_bytes: parameters.len() - header.len(),
+    });
+    Ok(true)
+}
+
+/// Preserves a wide-index COLOR TABLE record without widening the existing
+/// explicit 8-bit palette resolver or resolving any source colour.
+fn apply_wide_color_table(
+    element: &CgmElement,
+    parameters: &[u8],
+    lifecycle: Lifecycle,
+    metafile: &CgmMetafileDescriptor,
+    current_picture: &mut Option<PictureBuilder>,
+) -> CgmResult<bool> {
+    if lifecycle != Lifecycle::PictureBody
+        || element.class != 5
+        || element.id != 34
+        || metafile.color_index_precision != 16
+    {
+        return Ok(false);
+    }
+    let start_index = parameters
+        .get(..2)
+        .ok_or_else(|| CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: "wide color table requires a 16-bit start index".to_owned(),
+        })?;
+    let picture = current_picture
+        .as_mut()
+        .ok_or_else(|| CgmError::InvalidLifecycle {
+            offset: element.source_offset,
+            reason: "wide color table has no active picture".to_owned(),
+        })?;
+    picture.color_tables.push(CgmColorTableRecord {
+        source_element: element.index,
+        source_offset: element.source_offset,
+        start_index_bytes: start_index.to_vec(),
+        payload_bytes: parameters.len() - start_index.len(),
+    });
+    Ok(true)
+}
+
 /// Records the small, explicit attribute profile exercised by the selected
 /// WebCGM fixtures. This is intentionally source-state only: primitive
 /// lowering will later decide how a snapshot of these mutations becomes
@@ -466,17 +556,38 @@ fn apply_attribute(
     }
 
     let value = match element.id {
+        2 => Some(CgmAttributeValue::LineType {
+            value: read_parameter_u16(parameters, element, "line type")?,
+        }),
         3 => Some(CgmAttributeValue::LineWidth {
             bytes: parameters.to_vec(),
         }),
         4 => Some(CgmAttributeValue::LineColor {
             color: decode_color(parameters, metafile, current_picture, element)?,
         }),
+        6 => Some(CgmAttributeValue::MarkerType {
+            value: read_parameter_u16(parameters, element, "marker type")?,
+        }),
+        7 => Some(CgmAttributeValue::MarkerSize {
+            bytes: parameters.to_vec(),
+        }),
+        8 => Some(CgmAttributeValue::MarkerColor {
+            color: decode_color(parameters, metafile, current_picture, element)?,
+        }),
         22 => Some(CgmAttributeValue::InteriorStyle {
             style: read_parameter_u16(parameters, element, "interior style")?.into(),
         }),
+        24 => Some(CgmAttributeValue::HatchIndex {
+            value: read_parameter_u16(parameters, element, "hatch index")?,
+        }),
+        25 => Some(CgmAttributeValue::PatternIndex {
+            value: read_parameter_u16(parameters, element, "pattern index")?,
+        }),
         23 => Some(CgmAttributeValue::FillColor {
             color: decode_color(parameters, metafile, current_picture, element)?,
+        }),
+        27 => Some(CgmAttributeValue::EdgeType {
+            value: read_parameter_u16(parameters, element, "edge type")?,
         }),
         28 => Some(CgmAttributeValue::EdgeWidth {
             bytes: parameters.to_vec(),
@@ -645,6 +756,27 @@ fn apply_primitive(
         1 => CgmPrimitiveKind::Polyline {
             points: decode_integer_vdc_points(parameters, metafile, element)?,
         },
+        2 => {
+            let points = decode_integer_vdc_points(parameters, metafile, element)?;
+            if !points.len().is_multiple_of(2) {
+                return Err(CgmError::InvalidPrimitive {
+                    offset: element.source_offset,
+                    reason: format!(
+                        "disjoint polyline requires point pairs, found {} points",
+                        points.len()
+                    ),
+                });
+            }
+            CgmPrimitiveKind::DisjointPolyline {
+                segments: points
+                    .chunks_exact(2)
+                    .map(|pair| [pair[0], pair[1]])
+                    .collect(),
+            }
+        }
+        3 => CgmPrimitiveKind::Polymarker {
+            points: decode_integer_vdc_points(parameters, metafile, element)?,
+        },
         7 => CgmPrimitiveKind::Polygon {
             points: decode_integer_vdc_points(parameters, metafile, element)?,
         },
@@ -667,6 +799,23 @@ fn apply_primitive(
             CgmPrimitiveKind::Circle {
                 center: [values[0], values[1]],
                 radius: values[2],
+            }
+        }
+        13 => {
+            let points = decode_fixed_integer_vdc_points(parameters, metafile, element, 3)?;
+            CgmPrimitiveKind::CircularArcThreePoint {
+                start: points[0],
+                intermediate: points[1],
+                end: points[2],
+            }
+        }
+        14 => {
+            let values = decode_fixed_i16_values(parameters, metafile, element, 7)?;
+            CgmPrimitiveKind::CircularArcThreePointClose {
+                start: [values[0], values[1]],
+                intermediate: [values[2], values[3]],
+                end: [values[4], values[5]],
+                closure: decode_arc_closure(values[6], element)?,
             }
         }
         17 => {
@@ -1103,7 +1252,7 @@ fn apply_descriptor(
         }
         (1, 8) if lifecycle == Lifecycle::Metafile => {
             let value = read_parameter_u16(parameters, element, "color index precision")?;
-            if value != 8 {
+            if !matches!(value, 8 | 16) {
                 return Err(CgmError::UnsupportedColorPrecision {
                     offset: element.source_offset,
                     kind: "color index",
@@ -1334,6 +1483,8 @@ struct PictureBuilder {
     primitives: Vec<CgmPrimitive>,
     text_records: Vec<CgmTextRecord>,
     cell_arrays: Vec<CgmCellArrayRecord>,
+    color_tables: Vec<CgmColorTableRecord>,
+    pattern_tables: Vec<CgmPatternTableRecord>,
 }
 
 #[cfg(test)]
@@ -1359,12 +1510,31 @@ mod tests {
         bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
         bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
         bytes.extend(element(0, 4, &[]));
-        // Polymarker remains outside the first primitive profile and keeps
-        // this document useful for unsupported-element diagnostics.
+        // Polymarker remains source-only and keeps this document useful for
+        // proving primitive preservation without marker realization.
         bytes.extend(element(4, 3, &[0, 1, 0, 2]));
         bytes.extend(element(0, 5, &[]));
         bytes.extend(element(0, 2, &[]));
         bytes
+    }
+
+    #[test]
+    fn rejects_odd_disjoint_polyline_point_counts_without_dropping_a_point() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(4, 2, &[0, 0, 0, 0, 0, 1, 0, 1, 0, 2, 0, 2]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let error = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect_err("odd disjoint point counts must not silently lose a point");
+        assert!(matches!(
+            error,
+            CgmError::InvalidPrimitive { ref reason, .. }
+                if reason == "disjoint polyline requires point pairs, found 3 points"
+        ));
     }
 
     fn stateful_two_picture_document() -> Vec<u8> {
@@ -1391,7 +1561,7 @@ mod tests {
     }
 
     #[test]
-    fn inspects_lifecycle_and_preserves_unsupported_elements() {
+    fn inspects_lifecycle_and_preserves_source_only_primitives() {
         let inspection = inspect_binary_cgm(&minimal_document(), DecodeLimits::default())
             .expect("minimal binary CGM should inspect");
 
@@ -1399,10 +1569,14 @@ mod tests {
         assert_eq!(inspection.pictures.len(), 1);
         assert_eq!(inspection.pictures[0].name, "one");
         assert_eq!(inspection.elements.len(), 6);
-        assert_eq!(inspection.diagnostics.len(), 1);
-        assert_eq!(inspection.diagnostics[0].class, 4);
-        assert_eq!(inspection.diagnostics[0].id, 3);
-        assert_eq!(inspection.diagnostics[0].picture.as_deref(), Some("one"));
+        assert!(inspection.diagnostics.is_empty());
+        assert_eq!(inspection.pictures[0].primitives.len(), 1);
+        assert_eq!(
+            inspection.pictures[0].primitives[0].kind,
+            CgmPrimitiveKind::Polymarker {
+                points: vec![[1, 2]],
+            }
+        );
     }
 
     #[test]
@@ -1611,22 +1785,20 @@ mod tests {
 
     #[test]
     fn rejects_unsupported_color_precisions_before_color_interpretation() {
-        for (id, kind) in [(7, "direct color"), (8, "color index")] {
-            let mut bytes = Vec::new();
-            bytes.extend(element(0, 1, &[1, b'x']));
-            bytes.extend(element(1, id, &[0, 16]));
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[1, b'x']));
+        bytes.extend(element(1, 7, &[0, 16]));
 
-            let error = inspect_binary_cgm(&bytes, DecodeLimits::default())
-                .expect_err("unadmitted color precision must fail at the CGM boundary");
-            assert!(matches!(
-                error,
-                CgmError::UnsupportedColorPrecision {
-                    kind: actual_kind,
-                    value: 16,
-                    ..
-                } if actual_kind == kind
-            ));
-        }
+        let error = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect_err("unadmitted direct-color precision must fail at the CGM boundary");
+        assert!(matches!(
+            error,
+            CgmError::UnsupportedColorPrecision {
+                kind: "direct color",
+                value: 16,
+                ..
+            }
+        ));
     }
 
     #[test]

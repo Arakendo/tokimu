@@ -142,7 +142,8 @@ impl CgmVdcExtent {
 mod tests {
     use super::{
         CgmClipIndicator, CgmClipIndicatorResolution, CgmColor, CgmColorValueExtent,
-        CgmMetafileDescriptor, CgmPictureControlState, CgmVdcExtent,
+        CgmInteriorStyle, CgmInteriorStyleResolution, CgmMetafileDescriptor,
+        CgmPictureControlState, CgmPresentationState, CgmVdcExtent,
     };
 
     #[test]
@@ -228,6 +229,27 @@ mod tests {
         assert_eq!(explicit.raw, Some(CgmClipIndicator::Off));
         assert_eq!(explicit.effective, CgmClipIndicator::Off);
         assert_eq!(explicit.resolution, CgmClipIndicatorResolution::Explicit);
+    }
+
+    #[test]
+    fn documented_default_hollow_interior_style_preserves_raw_absence() {
+        let absent =
+            CgmPresentationState::default().resolve_documented_default_hollow_interior_style();
+        assert_eq!(absent.raw, None);
+        assert_eq!(absent.effective, CgmInteriorStyle::Other(0));
+        assert_eq!(
+            absent.resolution,
+            CgmInteriorStyleResolution::DocumentedDefaultHollow
+        );
+
+        let explicit = CgmPresentationState {
+            interior_style: Some(CgmInteriorStyle::Solid),
+            ..Default::default()
+        }
+        .resolve_documented_default_hollow_interior_style();
+        assert_eq!(explicit.raw, Some(CgmInteriorStyle::Solid));
+        assert_eq!(explicit.effective, CgmInteriorStyle::Solid);
+        assert_eq!(explicit.resolution, CgmInteriorStyleResolution::Explicit);
     }
 }
 
@@ -370,9 +392,10 @@ pub enum CgmColor {
 
 /// A bounded interpretation of a CGM `INTERIOR STYLE` value.
 ///
-/// The selected corpus currently demonstrates only the standard solid value.
-/// Other values retain their source representation rather than being
-/// prematurely interpreted as provider-neutral fills.
+/// The selected corpus demonstrates the standard solid value and multiple
+/// standard non-solid values. Every non-solid value retains its exact source
+/// representation rather than being prematurely interpreted as a
+/// provider-neutral fill operation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", tag = "kind", content = "value")]
 pub enum CgmInteriorStyle {
@@ -389,6 +412,27 @@ impl From<u16> for CgmInteriorStyle {
     }
 }
 
+/// How an effective CGM interior style was established.
+///
+/// Raw source state remains separate from this profile-specific observation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmInteriorStyleResolution {
+    Explicit,
+    DocumentedDefaultHollow,
+}
+
+/// One profile-resolved CGM interior-style observation.
+///
+/// This remains source-format state and does not select a provider-neutral
+/// fill, boundary, or edge operation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmEffectiveInteriorStyle {
+    pub raw: Option<CgmInteriorStyle>,
+    pub effective: CgmInteriorStyle,
+    pub resolution: CgmInteriorStyleResolution,
+}
+
 /// An explicit presentation-attribute mutation observed in a picture body.
 ///
 /// CGM attributes are source-format state. They remain in the CGM importer
@@ -403,20 +447,53 @@ pub struct CgmAttribute {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", tag = "kind")]
 pub enum CgmAttributeValue {
+    /// CGM line type retained as source state. It does not choose a
+    /// provider-neutral dash, marker, or stroke realization.
+    LineType {
+        value: u16,
+    },
     LineWidth {
         bytes: Vec<u8>,
     },
     LineColor {
         color: CgmColor,
     },
+    /// CGM marker type retained as source state, not a renderer marker glyph.
+    MarkerType {
+        value: u16,
+    },
+    /// Encoded CGM marker size retained without choosing its source-mode
+    /// interpretation or a provider-neutral marker scale.
+    MarkerSize {
+        bytes: Vec<u8>,
+    },
+    /// CGM marker colour retained as source state, not a marker paint.
+    MarkerColor {
+        color: CgmColor,
+    },
     InteriorStyle {
         style: CgmInteriorStyle,
+    },
+    /// CGM hatch index retained as source state. It does not choose a
+    /// provider-neutral hatch geometry or paint realization.
+    HatchIndex {
+        value: u16,
+    },
+    /// CGM pattern index retained as source state. It does not resolve a
+    /// pattern table or choose a provider-neutral pattern realization.
+    PatternIndex {
+        value: u16,
     },
     FillColor {
         color: CgmColor,
     },
     EdgeWidth {
         bytes: Vec<u8>,
+    },
+    /// CGM edge type retained as source state. It does not choose a
+    /// provider-neutral edge pattern or mesh realization.
+    EdgeType {
+        value: u16,
     },
     EdgeColor {
         color: CgmColor,
@@ -474,11 +551,18 @@ pub enum CgmAttributeValue {
 /// relevant CGM defaults, bundles, palettes, and rendering policy.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmPresentationState {
+    pub line_type: Option<u16>,
     pub line_width: Option<Vec<u8>>,
     pub line_color: Option<CgmColor>,
+    pub marker_type: Option<u16>,
+    pub marker_size: Option<Vec<u8>>,
+    pub marker_color: Option<CgmColor>,
     pub interior_style: Option<CgmInteriorStyle>,
+    pub hatch_index: Option<u16>,
+    pub pattern_index: Option<u16>,
     pub fill_color: Option<CgmColor>,
     pub edge_width: Option<Vec<u8>>,
+    pub edge_type: Option<u16>,
     pub edge_color: Option<CgmColor>,
     pub edge_visible: Option<bool>,
     pub line_cap: Option<Vec<u8>>,
@@ -495,12 +579,42 @@ pub struct CgmPresentationState {
 }
 
 impl CgmPresentationState {
+    /// Resolves interior style only for the corpus' documented standard-default
+    /// CGM profile.
+    ///
+    /// FIPS PUB 128 Appendix E.4.8 records `hollow` as the default value. This
+    /// helper deliberately does not mutate [`Self::interior_style`] or imply a
+    /// provider-neutral fill, boundary, or edge policy.
+    pub const fn resolve_documented_default_hollow_interior_style(
+        &self,
+    ) -> CgmEffectiveInteriorStyle {
+        match self.interior_style {
+            Some(style) => CgmEffectiveInteriorStyle {
+                raw: Some(style),
+                effective: style,
+                resolution: CgmInteriorStyleResolution::Explicit,
+            },
+            None => CgmEffectiveInteriorStyle {
+                raw: None,
+                effective: CgmInteriorStyle::Other(0),
+                resolution: CgmInteriorStyleResolution::DocumentedDefaultHollow,
+            },
+        }
+    }
+
     pub fn is_default(&self) -> bool {
-        self.line_width.is_none()
+        self.line_type.is_none()
+            && self.line_width.is_none()
             && self.line_color.is_none()
+            && self.marker_type.is_none()
+            && self.marker_size.is_none()
+            && self.marker_color.is_none()
             && self.interior_style.is_none()
+            && self.hatch_index.is_none()
+            && self.pattern_index.is_none()
             && self.fill_color.is_none()
             && self.edge_width.is_none()
+            && self.edge_type.is_none()
             && self.edge_color.is_none()
             && self.edge_visible.is_none()
             && self.line_cap.is_none()
@@ -515,11 +629,18 @@ impl CgmPresentationState {
 
     pub(crate) fn apply(&mut self, attribute: &CgmAttributeValue) {
         match attribute {
+            CgmAttributeValue::LineType { value } => self.line_type = Some(*value),
             CgmAttributeValue::LineWidth { bytes } => self.line_width = Some(bytes.clone()),
             CgmAttributeValue::LineColor { color } => self.line_color = Some(color.clone()),
+            CgmAttributeValue::MarkerType { value } => self.marker_type = Some(*value),
+            CgmAttributeValue::MarkerSize { bytes } => self.marker_size = Some(bytes.clone()),
+            CgmAttributeValue::MarkerColor { color } => self.marker_color = Some(color.clone()),
             CgmAttributeValue::InteriorStyle { style } => self.interior_style = Some(*style),
+            CgmAttributeValue::HatchIndex { value } => self.hatch_index = Some(*value),
+            CgmAttributeValue::PatternIndex { value } => self.pattern_index = Some(*value),
             CgmAttributeValue::FillColor { color } => self.fill_color = Some(color.clone()),
             CgmAttributeValue::EdgeWidth { bytes } => self.edge_width = Some(bytes.clone()),
+            CgmAttributeValue::EdgeType { value } => self.edge_type = Some(*value),
             CgmAttributeValue::EdgeColor { color } => self.edge_color = Some(color.clone()),
             CgmAttributeValue::EdgeVisibility { visible } => self.edge_visible = Some(*visible),
             CgmAttributeValue::LineCap { bytes } => self.line_cap = Some(bytes.clone()),
@@ -679,6 +800,29 @@ pub struct CgmCellArrayRecord {
     pub payload_bytes: usize,
 }
 
+/// Source-level PATTERN TABLE metadata. The table payload remains CGM-owned
+/// encoded data: this record neither decodes pattern cells nor selects a
+/// texture, sampling policy, or presentation realization.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmPatternTableRecord {
+    pub source_element: usize,
+    pub source_offset: usize,
+    pub index: u16,
+    pub dimensions: [u16; 2],
+    pub local_color_precision: u16,
+    pub payload_bytes: usize,
+}
+
+/// Source-level COLOR TABLE metadata retained when its index width falls
+/// outside the narrow explicit 8-bit palette resolver.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmColorTableRecord {
+    pub source_element: usize,
+    pub source_offset: usize,
+    pub start_index_bytes: Vec<u8>,
+    pub payload_bytes: usize,
+}
+
 /// The bounded text forms observed by the selected WebCGM fixture.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", tag = "kind")]
@@ -734,6 +878,20 @@ pub enum CgmPrimitiveKind {
     Polyline {
         points: Vec<[i32; 2]>,
     },
+    /// CGM DISJOINT POLYLINE source records.
+    ///
+    /// Each pair is an independent open segment; preserving pairs here keeps
+    /// the source's disconnected topology out of a generic path contract.
+    DisjointPolyline {
+        segments: Vec<[[i32; 2]; 2]>,
+    },
+    /// CGM POLYMARKER source records.
+    ///
+    /// Marker symbol selection and realization remain source-specific; points
+    /// are retained for diagnostics without treating markers as paths.
+    Polymarker {
+        points: Vec<[i32; 2]>,
+    },
     Polygon {
         points: Vec<[i32; 2]>,
     },
@@ -775,6 +933,22 @@ pub enum CgmPrimitiveKind {
         start_vector: [i32; 2],
         end_vector: [i32; 2],
         radius: i32,
+        closure: CgmArcClosure,
+    },
+    /// A circular arc determined by source start, intermediate, and end
+    /// points. The intermediate point selects which arc between the endpoints
+    /// is intended; circle reconstruction remains an importer lowering step.
+    CircularArcThreePoint {
+        start: [i32; 2],
+        intermediate: [i32; 2],
+        end: [i32; 2],
+    },
+    /// A circular three-point arc with source-selected chord or pie closure.
+    /// CGM lowering reconstructs its implicit circle center privately.
+    CircularArcThreePointClose {
+        start: [i32; 2],
+        intermediate: [i32; 2],
+        end: [i32; 2],
         closure: CgmArcClosure,
     },
     /// An open elliptical arc defined by two conjugate-diameter endpoints and
@@ -854,6 +1028,8 @@ pub fn cgm_element_name(class: u8, id: u8) -> String {
         (2, 4) => "marker-size specification mode",
         (2, 5) => "edge-width specification mode",
         (2, 7) => "background color",
+        (4, 2) => "disjoint polyline primitive",
+        (4, 3) => "polymarker primitive",
         (4, 5) => "text primitive",
         (4, 6) => "append text primitive",
         (4, 9) => "cell array raster primitive",
@@ -905,6 +1081,10 @@ pub struct CgmPicture {
     pub text_records: Vec<CgmTextRecord>,
     /// Cell-array headers retained independently from vector geometry.
     pub cell_arrays: Vec<CgmCellArrayRecord>,
+    pub color_tables: Vec<CgmColorTableRecord>,
+    /// Pattern-table headers and encoded payload spans retained independently
+    /// from vector geometry and texture realization.
+    pub pattern_tables: Vec<CgmPatternTableRecord>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

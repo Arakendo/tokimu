@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Closed -- No shared semantic contract admitted |
+| Status | Closed -- No shared semantic contract admitted; open-path clipping pressure retained |
 | Opened | 2026-08-21 |
-| Last reviewed | 2026-08-21 |
+| Last reviewed | 2026-08-24 |
 | Scope | Presentation-geometry capability / external-format adapter |
 | Trigger | The pinned WebCGM corpus reaches finite provider-neutral paths, but CGM mesh and enabled clipping require unresolved source-semantic interpretation. |
 | Related ADRs | ADR-0003, ADR-0004, ADR-0012, ADR-0013 |
@@ -334,6 +334,78 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   normal source-to-vector CGM pipeline. A composite CGM presentation profile
   remains unadmitted pending a genuine composite source witness.
 - Resulting ADR or documentation change: none.
+
+### Cycle 7 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `CLIPNG05` is a pinned upstream multiple-area clipping witness.
+  Its element 32 and element 34 open polylines retain different clip-rectangle
+  snapshots, and both preserve a raw-absent indicator that the importer-owned
+  documented-default resolver identifies as effective `On`.
+- Findings: the existing generic axis-aligned rectangle helper is correctly
+  limited to closed polygon contours. It rejects both `CLIPNG05` open paths
+  with `convex clipping requires closed polygon contours`. This is not an
+  importer defect and must not be bypassed with CGM-local segment clipping.
+  Open-path clipping has distinct topology: one path may yield zero, one, or
+  several ordered open fragments without acquiring fill or closure semantics.
+- Disposition: Closed -- No Change. Retain `CLIPNG05` as an attributed
+  open-path clipping falsifier. Provider-neutral open-path/segment clipping is
+  identified as new pressure, but no shared capability is admitted from one
+  CGM caller. A later review requires independent caller evidence or an
+  explicit maintainer admission decision.
+- Resulting ADR or documentation change: `docs/Libraries/cgm-corpus-testing.md`.
+
+### Cycle 8 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `INTSTL06` is a pinned independent pattern-style fixture with
+  a source-inverted VDC extent, six 8x8 pattern-table headers, per-primitive
+  pattern-index snapshots, and an explicit edge-visibility transition. The
+  first pattern-filled primitive retains an absent pattern index; later
+  primitives retain indices 2 through 6. Its six fill primitives remain
+  structurally lowerable with `SourceOther` fill intent only.
+- Findings: source coordinate ordering, pattern-table records, pattern-index
+  state, and edge visibility can remain importer-owned facts without a generic
+  pattern, edge, or texture realization. The absent initial pattern index is
+  retained rather than replaced with an importer-invented default.
+- Disposition: Closed -- No Change. This adds independent source-state and
+  orientation evidence only; it neither admits pattern/edge realization nor
+  changes the retained open-path clipping pressure from Cycle 7.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
+### Cycle 9 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `INTSTL03` independently retains CGM's standard empty
+  interior-style source value `Other(4)` across six closed fill-area
+  primitives. The first three retain explicit visible edges and the latter
+  three explicit hidden edges.
+- Findings: the importer preserves empty-interior and edge state precisely,
+  while the existing source-only lowering intentionally reports `SourceOther`
+  instead of manufacturing generic no-fill or edge presentation semantics.
+- Disposition: Closed -- No Change. This is source-boundary evidence, not an
+  admission of generic empty-fill or edge behavior.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
+### Cycle 10 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `INTSTL02` is an upstream hollow-style fixture, but its six
+  fill-area primitives contain no binary `INTERIOR STYLE` record. They do
+  retain an explicit visible-to-hidden edge transition. The suite documentation
+  describes hollow output. FIPS PUB 128 Appendix E.4.8 independently identifies
+  hollow as the CGM default interior style.
+- Findings: raw source absence remains preserved beside an importer-owned,
+  documented-default-hollow source observation. It cannot be passed as generic
+  presentation meaning: the source-only lowering continues to report only
+  `SourceOther`, with no generic fill, boundary, or edge operation.
+- Disposition: Closed -- No Change. Retain `INTSTL02` as a default-state
+  control; the importer may resolve the documented source default while empty,
+  hollow, and edge presentation semantics remain unadmitted.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
 ## References
 

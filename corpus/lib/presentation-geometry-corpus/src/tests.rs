@@ -158,7 +158,7 @@ fn ui_cases_have_stable_ids() {
 
 #[test]
 fn cgm_cases_are_registered_at_their_honest_stage_boundary() {
-    assert_eq!(cgm_cases().len(), 27);
+    assert_eq!(cgm_cases().len(), 60);
     for case in cgm_cases() {
         let corpus_case = CorpusCase::Cgm(*case);
         assert!(all_cases().contains(&corpus_case));
@@ -167,12 +167,24 @@ fn cgm_cases_are_registered_at_their_honest_stage_boundary() {
         let report = run_cgm_case(*case);
         assert!(report.passed(), "{report:#?}");
         assert_eq!(report.producer, "cgm/webcgm");
-        assert!(report.stages[0].summary.contains("elements="));
-        assert!(report.stages[0].summary.contains("stateful-primitives="));
-        if case.expectation == CgmExpectation::SourceOnly {
+        if matches!(
+            case.expectation,
+            CgmExpectation::ExpectedUnsupportedSource { .. }
+        ) {
+            assert_eq!(report.stages[0].status, StageStatus::ExpectedFailure);
+            assert!(report.stages[0]
+                .summary
+                .contains("expected unsupported CGM source profile"));
             assert_eq!(report.selected_stages, vec![CorpusStage::Source]);
             assert_eq!(report.stages.len(), 1);
         } else {
+            assert!(report.stages[0].summary.contains("elements="));
+            assert!(report.stages[0].summary.contains("stateful-primitives="));
+            if case.expectation == CgmExpectation::SourceOnly {
+                assert_eq!(report.selected_stages, vec![CorpusStage::Source]);
+                assert_eq!(report.stages.len(), 1);
+                continue;
+            }
             assert_eq!(report.stages[1].stage, CorpusStage::Vector);
             assert!(matches!(
                 report.stages[1].status,
@@ -204,7 +216,7 @@ fn cgm_runner_registration_matches_the_pinned_selected_source_inventory() {
         .map(|case| case.file_name.to_owned())
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(selected_sources.len(), 27);
+    assert_eq!(selected_sources.len(), 60);
     assert_eq!(registered_sources.len(), cgm_cases().len());
     assert_eq!(registered_sources, selected_sources);
 }
@@ -399,6 +411,59 @@ fn cgm_clipng04_default_on_control_reuses_only_generic_rectangle_clipping() {
 }
 
 #[test]
+fn cgm_clipng05_changing_source_snapshots_expose_the_open_path_clip_boundary() {
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/CLIPNG05.cgm");
+    let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+        .expect("CLIPNG05 should remain inspectable");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("CLIPNG05 should contain a picture");
+    let extent = picture
+        .descriptor
+        .vdc_extent
+        .expect("CLIPNG05 requires a source VDC extent");
+    let lowered =
+        lower_picture_primitives(picture).expect("CLIPNG05 should remain vector-lowerable");
+
+    for source_element in [32, 34] {
+        let source = picture
+            .primitives
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .unwrap_or_else(|| panic!("CLIPNG05 source element {source_element} is absent"));
+        let path = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .unwrap_or_else(|| panic!("CLIPNG05 vector element {source_element} is absent"));
+        let effective = source
+            .controls
+            .resolve_documented_default_on_clip_indicator();
+        assert_eq!(effective.raw, None);
+        assert_eq!(effective.effective, CgmClipIndicator::On);
+        assert_eq!(
+            effective.resolution,
+            CgmClipIndicatorResolution::DocumentedDefaultOn
+        );
+        let clip = source.controls.clip_rectangle.unwrap_or_else(|| {
+            panic!("CLIPNG05 source element {source_element} has no clip rectangle")
+        });
+        let first = extent
+            .normalize(clip.first)
+            .expect("first clip corner should normalize");
+        let second = extent
+            .normalize(clip.second)
+            .expect("second clip corner should normalize");
+        let min = [first[0].min(second[0]), first[1].min(second[1])];
+        let max = [first[0].max(second[0]), first[1].max(second[1])];
+        let error = clip_path_to_axis_aligned_rect(&path.path, min, max)
+            .expect_err("the current generic clip helper is intentionally closed-contour only");
+        assert_eq!(error, "convex clipping requires closed polygon contours");
+    }
+}
+
+#[test]
 fn cgm_semantic_control_artifacts_preserve_separate_source_and_derived_authority() {
     let root = write_cgm_semantic_control_artifacts()
         .expect("write independent CGM semantic control artifacts");
@@ -539,6 +604,28 @@ fn cgm_polybezier_artifact_preserves_source_records_without_vector_output() {
 }
 
 #[test]
+fn cgm_polymarker_artifact_retains_source_identity_without_vector_output() {
+    let case = cgm_cases()
+        .iter()
+        .copied()
+        .find(|case| case.id == "cgm/webcgm/polymarker-source-boundary")
+        .expect("polymarker source-boundary case should be registered");
+    let root = crate::write_cgm_artifacts(case).expect("write polymarker source artifacts");
+    let artifact: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(root.join("cgm.json")).expect("read polymarker artifact"),
+    )
+    .expect("parse polymarker artifact");
+
+    assert!(artifact["primitives"]
+        .as_array()
+        .expect("polymarker artifact should preserve primitive records")
+        .iter()
+        .any(|primitive| primitive["kind"]["kind"] == "polymarker"));
+    assert!(!root.join("vector.json").exists());
+    assert!(!root.join("vector-fingerprint.json").exists());
+}
+
+#[test]
 fn cgm_color_extent_case_reports_declared_source_range_without_paint_conversion() {
     let case = cgm_cases()
         .iter()
@@ -608,6 +695,22 @@ fn cgm_non_vector_cases_write_source_artifacts_without_fabricating_vectors() {
         .expect("read expected-boundary graph artifact");
     assert!(graph.contains("expected-failure"));
     assert!(graph.contains("not-produced"));
+
+    let real_vdc = cgm_cases()
+        .iter()
+        .copied()
+        .find(|case| case.id == "cgm/webcgm/real-vdc-source-boundary")
+        .expect("real VDC source-boundary case should be registered");
+    let real_vdc_root =
+        crate::write_cgm_artifacts(real_vdc).expect("write expected source-failure artifacts");
+    assert!(real_vdc_root.join("source.cgm").is_file());
+    assert!(real_vdc_root.join("graph.json").is_file());
+    assert!(!real_vdc_root.join("cgm.json").exists());
+    assert!(!real_vdc_root.join("vector.json").exists());
+    let graph = std::fs::read_to_string(real_vdc_root.join("graph.json"))
+        .expect("read expected source-failure graph artifact");
+    assert!(graph.contains("expected-failure"));
+    assert!(graph.contains("source.cgm"));
 }
 
 #[test]
@@ -722,12 +825,17 @@ fn cgm_runner_source_stage_reports_state_and_clip_observations() {
     let clip_report = run_cgm_case(clipping);
     assert!(clip_report.stages[0]
         .summary
-        .contains("clip-rectangle-primitives=9"));
+        .contains("clip-rectangle-primitives=10"));
 }
 
 #[test]
 fn cgm_artifacts_preserve_source_and_vector_evidence() {
-    let root = crate::write_cgm_artifacts(cgm_cases()[4]).expect("write CGM artifacts");
+    let rectangle = cgm_cases()
+        .iter()
+        .copied()
+        .find(|case| case.id == "cgm/webcgm/rectangle")
+        .expect("rectangle vector case should be registered");
+    let root = crate::write_cgm_artifacts(rectangle).expect("write CGM artifacts");
 
     for artifact in [
         "source.cgm",
@@ -841,6 +949,29 @@ fn cgm_source_artifacts_preserve_state_oriented_fixture_evidence() {
         .is_some_and(|candidates| candidates
             .iter()
             .any(|candidate| { candidate["fill_rgb"] == serde_json::json!([0.0, 0.0, 0.0]) })));
+    let pattern_interior_style = cgm_cases()
+        .iter()
+        .copied()
+        .find(|case| case.id == "cgm/webcgm/pattern-interior-style-source-boundary")
+        .expect("pattern-interior-style source-boundary case should be registered");
+    let pattern_root = crate::write_cgm_artifacts(pattern_interior_style)
+        .expect("write pattern-interior-style source artifacts");
+    let pattern: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(pattern_root.join("cgm.json"))
+            .expect("read pattern-interior-style source artifact"),
+    )
+    .expect("parse pattern-interior-style source artifact");
+    assert!(pattern["primitives"].as_array().is_some_and(|primitives| {
+        primitives.iter().any(|primitive| {
+            primitive["state"]["interior_style"]
+                == serde_json::json!({ "kind": "other", "value": 2 })
+                && primitive["state"]["pattern_index"].is_number()
+        })
+    }));
+    assert!(
+        !pattern_root.join("vector.json").exists() && !pattern_root.join("mesh.json").exists(),
+        "pattern source state must not manufacture a generic pattern or mesh realization"
+    );
     let clipping = cgm_cases()
         .iter()
         .copied()
@@ -1012,7 +1143,14 @@ fn producer_stage_selection_is_explicit() {
         &CGM_SOURCE_STAGES
     );
     assert_eq!(
-        CorpusCase::Cgm(cgm_cases()[2]).selected_stages(),
+        CorpusCase::Cgm(
+            cgm_cases()
+                .iter()
+                .copied()
+                .find(|case| case.id == "cgm/webcgm/polyline")
+                .expect("polyline case should remain registered"),
+        )
+        .selected_stages(),
         &CGM_STAGES
     );
 }

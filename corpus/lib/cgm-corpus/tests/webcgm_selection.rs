@@ -1,10 +1,11 @@
 use std::{collections::BTreeSet, path::PathBuf};
 
 use cgm_corpus::{
-    cgm_element_name, inspect_binary_cgm_file, lower_picture_primitives, summarize_diagnostics,
-    CgmArcClosure, CgmAttributeValue, CgmClipIndicator, CgmClipIndicatorResolution, CgmColor,
-    CgmColorSelectionMode, CgmColorValueExtent, CgmEdgeIntent, CgmFillIntent, CgmInspection,
-    CgmInteriorStyle, CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology,
+    cgm_element_name, inspect_binary_cgm_file, lower_picture_primitives, lower_primitive,
+    parameter_bytes, summarize_diagnostics, CgmArcClosure, CgmAttributeValue, CgmClipIndicator,
+    CgmClipIndicatorResolution, CgmColor, CgmColorSelectionMode, CgmColorValueExtent,
+    CgmEdgeIntent, CgmError, CgmFillIntent, CgmInspection, CgmInteriorStyle,
+    CgmInteriorStyleResolution, CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology,
     CgmScalingMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent, DecodeLimits,
     DelimiterElement, ElementSupport,
 };
@@ -12,20 +13,51 @@ use cgm_corpus::{
 const SELECTED_CASES: &[&str] = &[
     "ALLELM01.cgm",
     "VDCEXT01.cgm",
+    "VDCEXT05.cgm",
     "POLYLN01.cgm",
     "POLYGN01.cgm",
+    "POLYGN02.cgm",
+    "POLYGN03.cgm",
     "RCTNGL01.cgm",
     "CIRCLE01.cgm",
     "ELLIPS01.cgm",
+    "ELLIPS02.cgm",
+    "ELLIPS03.cgm",
+    "LINSTL02.cgm",
+    "LINSTL06.cgm",
+    "LINCOL01.cgm",
+    "REALPR01.cgm",
+    "edgstl01.cgm",
+    "EDGCOL01.cgm",
+    "CRARCC02.cgm",
     "CIRARC01.cgm",
+    "CRARCC01.cgm",
     "ELLARC01.cgm",
+    "ELLARC02.cgm",
+    "ELARCC01.cgm",
+    "CRARC301.cgm",
+    "CRARC302.cgm",
+    "CRARC303.cgm",
+    "CRAR3C01.cgm",
+    "DPLYLN01.cgm",
+    "POLYMK01.cgm",
     "PLGSET01.cgm",
+    "PLGSET02.cgm",
     "INTSTL01.cgm",
+    "INTSTL04.cgm",
+    "INTSTL05.cgm",
+    "PATTBL01.cgm",
+    "PATTBL02.cgm",
+    "INTSTL06.cgm",
+    "INTSTL03.cgm",
+    "INTSTL02.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
     "CLIPNG02.cgm",
+    "CLIPNG03.cgm",
     "CLIPNG04.cgm",
+    "CLIPNG05.cgm",
     "APNTXT01.cgm",
     "CHRHGT01.cgm",
     "CHRORI01.cgm",
@@ -34,13 +66,17 @@ const SELECTED_CASES: &[&str] = &[
     "TXTPTH01.cgm",
     "CELARY01.cgm",
     "COLRMD01.cgm",
+    "COLRMD02.cgm",
     "COLVAL01.cgm",
     "POLYBZ01.cgm",
+    "polybz02.cgm",
     "POLYBZ04.cgm",
 ];
 
 #[test]
 fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
+    assert_eq!(cgm_element_name(4, 2), "CGM disjoint polyline primitive");
+    assert_eq!(cgm_element_name(4, 3), "CGM polymarker primitive");
     assert_eq!(cgm_element_name(4, 5), "CGM text primitive");
     assert_eq!(cgm_element_name(4, 6), "CGM append text primitive");
     assert_eq!(cgm_element_name(4, 9), "CGM cell array raster primitive");
@@ -69,6 +105,423 @@ fn closed_circular_arc_fixture_preserves_chord_and_pie_source_selectors() {
         closures,
         BTreeSet::from([CgmArcClosure::Chord, CgmArcClosure::Pie])
     );
+}
+
+#[test]
+fn closed_circular_arc_comparison_fixture_preserves_chord_topology() {
+    let inspection = inspect_binary_cgm_file(fixture("CRARCC02.cgm"), DecodeLimits::default())
+        .expect("closed circular-arc comparison fixture should inspect");
+    let lowered = lower_picture_primitives(&inspection.pictures[0])
+        .expect("closed circular-arc comparison fixture should lower");
+    assert!(lowered.iter().any(|primitive| {
+        primitive.topology == CgmPrimitiveTopology::Closed && primitive.path.is_finite()
+    }));
+}
+
+#[test]
+fn closed_circular_arc_lowering_keeps_chord_and_pie_topology_distinct() {
+    let inspection = inspect_binary_cgm_file(fixture("CRARCC01.cgm"), DecodeLimits::default())
+        .expect("closed circular-arc fixture should inspect");
+    let source = inspection
+        .pictures
+        .first()
+        .expect("CRARCC01 should contain one picture");
+    let lowered = lower_picture_primitives(source)
+        .expect("closed circular arcs should lower through the existing vector boundary");
+    let source_closures = source
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcClose { closure, .. } => {
+                Some((primitive.source_element, closure))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut chord_points = Vec::new();
+    let mut pie_points = Vec::new();
+    for (source_element, closure) in source_closures {
+        let primitive = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .expect("every selected closed arc must have one lowered counterpart");
+        let contour = primitive
+            .path
+            .contours
+            .first()
+            .expect("each closed arc must lower to one contour");
+        assert!(contour.closed);
+        assert!(primitive.path.is_finite());
+        match closure {
+            CgmArcClosure::Chord => chord_points.push(contour.points.len()),
+            CgmArcClosure::Pie => pie_points.push(contour.points.len()),
+        }
+    }
+    assert!(!chord_points.is_empty());
+    assert!(!pie_points.is_empty());
+    assert!(
+        pie_points
+            .iter()
+            .all(|pie| chord_points.iter().any(|chord| pie == &(chord + 1))),
+        "each pie contour must append its source center beyond the corresponding arc samples"
+    );
+}
+
+#[test]
+fn closed_elliptical_arc_fixture_preserves_chord_and_pie_source_selectors() {
+    let inspection = inspect_binary_cgm_file(fixture("ELARCC01.cgm"), DecodeLimits::default())
+        .expect("closed elliptical-arc fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("ELARCC01 should contain one picture");
+    let closures = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::EllipticalArcClose { closure, .. } => Some(closure),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(
+        closures,
+        BTreeSet::from([CgmArcClosure::Chord, CgmArcClosure::Pie])
+    );
+}
+
+#[test]
+fn closed_elliptical_arc_lowering_keeps_chord_and_pie_topology_distinct() {
+    let inspection = inspect_binary_cgm_file(fixture("ELARCC01.cgm"), DecodeLimits::default())
+        .expect("closed elliptical-arc fixture should inspect");
+    let source = inspection
+        .pictures
+        .first()
+        .expect("ELARCC01 should contain one picture");
+    let lowered = lower_picture_primitives(source)
+        .expect("closed elliptical arcs should lower through the existing vector boundary");
+    let source_closures = source
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::EllipticalArcClose { closure, .. } => {
+                Some((primitive.source_element, closure))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut chord_points = Vec::new();
+    let mut pie_points = Vec::new();
+    for (source_element, closure) in source_closures {
+        let primitive = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .expect("every selected closed arc must have one lowered counterpart");
+        let contour = primitive
+            .path
+            .contours
+            .first()
+            .expect("each closed arc must lower to one contour");
+        assert!(contour.closed);
+        assert!(primitive.path.is_finite());
+        match closure {
+            CgmArcClosure::Chord => chord_points.push(contour.points.len()),
+            CgmArcClosure::Pie => pie_points.push(contour.points.len()),
+        }
+    }
+    assert!(!chord_points.is_empty());
+    assert!(!pie_points.is_empty());
+    assert!(
+        pie_points
+            .iter()
+            .all(|pie| chord_points.iter().any(|chord| pie == &(chord + 1))),
+        "each pie contour must append its source center beyond the corresponding arc samples"
+    );
+}
+
+#[test]
+fn circular_three_point_arc_fixture_preserves_ordered_source_points() {
+    let inspection = inspect_binary_cgm_file(fixture("CRARC301.cgm"), DecodeLimits::default())
+        .expect("circular three-point arc fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("CRARC301 should contain one picture");
+    let records = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcThreePoint {
+                start,
+                intermediate,
+                end,
+            } => Some((primitive.source_element, start, intermediate, end)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!records.is_empty());
+    assert!(records.iter().all(|(_, start, intermediate, end)| {
+        start != intermediate && intermediate != end && start != end
+    }));
+}
+
+#[test]
+fn circular_three_point_arc_lowering_is_finite_and_keeps_open_topology() {
+    let inspection = inspect_binary_cgm_file(fixture("CRARC301.cgm"), DecodeLimits::default())
+        .expect("circular three-point arc fixture should inspect");
+    let source = inspection
+        .pictures
+        .first()
+        .expect("CRARC301 should contain one picture");
+    let lowered = lower_picture_primitives(source)
+        .expect("circular three-point arcs should lower through the vector boundary");
+    let arc_elements = source
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcThreePoint { .. } => Some(primitive.source_element),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!arc_elements.is_empty());
+    for source_element in arc_elements {
+        let primitive = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .expect("each three-point arc must lower");
+        assert_eq!(primitive.topology, CgmPrimitiveTopology::Open);
+        assert!(!primitive.path.contours[0].closed);
+        assert!(primitive.path.is_finite());
+    }
+}
+
+#[test]
+fn circular_three_point_arc_comparison_fixtures_retain_independent_open_sweeps() {
+    for file_name in ["CRARC302.cgm", "CRARC303.cgm"] {
+        let inspection = inspect_binary_cgm_file(fixture(file_name), DecodeLimits::default())
+            .expect("circular three-point comparison fixture should inspect");
+        let picture = inspection
+            .pictures
+            .first()
+            .expect("comparison fixture should contain one picture");
+        let arc_elements = picture
+            .primitives
+            .iter()
+            .filter_map(|primitive| match primitive.kind {
+                CgmPrimitiveKind::CircularArcThreePoint { .. } => Some(primitive.source_element),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(
+            arc_elements.len(),
+            1,
+            "{file_name} must retain one source arc"
+        );
+
+        let lowered = lower_picture_primitives(picture)
+            .expect("comparison arcs should lower through the vector boundary");
+        let arc = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == arc_elements[0])
+            .expect("the comparison arc must have one lowered counterpart");
+        assert_eq!(arc.topology, CgmPrimitiveTopology::Open);
+        assert!(!arc.path.contours[0].closed);
+        assert!(lowered.iter().all(|primitive| primitive.path.is_finite()));
+    }
+}
+
+#[test]
+fn closed_circular_three_point_arc_fixture_preserves_chord_and_pie_source_selectors() {
+    let inspection = inspect_binary_cgm_file(fixture("CRAR3C01.cgm"), DecodeLimits::default())
+        .expect("closed three-point circular-arc fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("CRAR3C01 should contain one picture");
+    let closures = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcThreePointClose { closure, .. } => Some(closure),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(
+        closures,
+        BTreeSet::from([CgmArcClosure::Chord, CgmArcClosure::Pie])
+    );
+}
+
+#[test]
+fn closed_circular_three_point_arc_lowering_keeps_chord_and_pie_topology_distinct() {
+    let inspection = inspect_binary_cgm_file(fixture("CRAR3C01.cgm"), DecodeLimits::default())
+        .expect("closed three-point circular-arc fixture should inspect");
+    let source = inspection
+        .pictures
+        .first()
+        .expect("CRAR3C01 should contain one picture");
+    let lowered = lower_picture_primitives(source)
+        .expect("closed three-point circular arcs should lower through the vector boundary");
+    let source_closures = source
+        .primitives
+        .iter()
+        .filter_map(|primitive| match primitive.kind {
+            CgmPrimitiveKind::CircularArcThreePointClose { closure, .. } => {
+                Some((primitive.source_element, closure))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    let mut chord_points = Vec::new();
+    let mut pie_points = Vec::new();
+    for (source_element, closure) in source_closures {
+        let primitive = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .expect("every selected closed three-point arc must have one lowered counterpart");
+        let contour = primitive
+            .path
+            .contours
+            .first()
+            .expect("each closed three-point arc must lower to one contour");
+        assert!(contour.closed);
+        assert!(primitive.path.is_finite());
+        match closure {
+            CgmArcClosure::Chord => chord_points.push(contour.points.len()),
+            CgmArcClosure::Pie => pie_points.push(contour.points.len()),
+        }
+    }
+    assert!(!chord_points.is_empty());
+    assert!(!pie_points.is_empty());
+    assert!(
+        pie_points
+            .iter()
+            .all(|pie| chord_points.iter().any(|chord| pie == &(chord + 1))),
+        "each pie contour must append its reconstructed circle center"
+    );
+}
+
+#[test]
+fn disjoint_polyline_fixture_preserves_source_point_pairs_as_independent_segments() {
+    let inspection = inspect_binary_cgm_file(fixture("DPLYLN01.cgm"), DecodeLimits::default())
+        .expect("disjoint-polyline fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("DPLYLN01 should contain one picture");
+    let source_segments = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match &primitive.kind {
+            CgmPrimitiveKind::DisjointPolyline { segments } => {
+                Some((primitive.source_element, segments))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        !source_segments.is_empty(),
+        "the selected witness must contain at least one disjoint polyline"
+    );
+    assert!(source_segments
+        .iter()
+        .all(|(_, segments)| !segments.is_empty()));
+    assert!(inspection
+        .elements
+        .iter()
+        .filter(|element| element.class == 4 && element.id == 2)
+        .all(|element| element.support == ElementSupport::Primitive));
+
+    let lowered = lower_picture_primitives(picture)
+        .expect("disjoint polylines should lower through existing vector paths");
+    for (source_element, segments) in source_segments {
+        let primitive = lowered
+            .iter()
+            .find(|primitive| primitive.source_element == source_element)
+            .expect("every source disjoint polyline must have one lowered counterpart");
+        assert_eq!(primitive.topology, CgmPrimitiveTopology::Open);
+        assert_eq!(primitive.path.contours.len(), segments.len());
+        assert!(primitive.path.contours.iter().all(|contour| {
+            !contour.closed
+                && contour.points.len() == 2
+                && contour
+                    .points
+                    .iter()
+                    .all(|point| point[0].is_finite() && point[1].is_finite())
+        }));
+    }
+}
+
+#[test]
+fn polymarker_fixture_preserves_source_points_without_claiming_marker_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("POLYMK01.cgm"), DecodeLimits::default())
+        .expect("polymarker fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("POLYMK01 should contain one picture");
+    let markers = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match &primitive.kind {
+            CgmPrimitiveKind::Polymarker { points } => Some((
+                primitive.source_element,
+                primitive.attribute_count,
+                points.len(),
+            )),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(!markers.is_empty());
+    assert!(markers.iter().all(|(_, _, point_count)| *point_count > 0));
+    assert!(inspection
+        .elements
+        .iter()
+        .filter(|element| element.class == 4 && element.id == 3)
+        .all(|element| element.support == ElementSupport::Primitive));
+    assert!(picture
+        .attributes
+        .iter()
+        .any(|attribute| matches!(&attribute.value, CgmAttributeValue::MarkerType { .. })));
+    assert!(picture
+        .attributes
+        .iter()
+        .any(|attribute| matches!(&attribute.value, CgmAttributeValue::MarkerSize { .. })));
+    assert!(picture
+        .attributes
+        .iter()
+        .any(|attribute| matches!(&attribute.value, CgmAttributeValue::MarkerColor { .. })));
+    let marker = picture
+        .primitives
+        .iter()
+        .find(|primitive| matches!(&primitive.kind, CgmPrimitiveKind::Polymarker { .. }))
+        .expect("fixture must retain a polymarker record");
+    let lowered = lower_picture_primitives(picture)
+        .expect("source-only markers must not block same-picture path lowering");
+    assert!(lowered
+        .iter()
+        .all(|primitive| primitive.source_element != marker.source_element));
+    let extent = picture
+        .descriptor
+        .vdc_extent
+        .expect("fixture picture must declare a VDC extent");
+    let error = lower_primitive(marker, extent)
+        .expect_err("marker source records must not silently become ordinary paths");
+    assert!(matches!(
+        error,
+        cgm_corpus::CgmError::UnsupportedPrimitiveLowering {
+            kind: "polymarker symbol realization",
+            ..
+        }
+    ));
 }
 
 #[test]
@@ -149,6 +602,44 @@ fn selected_polybezier_comparison_fixture_preserves_multiple_source_records() {
 }
 
 #[test]
+fn selected_polybezier_continuous_fixture_preserves_one_ordered_source_mode() {
+    let inspection = inspect_binary_cgm_file(fixture("polybz02.cgm"), DecodeLimits::default())
+        .expect("selected POLYBZ02 fixture should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("POLYBZ02 should contain one picture");
+    let records = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match &primitive.kind {
+            CgmPrimitiveKind::PolyBezier { continuity, points } => {
+                Some((*continuity, points.len()))
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert!(
+        records.len() >= 8,
+        "POLYBZ02 should preserve its independent continuous PolyBezier records"
+    );
+    let continuities = records
+        .iter()
+        .map(|(continuity, _)| *continuity)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        continuities.len(),
+        1,
+        "the fixture's source continuity mode must remain explicit and uniform"
+    );
+    assert!(
+        records.iter().all(|(_, point_count)| *point_count >= 4),
+        "every PolyBezier source record must retain enough VDC points for source diagnostics"
+    );
+}
+
+#[test]
 fn deferred_feature_summary_excludes_preserved_cell_array_source_records() {
     let inspection = inspect_binary_cgm_file(fixture("CELARY01.cgm"), DecodeLimits::default())
         .expect("selected CELARY01 fixture should inspect");
@@ -184,8 +675,13 @@ fn selected_fixture_test_inventory_matches_the_pinned_selection_manifest() {
     let declared = std::fs::read_to_string(selection_manifest())
         .expect("read the pinned WebCGM selection manifest")
         .lines()
-        .filter_map(|line| line.trim().strip_prefix("id = \"")?.strip_suffix('\"'))
-        .map(|id| format!("{id}.cgm"))
+        .filter_map(|line| line.trim().strip_prefix("source = \"")?.strip_suffix('\"'))
+        .filter_map(|source| {
+            PathBuf::from(source)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .map(str::to_owned)
+        })
         .collect::<Vec<_>>();
     let declared_unique = declared.iter().cloned().collect::<BTreeSet<_>>();
     assert_eq!(
@@ -237,7 +733,10 @@ fn pinned_selection_retains_one_existing_upstream_reference_image_per_case() {
 
     assert_eq!(selections.len(), SELECTED_CASES.len());
     for (id, source, reference_image) in selections {
-        assert_eq!(source, format!("static10/{id}.cgm"));
+        assert!(
+            upstream_root().join(&source).is_file(),
+            "{id} must retain an existing upstream source fixture at {source}"
+        );
         assert!(
             upstream_root().join(&reference_image).is_file(),
             "{id} must retain an existing upstream reference image at {reference_image}"
@@ -286,6 +785,16 @@ fn selected_polyline_fixture_has_stable_binary_lifecycle() {
 #[test]
 fn every_selected_binary_fixture_reaches_a_complete_lifecycle() {
     for name in SELECTED_CASES {
+        if *name == "VDCEXT05.cgm" {
+            let error = inspect_binary_cgm_file(fixture(name), DecodeLimits::default()).expect_err(
+                "real VDC fixture must stop at the initial integer-only source profile",
+            );
+            assert!(matches!(
+                error,
+                CgmError::UnsupportedVdcType { value: 1, .. }
+            ));
+            continue;
+        }
         let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
             .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
 
@@ -323,6 +832,9 @@ fn every_selected_binary_fixture_reaches_a_complete_lifecycle() {
 #[test]
 fn preserved_source_records_retain_exact_binary_element_provenance() {
     for name in SELECTED_CASES {
+        if *name == "VDCEXT05.cgm" {
+            continue;
+        }
         let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
             .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
 
@@ -577,6 +1089,75 @@ fn selected_attribute_fixtures_preserve_presentation_mutations() {
                 color: CgmColor::Direct(_)
             }
         )));
+
+    let alternating_modes =
+        inspect_binary_cgm_file(fixture("COLRMD02.cgm"), DecodeLimits::default())
+            .expect("selected alternating colour-mode fixture should inspect");
+    let alternating_bytes = std::fs::read(fixture("COLRMD02.cgm"))
+        .expect("selected alternating colour-mode fixture bytes should read");
+    let modes = alternating_modes
+        .elements
+        .iter()
+        .filter(|element| (element.class, element.id) == (2, 2))
+        .map(|element| {
+            let bytes = parameter_bytes(&alternating_bytes, element)
+                .expect("colour-mode parameter bytes should remain available");
+            u16::from_be_bytes(bytes.try_into().expect("colour mode must be one u16"))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        modes,
+        vec![1, 0, 1, 0, 0, 1],
+        "COLRMD02 must retain its exact indexed/direct source-mode sequence"
+    );
+    assert!(alternating_modes
+        .pictures
+        .iter()
+        .flat_map(|picture| &picture.attributes)
+        .any(|attribute| matches!(attribute.value, CgmAttributeValue::ColorTable { .. })));
+}
+
+#[test]
+fn line_color_fixture_preserves_source_color_without_claiming_generic_paint() {
+    let inspection = inspect_binary_cgm_file(fixture("LINCOL01.cgm"), DecodeLimits::default())
+        .expect("line-colour fixture should inspect");
+    let picture = &inspection.pictures[0];
+    assert!(picture
+        .attributes
+        .iter()
+        .any(|attribute| { matches!(attribute.value, CgmAttributeValue::LineColor { .. }) }));
+    assert!(picture
+        .primitives
+        .iter()
+        .any(|primitive| primitive.state.line_color.is_some()));
+
+    let lowered = lower_picture_primitives(picture)
+        .expect("line-colour fixture should lower through existing paths");
+    assert!(lowered.iter().all(|primitive| {
+        primitive.topology == CgmPrimitiveTopology::Open
+            && primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+            && primitive
+                .path
+                .contours
+                .iter()
+                .flat_map(|contour| &contour.points)
+                .all(|point| point.iter().all(|value| value.is_finite()))
+    }));
+}
+
+#[test]
+fn real_precision_fixture_remains_source_only_without_fabricating_real_values() {
+    let inspection = inspect_binary_cgm_file(fixture("REALPR01.cgm"), DecodeLimits::default())
+        .expect("REALPR01 binary lifecycle should remain inspectable");
+    assert!(inspection.diagnostics.iter().any(|diagnostic| {
+        diagnostic.class == 1 && diagnostic.id == 5 && diagnostic.message.contains("not decoded")
+    }));
+    assert!(inspection.pictures[0].attributes.iter().any(|attribute| {
+        matches!(
+            attribute.value,
+            CgmAttributeValue::LineWidth { ref bytes } if bytes.len() == 4
+        )
+    }));
 }
 
 #[test]
@@ -623,6 +1204,317 @@ fn selected_interior_style_fixture_resolves_only_its_explicit_palette_entries() 
             .normalize_explicit_color(&inspection.metafile, &CgmColor::Indexed(vec![200]))
             .is_none(),
         "missing palette entries must remain unresolved rather than fall back"
+    );
+}
+
+#[test]
+fn hatch_interior_style_fixture_preserves_source_style_without_hatch_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("INTSTL04.cgm"), DecodeLimits::default())
+        .expect("INTSTL04 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL04 should contain a picture");
+    let authored_fill_primitives = picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 32 | 36 | 40 | 45 | 49 | 53))
+        .collect::<Vec<_>>();
+    assert_eq!(authored_fill_primitives.len(), 6);
+    assert!(authored_fill_primitives
+        .iter()
+        .all(|primitive| { primitive.state.interior_style == Some(CgmInteriorStyle::Other(3)) }));
+    let explicit_hatch_primitives = authored_fill_primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 36 | 40 | 45 | 49 | 53))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        explicit_hatch_primitives
+            .iter()
+            .map(|primitive| primitive.state.hatch_index)
+            .collect::<Vec<_>>(),
+        vec![Some(2), Some(3), Some(4), Some(5), Some(6)],
+        "explicit hatch-index changes must remain attached to their source primitives"
+    );
+    assert!(
+        lower_picture_primitives(picture)
+            .expect("INTSTL04 should remain structurally lowerable")
+            .iter()
+            .filter(|primitive| matches!(primitive.source_element, 32 | 36 | 40 | 45 | 49 | 53))
+            .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
+        "hatch style must remain CGM source intent rather than generic fill realization"
+    );
+}
+
+#[test]
+fn pattern_interior_style_fixture_preserves_pattern_index_without_pattern_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("INTSTL05.cgm"), DecodeLimits::default())
+        .expect("INTSTL05 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL05 should contain a picture");
+    let authored_pattern_primitives = picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 43 | 47 | 52 | 56 | 60))
+        .collect::<Vec<_>>();
+    assert_eq!(authored_pattern_primitives.len(), 5);
+    assert!(authored_pattern_primitives
+        .iter()
+        .all(|primitive| { primitive.state.interior_style == Some(CgmInteriorStyle::Other(2)) }));
+    assert_eq!(
+        authored_pattern_primitives
+            .iter()
+            .map(|primitive| primitive.state.pattern_index)
+            .collect::<Vec<_>>(),
+        vec![Some(2), Some(3), Some(4), Some(5), Some(6)],
+        "each primitive must retain the active CGM pattern-index snapshot"
+    );
+    assert!(
+        lower_picture_primitives(picture)
+            .expect("INTSTL05 should remain structurally lowerable")
+            .iter()
+            .filter(|primitive| matches!(primitive.source_element, 43 | 47 | 52 | 56 | 60))
+            .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
+        "pattern style must remain CGM source intent rather than generic pattern realization"
+    );
+}
+
+#[test]
+fn pattern_table_fixture_preserves_headers_and_payload_spans_without_cell_decoding() {
+    let inspection = inspect_binary_cgm_file(fixture("PATTBL01.cgm"), DecodeLimits::default())
+        .expect("PATTBL01 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("PATTBL01 should contain a picture");
+    assert_eq!(picture.color_tables.len(), 1);
+    assert_eq!(picture.color_tables[0].start_index_bytes, vec![0, 1]);
+    assert_eq!(picture.color_tables[0].payload_bytes, 9);
+    assert_eq!(picture.pattern_tables.len(), 64);
+    assert!(picture.pattern_tables.iter().all(|table| {
+        table.dimensions == [32, 32]
+            && table.local_color_precision == 0
+            && table.payload_bytes == 2048
+    }));
+    assert_eq!(
+        picture.pattern_tables.first().map(|table| table.index),
+        Some(1)
+    );
+    assert_eq!(
+        picture.pattern_tables.last().map(|table| table.index),
+        Some(64)
+    );
+    assert!(
+        !inspection
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.class == 5 && diagnostic.id == 32),
+        "retained pattern-table headers must not be reported as unsupported"
+    );
+}
+
+#[test]
+fn varying_pattern_table_fixture_preserves_each_source_dimension_and_payload_span() {
+    let inspection = inspect_binary_cgm_file(fixture("PATTBL02.cgm"), DecodeLimits::default())
+        .expect("PATTBL02 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("PATTBL02 should contain a picture");
+    assert_eq!(picture.pattern_tables.len(), 9);
+    assert_eq!(
+        picture
+            .pattern_tables
+            .iter()
+            .map(|table| (table.index, table.dimensions, table.payload_bytes))
+            .collect::<Vec<_>>(),
+        vec![
+            (1, [8, 8], 128),
+            (2, [8, 16], 256),
+            (3, [8, 32], 512),
+            (4, [16, 8], 256),
+            (5, [16, 16], 512),
+            (6, [16, 32], 1024),
+            (7, [32, 8], 512),
+            (8, [32, 16], 1024),
+            (9, [32, 32], 2048),
+        ]
+    );
+    assert!(picture
+        .pattern_tables
+        .iter()
+        .all(|table| table.local_color_precision == 0));
+}
+
+#[test]
+fn pattern_inverted_vdc_fixture_preserves_pattern_and_edge_state_without_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("INTSTL06.cgm"), DecodeLimits::default())
+        .expect("INTSTL06 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL06 should contain a picture");
+    assert_eq!(
+        picture.descriptor.vdc_extent,
+        Some(CgmVdcExtent {
+            first: [1000, 1000],
+            second: [0, 0],
+        }),
+        "the source-inverted VDC extent must retain its authored ordering"
+    );
+    assert_eq!(
+        picture
+            .pattern_tables
+            .iter()
+            .map(|table| (table.index, table.dimensions, table.payload_bytes))
+            .collect::<Vec<_>>(),
+        vec![
+            (1, [8, 8], 64),
+            (2, [8, 8], 64),
+            (3, [8, 8], 64),
+            (4, [8, 8], 64),
+            (5, [8, 8], 64),
+            (6, [8, 8], 64),
+        ],
+        "pattern-table source records must remain distinct from pattern realization"
+    );
+
+    let fill_primitives = picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 36 | 40 | 44 | 49 | 53 | 57))
+        .collect::<Vec<_>>();
+    assert_eq!(fill_primitives.len(), 6);
+    assert!(fill_primitives
+        .iter()
+        .all(|primitive| { primitive.state.interior_style == Some(CgmInteriorStyle::Other(2)) }));
+    assert_eq!(
+        fill_primitives
+            .iter()
+            .map(|primitive| primitive.state.pattern_index)
+            .collect::<Vec<_>>(),
+        vec![None, Some(2), Some(3), Some(4), Some(5), Some(6)],
+        "the first primitive must retain its absent pattern-index state rather than receive an invented default"
+    );
+    assert_eq!(
+        fill_primitives
+            .iter()
+            .map(|primitive| primitive.state.edge_visible)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(false),
+            Some(false)
+        ],
+        "each fill primitive must retain its active edge-visibility snapshot"
+    );
+    assert!(
+        lower_picture_primitives(picture)
+            .expect("INTSTL06 should remain structurally lowerable")
+            .iter()
+            .filter(|primitive| matches!(primitive.source_element, 36 | 40 | 44 | 49 | 53 | 57))
+            .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
+        "pattern fills must remain CGM source intent rather than generic pattern realization"
+    );
+}
+
+#[test]
+fn empty_interior_style_fixture_preserves_edge_state_without_no_fill_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("INTSTL03.cgm"), DecodeLimits::default())
+        .expect("INTSTL03 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL03 should contain a picture");
+    let fill_primitives = picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 32 | 35 | 38 | 42 | 45 | 48))
+        .collect::<Vec<_>>();
+    assert_eq!(fill_primitives.len(), 6);
+    assert!(fill_primitives
+        .iter()
+        .all(|primitive| { primitive.state.interior_style == Some(CgmInteriorStyle::Other(4)) }));
+    assert_eq!(
+        fill_primitives
+            .iter()
+            .map(|primitive| primitive.state.edge_visible)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(false),
+            Some(false)
+        ],
+        "empty interior style must retain its source edge-visibility transition"
+    );
+    assert!(
+        lower_picture_primitives(picture)
+            .expect("INTSTL03 should remain structurally lowerable")
+            .iter()
+            .filter(|primitive| matches!(primitive.source_element, 32 | 35 | 38 | 42 | 45 | 48))
+            .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
+        "the imported empty style must not acquire a generic no-fill realization"
+    );
+}
+
+#[test]
+fn hollow_interior_style_fixture_resolves_documented_default_without_presentation_synthesis() {
+    let inspection = inspect_binary_cgm_file(fixture("INTSTL02.cgm"), DecodeLimits::default())
+        .expect("INTSTL02 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("INTSTL02 should contain a picture");
+    let fill_primitives = picture
+        .primitives
+        .iter()
+        .filter(|primitive| matches!(primitive.source_element, 31 | 34 | 37 | 41 | 44 | 47))
+        .collect::<Vec<_>>();
+    assert_eq!(fill_primitives.len(), 6);
+    assert!(
+        fill_primitives
+            .iter()
+            .all(|primitive| primitive.state.interior_style.is_none()),
+        "the raw source omits INTERIOR STYLE; suite documentation does not authorize a synthesized default"
+    );
+    assert!(fill_primitives.iter().all(|primitive| {
+        let effective = primitive
+            .state
+            .resolve_documented_default_hollow_interior_style();
+        effective.raw.is_none()
+            && effective.effective == CgmInteriorStyle::Other(0)
+            && effective.resolution == CgmInteriorStyleResolution::DocumentedDefaultHollow
+    }));
+    assert_eq!(
+        fill_primitives
+            .iter()
+            .map(|primitive| primitive.state.edge_visible)
+            .collect::<Vec<_>>(),
+        vec![
+            Some(true),
+            Some(true),
+            Some(true),
+            Some(false),
+            Some(false),
+            Some(false)
+        ],
+        "the independent edge-visibility transition remains explicit source evidence"
+    );
+    assert!(
+        lower_picture_primitives(picture)
+            .expect("INTSTL02 should remain structurally lowerable")
+            .iter()
+            .filter(|primitive| matches!(primitive.source_element, 31 | 34 | 37 | 41 | 44 | 47))
+            .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
+        "the documented hollow source default must not become generic hollow or no-fill realization"
     );
 }
 
@@ -823,6 +1715,33 @@ fn selected_cell_array_fixture_preserves_its_raster_header_without_decoding_pixe
 
 #[test]
 fn selected_primitives_capture_their_explicit_cgm_presentation_state() {
+    let line_type = inspect_binary_cgm_file(fixture("LINSTL02.cgm"), DecodeLimits::default())
+        .expect("selected line-type fixture should inspect");
+    assert!(
+        line_type
+            .pictures
+            .iter()
+            .flat_map(|picture| &picture.primitives)
+            .any(|primitive| primitive.state.line_type == Some(2)),
+        "LINSTL02 must attach its source dash line type to later primitives"
+    );
+    let paths = lower_picture_primitives(&line_type.pictures[0])
+        .expect("LINSTL02 should preserve ordinary open paths");
+    assert!(paths.iter().any(|primitive| {
+        primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+            && primitive.state.line_type == Some(2)
+    }));
+
+    let arrow_type = inspect_binary_cgm_file(fixture("LINSTL06.cgm"), DecodeLimits::default())
+        .expect("selected arrow line-type fixture should inspect");
+    let arrow_paths = lower_picture_primitives(&arrow_type.pictures[0])
+        .expect("LINSTL06 should preserve ordinary open paths");
+    assert!(arrow_paths.iter().any(|primitive| {
+        primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+            && primitive.state.line_type == Some(6)
+            && primitive.topology == CgmPrimitiveTopology::Open
+    }), "LINSTL06 must retain arrow line type as source state without creating generic arrow geometry");
+
     let line_caps = inspect_binary_cgm_file(fixture("LINCAP01.cgm"), DecodeLimits::default())
         .expect("selected line-cap fixture should inspect");
     let capped_primitives = line_caps
@@ -847,6 +1766,37 @@ fn selected_primitives_capture_their_explicit_cgm_presentation_state() {
                 || primitive.state.fill_color.is_some()
                 || primitive.state.edge_visible.is_some()
         }));
+
+    let edge_types = inspect_binary_cgm_file(fixture("edgstl01.cgm"), DecodeLimits::default())
+        .expect("selected edge-type fixture should inspect");
+    let observed = edge_types
+        .pictures
+        .iter()
+        .flat_map(|picture| &picture.primitives)
+        .filter_map(|primitive| primitive.state.edge_type)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(observed, BTreeSet::from([2, 3, 4, 5]));
+    assert!(edge_types.pictures[0]
+        .primitives
+        .iter()
+        .any(|primitive| primitive.state.edge_type.is_none()),
+        "EDGSTL01's type-1 default must remain absent rather than be invented as explicit source state"
+    );
+    let paths = lower_picture_primitives(&edge_types.pictures[0])
+        .expect("edge-type source fixture should retain ordinary vector paths");
+    assert!(paths.iter().all(|primitive| primitive.path.is_finite()));
+
+    let edge_colors = inspect_binary_cgm_file(fixture("EDGCOL01.cgm"), DecodeLimits::default())
+        .expect("selected edge-color fixture should inspect");
+    assert!(
+        edge_colors
+            .pictures
+            .iter()
+            .flat_map(|picture| &picture.primitives)
+            .filter_map(|primitive| primitive.state.edge_color.as_ref())
+            .any(|color| matches!(color, CgmColor::Indexed(_))),
+        "EDGCOL01 must retain explicit indexed edge-colour source state"
+    );
 }
 
 #[test]
@@ -936,6 +1886,21 @@ fn polygon_set_records_and_clipping_controls_remain_explicit_source_state() {
             && effective.resolution == CgmClipIndicatorResolution::DocumentedDefaultOn
     }));
 
+    let explicit_off_subset =
+        inspect_binary_cgm_file(fixture("CLIPNG03.cgm"), DecodeLimits::default())
+            .expect("explicit-off subset clipping fixture should inspect");
+    let picture = explicit_off_subset
+        .pictures
+        .first()
+        .expect("CLIPNG03 should contain a picture");
+    assert_eq!(picture.controls.clip_indicator, Some(CgmClipIndicator::Off));
+    assert!(picture.controls.clip_rectangle.is_some());
+    assert!(!picture.primitives.is_empty());
+    assert!(picture.primitives.iter().all(|primitive| {
+        primitive.controls.clip_indicator == Some(CgmClipIndicator::Off)
+            && primitive.controls.clip_rectangle.is_some()
+    }));
+
     let subset = inspect_binary_cgm_file(fixture("CLIPNG04.cgm"), DecodeLimits::default())
         .expect("subset clipping witness should inspect");
     let subset_picture = subset
@@ -991,6 +1956,75 @@ fn polygon_set_records_and_clipping_controls_remain_explicit_source_state() {
                 && cell_array.controls.clip_indicator.is_none()
         }),
         "CLIPNG04 must retain the subset control on its affected cell-array snapshot"
+    );
+
+    let multiple = inspect_binary_cgm_file(fixture("CLIPNG05.cgm"), DecodeLimits::default())
+        .expect("multiple-area clipping witness should inspect");
+    let multiple_picture = multiple
+        .pictures
+        .first()
+        .expect("CLIPNG05 should contain a picture");
+    let first_clip = Some(CgmVdcExtent {
+        first: [100, 600],
+        second: [400, 900],
+    });
+    let second_clip = Some(CgmVdcExtent {
+        first: [600, 100],
+        second: [900, 400],
+    });
+    let first_primitive = multiple_picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 32)
+        .expect("CLIPNG05 should retain the first clipped diagonal");
+    let second_primitive = multiple_picture
+        .primitives
+        .iter()
+        .find(|primitive| primitive.source_element == 34)
+        .expect("CLIPNG05 should retain the second clipped diagonal");
+    assert_eq!(first_primitive.controls.clip_rectangle, first_clip);
+    assert_eq!(second_primitive.controls.clip_rectangle, second_clip);
+    assert_eq!(first_primitive.controls.clip_indicator, None);
+    assert_eq!(second_primitive.controls.clip_indicator, None);
+    assert_ne!(
+        first_primitive.controls.clip_rectangle, second_primitive.controls.clip_rectangle,
+        "multiple clip areas must remain distinct source snapshots rather than one picture-level control"
+    );
+}
+
+#[test]
+fn polygon_set_edge_visibility_control_preserves_open_source_edge_records() {
+    let inspection = inspect_binary_cgm_file(fixture("PLGSET02.cgm"), DecodeLimits::default())
+        .expect("PLGSET02 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("PLGSET02 should contain one picture");
+    let flags = picture
+        .primitives
+        .iter()
+        .filter_map(|primitive| match &primitive.kind {
+            CgmPrimitiveKind::PolygonSet { records } => Some(records),
+            _ => None,
+        })
+        .flatten()
+        .map(|record| record.edge)
+        .collect::<Vec<_>>();
+
+    assert!(
+        !flags.is_empty(),
+        "PLGSET02 should preserve polygon-set records"
+    );
+    assert!(flags.contains(&CgmPolygonSetEdgeFlag::Visible));
+    assert!(flags.contains(&CgmPolygonSetEdgeFlag::Invisible));
+    assert!(
+        flags.iter().all(|flag| {
+            !matches!(
+                flag,
+                CgmPolygonSetEdgeFlag::CloseVisible | CgmPolygonSetEdgeFlag::CloseInvisible
+            )
+        }),
+        "the independent open-edge control must not fabricate a close-edge flag"
     );
 }
 
@@ -1049,6 +2083,42 @@ fn selected_primitives_lower_through_the_shared_vector_contract() {
             && primitive.path.is_finite()
     }));
 
+    let polygon_comparison =
+        inspect_binary_cgm_file(fixture("POLYGN02.cgm"), DecodeLimits::default())
+            .expect("POLYGN02 should inspect");
+    let paths = lower_picture_primitives(&polygon_comparison.pictures[0])
+        .expect("POLYGN02 primitives should lower through the existing vector contract");
+    assert!(paths.iter().any(|primitive| {
+        primitive.topology == CgmPrimitiveTopology::Closed
+            && primitive.path.contours.iter().all(|contour| {
+                contour.closed
+                    && contour.points.len() >= 3
+                    && contour
+                        .points
+                        .iter()
+                        .all(|point| point[0].is_finite() && point[1].is_finite())
+            })
+            && primitive.path.is_finite()
+    }));
+
+    let polygon_comparison =
+        inspect_binary_cgm_file(fixture("POLYGN03.cgm"), DecodeLimits::default())
+            .expect("POLYGN03 should inspect");
+    let paths = lower_picture_primitives(&polygon_comparison.pictures[0])
+        .expect("POLYGN03 primitives should lower through the existing vector contract");
+    assert!(paths.iter().any(|primitive| {
+        primitive.topology == CgmPrimitiveTopology::Closed
+            && primitive.path.contours.iter().all(|contour| {
+                contour.closed
+                    && contour.points.len() >= 3
+                    && contour
+                        .points
+                        .iter()
+                        .all(|point| point[0].is_finite() && point[1].is_finite())
+            })
+            && primitive.path.is_finite()
+    }));
+
     let rectangle = inspect_binary_cgm_file(fixture("RCTNGL01.cgm"), DecodeLimits::default())
         .expect("selected rectangle fixture should inspect");
     let paths = lower_picture_primitives(&rectangle.pictures[0])
@@ -1066,15 +2136,29 @@ fn selected_primitives_lower_through_the_shared_vector_contract() {
             && primitive.path.contours[0].points.len() == 32
     }));
 
-    let ellipse = inspect_binary_cgm_file(fixture("ELLIPS01.cgm"), DecodeLimits::default())
-        .expect("selected ellipse fixture should inspect");
-    let paths = lower_picture_primitives(&ellipse.pictures[0])
-        .expect("ELLIPS01 should lower through conjugate-diameter flattening");
-    assert!(paths.iter().any(|primitive| {
-        primitive.topology == CgmPrimitiveTopology::Closed
-            && primitive.path.contours[0].points.len() == 32
-            && primitive.path.is_finite()
-    }));
+    for name in ["ELLIPS01.cgm", "ELLIPS02.cgm", "ELLIPS03.cgm"] {
+        let ellipse = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
+            .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
+        let paths = lower_picture_primitives(&ellipse.pictures[0]).unwrap_or_else(|error| {
+            panic!("{name} should lower through conjugate-diameter flattening: {error}")
+        });
+        assert!(paths.iter().any(|primitive| {
+            primitive.topology == CgmPrimitiveTopology::Closed
+                && primitive.path.contours[0].points.len() == 32
+                && primitive.path.is_finite()
+        }));
+    }
+
+    let edge_width_ellipse =
+        inspect_binary_cgm_file(fixture("ELLIPS03.cgm"), DecodeLimits::default())
+            .expect("selected edge-width ellipse fixture should inspect");
+    assert!(
+        edge_width_ellipse.pictures[0]
+            .primitives
+            .iter()
+            .any(|primitive| primitive.state.edge_width.is_some()),
+        "ELLIPS03 must retain its explicit source edge-width state beside vector geometry"
+    );
 
     for name in ["CIRARC01.cgm", "ELLARC01.cgm"] {
         let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
@@ -1152,6 +2236,8 @@ fn selected_vector_lowering_is_repeatable_and_has_finite_bounds() {
     for name in [
         "POLYLN01.cgm",
         "POLYGN01.cgm",
+        "POLYGN02.cgm",
+        "POLYGN03.cgm",
         "RCTNGL01.cgm",
         "CIRCLE01.cgm",
         "ELLIPS01.cgm",
@@ -1290,6 +2376,89 @@ fn elliptical_arc_preserves_source_derived_endpoints_and_bounds() {
             "endpoint {endpoint:?} must remain inside the lowered arc bounds"
         );
     }
+}
+
+#[test]
+fn rotated_elliptical_arc_preserves_source_derived_endpoints_and_bounds() {
+    let inspection = inspect_binary_cgm_file(fixture("ELLARC02.cgm"), DecodeLimits::default())
+        .expect("rotated elliptical-arc control should inspect");
+    let picture = &inspection.pictures[0];
+    let extent = picture.descriptor.vdc_extent.expect("fixture VDC extent");
+    let source = picture
+        .primitives
+        .iter()
+        .find(|primitive| matches!(primitive.kind, CgmPrimitiveKind::EllipticalArc { .. }))
+        .expect("fixture should contain an elliptical arc");
+    let (center, start_vector, end_vector) = match source.kind {
+        CgmPrimitiveKind::EllipticalArc {
+            center,
+            start_vector,
+            end_vector,
+            ..
+        } => (center, start_vector, end_vector),
+        _ => unreachable!("selected source is an elliptical arc"),
+    };
+    let lowered = cgm_corpus::lower_primitive(source, extent)
+        .expect("rotated elliptical arc should lower through the existing vector boundary");
+    let points = &lowered.path.contours[0].points;
+
+    assert_eq!(lowered.topology, CgmPrimitiveTopology::Open);
+    assert_eq!(points.len(), 33);
+    // Unlike ELLARC01, this fixture supplies ray directions that do not already
+    // terminate on the rotated ellipse. CGM uses them to select the ellipse
+    // intersections, so preservation means the lowered endpoints stay on the
+    // same center-relative source rays rather than equalling the raw vectors.
+    let normalized_center = extent.normalize(center).expect("center should normalize");
+    let normalized_start_direction = extent
+        .normalize([center[0] + start_vector[0], center[1] + start_vector[1]])
+        .expect("start direction should normalize");
+    let normalized_end_direction = extent
+        .normalize([center[0] + end_vector[0], center[1] + end_vector[1]])
+        .expect("end direction should normalize");
+    assert_same_ray(points[0], normalized_center, normalized_start_direction);
+    assert_same_ray(
+        *points.last().expect("arc endpoint"),
+        normalized_center,
+        normalized_end_direction,
+    );
+    assert!(points
+        .iter()
+        .all(|point| point.iter().all(|value| value.is_finite())));
+    let (minimum, maximum) = lowered.path.bounds().expect("arc should have bounds");
+    for endpoint in [points[0], *points.last().expect("arc endpoint")] {
+        assert!(
+            endpoint[0] >= minimum[0]
+                && endpoint[0] <= maximum[0]
+                && endpoint[1] >= minimum[1]
+                && endpoint[1] <= maximum[1],
+            "endpoint {endpoint:?} must remain inside the lowered arc bounds"
+        );
+    }
+}
+
+fn assert_same_ray(
+    point: [f32; 2],
+    normalized_center: [f32; 2],
+    normalized_direction_point: [f32; 2],
+) {
+    let actual = [
+        f64::from(point[0] - normalized_center[0]),
+        f64::from(point[1] - normalized_center[1]),
+    ];
+    let expected = [
+        f64::from(normalized_direction_point[0] - normalized_center[0]),
+        f64::from(normalized_direction_point[1] - normalized_center[1]),
+    ];
+    let cross = actual[0] * expected[1] - actual[1] * expected[0];
+    let dot = actual[0] * expected[0] + actual[1] * expected[1];
+    assert!(
+        cross.abs() <= 0.000_01,
+        "endpoint must remain on source ray"
+    );
+    assert!(
+        dot > 0.0,
+        "endpoint must remain on the source ray's forward side"
+    );
 }
 
 fn assert_close(actual: [f32; 2], expected: [f32; 2]) {

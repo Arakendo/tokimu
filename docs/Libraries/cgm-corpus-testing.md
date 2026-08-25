@@ -7,11 +7,13 @@ inspection slice are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
 the dated OASIS archive with provenance, exact archive and selected-case
 hashes, a generated inventory, and a 27-case geometry-first selection. Offline
 verification reproduces 955 files, 353 CGM files, 341 reference PNGs, and all
-27 selected cases. The example-side `cgm-corpus` library decodes binary element
+60 selected cases. The example-side `cgm-corpus` library decodes binary element
 framing, metafile/picture lifecycle, and the initial VDC descriptor profile for
-all 27 selected fixtures. The resolved profile preserves integer VDC type and
+59 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
+failure because it selects real VDC coordinates outside the initial integer-only
+decoder profile. The resolved profile preserves integer VDC type and
 precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
-source-ordered VDC extent, explicit selected line/fill/edge attribute
+source-ordered VDC extent, explicit selected line-type, line/fill/edge attribute
 mutations, and picture-body clipping controls. Every decoded primitive carries
 a deterministic snapshot of the explicit source attributes and controls active
 at its position. The selected standard `INTERIOR STYLE` value is classified as
@@ -57,7 +59,7 @@ count while the corpus artifacts retain every source occurrence. This keeps the
 interactive view useful without weakening the raw diagnostic evidence needed
 for future paint, text, palette, and clipping slices.
 
-The seven admitted primitive fixtures are registered in
+The fifteen admitted geometric primitive fixtures are registered in
 `presentation-geometry-corpus` as `source -> vector` cases. The harness
 consumes only `cgm-corpus` inspection and lowering results, so no binary CGM
 parser or source-format terminology is duplicated in the shared corpus runner.
@@ -67,11 +69,22 @@ reports 31 finite open paths; and `cgm/webcgm/elliptical-arc` reports 55. This
 is structural source-to-vector evidence only; it is not CGM fill, stroke,
 mesh, or image evidence.
 
-All 27 selected fixtures are now registered in the runner at their honest
+`POLYGN02` and `POLYGN03` are independent polygon comparison controls. Their
+finite closed contours pass through the same existing vector boundary as
+`POLYGN01`, while their source-side fill and edge state remains diagnostic
+evidence only. They corroborate the bounded closed-contour claim without
+admitting CGM paint, edge execution, or a new shared geometry contract.
+
+All 55 selected fixtures are now registered in the runner at their honest
 stage boundary. `ALLELM01` stops at `source` as broad lifecycle and element
 inventory evidence, while `VDCEXT01` stops at `source` as VDC descriptor
-evidence. `CLIPNG02`, `CLIPNG04`, `APNTXT01`, `CHRHGT01`, `CHRORI01`, `TXTALN01`,
-`CHRSPA01`, `TXTPTH01`, and `CELARY01` are also source-only because they
+evidence. `VDCEXT05` records source bytes and a source-stage expected failure,
+without fabricating a decoded `cgm.json` or vector artifact: real VDC is not an
+integer-VDC lifecycle success. `CLIPNG05` adds two distinct raw-absent clip
+rectangle snapshots in one picture and remains source-only: this demonstrates
+state succession, not a composite clipping presentation claim. `CLIPNG02`,
+`CLIPNG04`, `APNTXT01`, `CHRHGT01`, `CHRORI01`, `TXTALN01`,
+`CHRSPA01`, `TXTPTH01`, `CELARY01`, `POLYMK01`, and `COLRMD02` are also source-only because they
 currently exercise clip-control, text, and raster boundaries rather than
 admitted vector behavior. `APNTXT01`
 preserves bounded restricted-text and append-text source records, including
@@ -81,19 +94,63 @@ retain text presentation state such as character height, encoded character
 spacing, up/base orientation vectors, text-path direction, and alignment
 source values. This is not a claim of font selection, shaping, layout, glyph
 generation, glyph placement, or renderer text output.
-`POLYBZ01` and `POLYBZ04` are source-only curve-boundary evidence. Their
-class-4, element-26 records preserve the CGM continuity indicator and integer
-VDC control-point sequence. `POLYBZ01` contributes eight ordered continuity-1
-records; independent `POLYBZ04` supplies both observed source values,
-continuity-1 and continuity-2. Neither lowers to generic cubic segments yet:
-these values remain CGM grammar until record-to-segment continuity behavior has
+`INTSTL04` is a separate source-only hatch-style control: its authored fill
+primitives retain the standard source value `Other(3)`, their explicit
+hatch-index snapshots, and lower only with `SourceOther(3)` intent. It does
+not admit generic hatch geometry, pattern selection, or paint realization.
+`INTSTL05` independently retains the standard pattern source value `Other(2)`
+and its active pattern-index snapshots. It does not decode a pattern table or
+admit generic pattern geometry, paint, or mesh realization.
+`INTSTL06` independently combines pattern source state, explicit edge-visibility
+snapshots, six 8x8 pattern-table headers, and a source-inverted VDC extent. Its
+first pattern-filled primitive retains an absent pattern-index snapshot rather
+than receiving an importer-invented default. It remains source-only: neither
+pattern nor edge realization is claimed.
+`INTSTL03` independently retains the standard empty interior-style value
+`Other(4)` over six fill-area primitives. Its explicit edge-visibility
+transition is preserved, while empty/no-fill and edge presentation semantics
+remain unadmitted.
+`INTSTL02` is a complementary hollow-style default boundary. Its six fill-area
+primitives retain no explicit `INTERIOR STYLE` record, although the upstream
+suite documents the intended hollow behavior. [FIPS PUB 128 Appendix E.4.8](https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub128.pdf)
+independently establishes `hollow` as the CGM default. The importer therefore
+preserves raw absence beside a documented-default-hollow source observation and
+the explicit edge-visibility transition; neither becomes generic fill, boundary,
+or edge presentation semantics.
+`PATTBL01` retains 64 pattern-table headers, their 16-bit color-index source
+profile, and encoded payload spans. It does not decode pattern cells or create
+generic texture, sampling, paint, or mesh semantics.
+`PATTBL02` independently verifies the same source-only preservation across
+nine non-square and square table dimensions from 8x8 through 32x32.
+`POLYBZ01`, `POLYBZ02`, and `POLYBZ04` are source-only curve-boundary evidence.
+Their class-4, element-26 records preserve the CGM continuity indicator and
+integer VDC control-point sequence. `POLYBZ01` contributes eight ordered
+continuity-1 records; independent `POLYBZ02` preserves a uniform continuous-mode
+source control; and `POLYBZ04` supplies both observed source values,
+continuity-1 and continuity-2. None lower to generic cubic segments yet: these
+values remain CGM grammar until record-to-segment continuity behavior has
 a deliberate source-to-vector policy before entering the shared
 presentation-geometry contract.
 `CELARY01` similarly preserves a bounded cell-array header: its three VDC
 corners, dimensions, local colour precision, representation, active state, and
 encoded payload size. This is source-raster evidence only; it does not decode
 pixels, choose a texture format, create image resources, or render a raster.
-Thirteen cases reach a successful source-to-vector
+`REALPR01` separately retains an upstream real-precision profile witness at
+the source boundary. Its binary lifecycle and integer geometry remain
+inspectable, while the real-precision descriptor is explicitly diagnostic and
+real-valued line-width and marker-size bytes remain raw source data. It does
+not claim real-number decoding, generic width/size semantics, or vector output.
+`POLYMK01` preserves polymarker point records plus explicit marker type, raw
+marker-size bytes, and marker colour in active CGM source state, but does not
+mistake marker symbols for ordinary vector paths or claim a provider-neutral
+marker realization. Source-only markers are excluded from the admitted vector
+candidate stream, so they do not block independent path records in the same
+CGM picture.
+`COLRMD02` retains its exact source-order sequence of direct/indexed colour-mode
+records together with explicit colour-table mutations. It remains source-only:
+that provenance does not claim a complete colour-resolution or paint profile
+for its full fixture.
+Thirty-two cases reach a successful source-to-vector
 boundary; `PLGSET01` reaches the same boundary as an explicit expected
 unsupported lowering.
 A source report records decoded element, picture, primitive, text-record,
@@ -103,8 +160,10 @@ enabled clip indicator, or a clip rectangle. It also records how many pictures
 declare a VDC extent, metric scaling mode, or direct-color value extent. These
 are observations of CGM
 source state, not claims that the shared vector layer has resolved CGM paint,
-clipping, or coordinate-normalization behavior. `CLIPNG01` records nine
+clipping, or coordinate-normalization behavior. `CLIPNG01` records ten
 primitives with an inherited clip rectangle and an explicit `OFF` indicator;
+independent `CLIPNG03` retains a subset rectangle under an explicit `OFF`
+indicator as a second no-execution control;
 `CLIPNG02` broadens that source-only evidence with an inherited rectangle but
 no explicit binary indicator record. FIPS PUB 128 Appendix E.4.4 documents
 that the CGM `CLIP INDICATOR` default is `on`, matching the pinned suite's
@@ -116,16 +175,26 @@ derive effective `On` before handing a generic rectangle to the C1 control.
 Its intended clipped primitives and cell-array boundary remain source evidence
 only. No fixture is admitted as ordinary-pipeline clipping execution, and
 their normal vector stages still report only finite provider-neutral paths.
+`CLIPNG05` now supplies a separate corpus-private sequential control: its
+elements 32 and 34 each resolve their own documented-default `On` snapshot and
+carry distinct normalized source rectangles. The existing generic rectangle
+clip helper deliberately rejects both because they are open polylines. This is
+an expected boundary, not an importer defect: ordered source state is retained,
+but provider-neutral open-path clipping has not been admitted.
 
-`PLGSET01` is also registered as an expected source-to-vector boundary. It
-retains its six source point/edge records, then reports
-`polygon-set point/flag topology` as an intentional unsupported lowering
-instead of being silently omitted or coerced into an ordinary polygon.
+`PLGSET01` and `PLGSET02` are registered as expected source-to-vector
+boundaries. `PLGSET01` retains six source point/edge records with close-edge
+semantics; `PLGSET02` independently retains open visible/invisible edge
+records. Both report `polygon-set point/flag topology` as intentional
+unsupported lowering instead of being silently omitted or coerced into an
+ordinary polygon.
 
 `AR-0034-cgm-semantic-lowering-boundary.md` is closed with no shared semantic
 contract admitted. The bounded evidence confirms that importer-owned CGM
 resolution can supply already-resolved generic fill or rectangle-clip inputs
-to existing presentation geometry operations. `CLIPNG04` still has a visible
+to existing presentation geometry operations for the demonstrated closed-path
+control. `CLIPNG05` is instead an attributed open-path clipping falsifier.
+`CLIPNG04` still has a visible
 edge and cannot be joined with the no-edge `INTSTL01` control to claim a
 composite profile. Bundles, palette behavior beyond the selected explicit
 entry, edge realization, raster execution, and composite CGM presentation
@@ -413,19 +482,20 @@ The current acquisition and selection baseline is:
 341 acquired reference PNG files
 232 published static case IDs
 129 geometry-classified CGM files
-27 selected unmodified static cases
-14 selected geometry-classified cases
-27 lifecycle-decoded cases
-27 corpus-runner cases
-13 source-only corpus-runner cases
-13 source-to-vector corpus-runner passes
-1 expected source-to-vector topology boundary
+60 selected unmodified static cases
+35 selected geometry-classified cases
+59 lifecycle-decoded cases
+57 corpus-runner cases
+25 source-only corpus-runner cases
+32 source-to-vector corpus-runner passes
+1 expected source-profile boundary
+2 expected source-to-vector topology boundaries
 0 conformance claims
 ```
 
-The 27 selected cases represent 7.6% of the 353 CGM files in the archive.
+The 60 selected cases represent 17.0% of the 353 CGM files in the archive.
 This is a source-file ratio, not the geometry-selection metric and not a
-conformance score. The 14 selected geometry-classified cases represent 10.9%
+conformance score. The 35 selected geometry-classified cases represent 27.1%
 of the current 129-case geometry denominator; this remains scope evidence,
 not a conformance score.
 
@@ -853,10 +923,15 @@ Deliverables:
       conjugate diameters with start/end vectors.
 - [~] Preserve arc direction and closure semantics. The admitted open forms
       sweep counter-clockwise with endpoint-inclusive deterministic samples;
-      arc-close variants remain deferred. The next named source-only expansion
-      is `CRARCC01` / `ELARCC01`: preserve their CGM chord-versus-pie closure
-      selectors before deciding whether each can lower to an existing closed
-      `VectorPath` contour without paint or mesh execution.
+      `CRARCC01` and `ELARCC01` preserve their chord-versus-pie closure
+      selectors and lower each to distinct finite closed `VectorPath`
+      contours: pie adds the source center before generic closure, while chord
+      closes arc end to start. `CRARC301` and its independent comparison
+      witnesses `CRARC302` and `CRARC303` reconstruct finite circumcircles and
+      select open start-to-end sweeps through their source intermediate
+      points. `CRAR3C01` separately preserves chord/pie closure over the same
+      source-selected circle reconstruction. These cases do not admit paint or
+      mesh execution.
 - [~] Preserve one bounded polygon-set source profile. `PLGSET01` now decodes
       its ordered 16-bit VDC point records with explicit `visible`,
       `invisible`, `close-visible`, and `close-invisible` edge semantics.
@@ -891,7 +966,7 @@ Acceptance criteria:
 
 Deliverables:
 
-- [x] Register twelve admitted primitive and source-state passes plus one
+- [x] Register fourteen admitted primitive and source-state passes plus one
       expected polygon-set topology boundary with
       `presentation-geometry-corpus`. Mesh-stage registration waits for
       resolved provider-neutral paint intent.
@@ -939,7 +1014,7 @@ Deliverables:
 - [ ] Save deterministic CPU images through the existing screenshot helper.
 - [ ] Record dimensions, color assumptions, source stage, and image hash.
 - [x] Associate upstream reference images by case identity when available.
-      All 27 selected cases retain upstream PNG paths and SHA-256 values in
+      All 60 selected cases retain upstream PNG paths and SHA-256 values in
       `selection-v1.toml`; `verify-webcgm-corpus.ps1` verifies that reference
       provenance beside the pinned source corpus. These images remain upstream
       reference evidence, never generated Tokimu output.
@@ -963,8 +1038,59 @@ Deliverables:
 
 - [ ] Add cases in small primitive- or state-oriented batches.
 - [ ] Prioritize independent upstream cases over many variations of one source.
-- [ ] Recalculate all coverage denominators after every admitted batch.
-- [ ] Add explicit expected-invalid and expected-unsupported cases.
+- [x] Add the independent `DPLYLN01` disjoint-polyline witness and preserve
+      each source point pair as a separate open contour through the existing
+      vector boundary.
+- [x] Add the independent `POLYMK01` polymarker witness as source-only
+      evidence, including explicit marker type, raw size, and colour state;
+      marker realization remains unadmitted.
+- [x] Add the independent `POLYGN02` polygon control and prove it remains a
+      finite closed contour through the existing vector boundary without
+      inferring CGM paint or edge execution.
+- [x] Add the second independent `POLYGN03` polygon control and retain its
+      closed-contour evidence at the same source-to-vector boundary.
+- [x] Add the independent `POLYBZ02` continuous PolyBezier control as
+      source-only evidence; cubic-segment lowering remains unadmitted.
+- [x] Add the independent `PLGSET02` open-edge control as an expected
+      topology boundary without synthesizing generic contours or edge output.
+- [x] Add the independent `CLIPNG03` explicit-`OFF` subset-rectangle control
+      and retain ordinary non-clipping vector lowering.
+- [x] Add `COLRMD02` as source-only evidence for exact direct/indexed
+      colour-mode ordering and colour-table mutations without claiming a
+      composite CGM paint profile.
+- [x] Add `ELLIPS02` as an independent conjugate-diameter ellipse control
+      through the existing finite closed-path lowering.
+- [x] Add `ELLIPS03` as an independent ellipse control retaining source
+      edge-width state beside the same existing vector lowering.
+- [x] Add `ELLARC02` as an independently rotated elliptical-arc control.
+      Its source start/end vectors select rays into the rotated ellipse; the
+      existing adapter lowers the resulting finite open sweep without treating
+      those vectors as literal endpoint coordinates.
+- [x] Add `LINSTL02` to preserve source dash line-type state beside ordinary
+      open paths without admitting provider-neutral dash realization.
+- [x] Add `LINSTL06` as a contrasting arrow line-type source control while
+      retaining ordinary open paths and withholding generic arrow realization.
+- [x] Add `EDGSTL01` to retain explicit source edge types 2–5 beside ordinary
+      closed paths; implicit type-1 remains unresolved without admitting
+      generic edge patterns.
+- [x] Add `EDGCOL01` to retain explicit indexed edge-colour source state beside
+      ordinary closed paths without claiming generic paint or edge realization.
+- [x] Add `LINCOL01` as an independent line-colour source-state control beside
+      ordinary open paths without claiming provider-neutral paint realization.
+- [x] Add `REALPR01` as a real-precision source boundary. Its unsupported
+      descriptor is retained as a diagnostic and real-valued attribute bytes
+      remain raw rather than becoming guessed generic width or marker-size
+      semantics.
+- [x] Add `CRARCC02` as an independent chord-closed circular-arc control
+      through the existing finite closed-path lowering.
+- [x] Recalculate all coverage denominators after every admitted batch. The
+      current pinned selection is 55/353 source files and 35/129
+      geometry-classified files; its runner disposition is 32 vector passes,
+      20 source-only cases, one expected source-profile boundary, and two
+      expected topology boundaries.
+- [x] Add explicit expected-invalid and expected-unsupported cases: `VDCEXT05`
+      is a typed expected source-profile rejection, while `PLGSET01` and
+      `PLGSET02` retain their expected lowering boundaries.
 - [ ] Record runtime and keep focused local execution practical.
 
 Acceptance criteria:

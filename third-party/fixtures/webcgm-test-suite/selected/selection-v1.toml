@@ -32,6 +32,18 @@ reason = "Source coordinate normalization without renderer assumptions."
 expected = "semantic-pass"
 
 [[case]]
+id = "VDCEXT05"
+source = "static10/VDCEXT05.cgm"
+source_sha256 = "63e6c2d4d06d58119b38927ac81552300f4bcb2a7545273fd814fcfdf01a041d"
+reference_image = "static10/images/VDCEXT05.png"
+reference_sha256 = "afbebae2c702f383a4f88447583b291e2bb38b90fd4218083cb7a3d6e587def5"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["real-vdc", "vdc-extent", "source-profile"]
+reason = "Expected source rejection: the initial importer profile accepts integer VDC only."
+expected = "unsupported-source-real-vdc"
+
+[[case]]
 id = "POLYLN01"
 source = "static10/POLYLN01.cgm"
 source_sha256 = "8b2815e2ad1be52eb3dd913111e52f521dd052cbdf9c6f303451f125b6d68a00"
@@ -53,6 +65,30 @@ encoding = "binary"
 profile = "WebCGM 1.0"
 capability = ["polygon", "closed-contour", "fill-intent", "edge-intent"]
 reason = "First closed contour and explicit fill-versus-edge ownership case."
+expected = "structural-pass"
+
+[[case]]
+id = "POLYGN02"
+source = "static10/POLYGN02.cgm"
+source_sha256 = "a70c12d3b040791b37b9ba46d1826750a273e12e57c85c5b334079fa183ec163"
+reference_image = "static10/images/POLYGN02.png"
+reference_sha256 = "19910497820f2cbb4b3669fb08ed461db7a74315d51d86d251da5a643d8b2587"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polygon", "closed-contour", "independent-comparison"]
+reason = "Independent polygon control: corroborates closed-contour lowering through existing VectorPath without inferring CGM paint or edge execution."
+expected = "structural-pass"
+
+[[case]]
+id = "POLYGN03"
+source = "static10/POLYGN03.cgm"
+source_sha256 = "49e2830183afe65c6ab0fc3ca99dd0f3b96350539e8fa53458b149f93711a51c"
+reference_image = "static10/images/POLYGN03.png"
+reference_sha256 = "5ee25a44dd5a65d16217278c8fa1783389c1a15aa4a63b8a775f4e24bf18904e"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polygon", "closed-contour", "independent-comparison"]
+reason = "Second independent polygon control: corroborates closed-contour lowering through existing VectorPath without inferring CGM paint or edge execution."
 expected = "structural-pass"
 
 [[case]]
@@ -116,6 +152,42 @@ reason = "Non-circular arc evidence without leaking CGM semantics into vector."
 expected = "deferred-arc"
 
 [[case]]
+id = "ELLARC02"
+source = "static10/ELLARC02.cgm"
+source_sha256 = "555fc11a6d28390be143bc031a13af15d448bc6a5b2539085798baffc67aeb5b"
+reference_image = "static10/images/ELLARC02.png"
+reference_sha256 = "6d4c5621d51281a68a187c1bbbac2b879bf160889695bff34f52442ab606d575"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["elliptical-arc", "rotated-conjugate-diameters", "direction"]
+reason = "Independent rotated-basis control for existing elliptical-arc lowering."
+expected = "deferred-arc"
+
+[[case]]
+id = "LINCOL01"
+source = "static10/LINCOL01.cgm"
+source_sha256 = "b45716243f184263e08f383c15639f35029ccf9bbcfb6f15b53eff334123a8cd"
+reference_image = "static10/images/LINCOL01.png"
+reference_sha256 = "16fd4ece6b330b9a0247538fdd996e99b52799d80078bea96ced2953cf877a79"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polyline", "line-color", "source-state"]
+reason = "Dedicated source line-colour control without generic paint realization."
+expected = "deferred-line-color"
+
+[[case]]
+id = "REALPR01"
+source = "static10/REALPR01.cgm"
+source_sha256 = "0ab1c7b96bd620c3fdcc34ba5893755d40237b3048fb2a2fdffc59af72c51380"
+reference_image = "static10/images/REALPR01.png"
+reference_sha256 = "8e2dac4eda155b1890a883748692c6e5682ea0836a33fd72eb3e8aed710de6f9"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["real-precision", "line-width", "marker-size", "source-state"]
+reason = "Real-number descriptor values remain importer diagnostics and raw source bytes."
+expected = "source-only-real-precision"
+
+[[case]]
 id = "PLGSET01"
 source = "static10/PLGSET01.cgm"
 source_sha256 = "cb94ac313600663a9a24f9e685f095f59f39a226c4c3c8cdb326ebb383bfd218"
@@ -125,6 +197,18 @@ encoding = "binary"
 profile = "WebCGM 1.0"
 capability = ["polygon-set", "visibility-flags", "topology"]
 reason = "Multi-contour and edge-visibility pressure after polygon support."
+expected = "deferred-polygon-set"
+
+[[case]]
+id = "PLGSET02"
+source = "static10/PLGSET02.cgm"
+source_sha256 = "6f97134297be1b34009360c049db4a4e219ab83cdad02540223841971bed0a11"
+reference_image = "static10/images/PLGSET02.png"
+reference_sha256 = "6b7c0a8a01d52f9868fe217ae71fac04dc45c4fc24854e06dd8f11289b07aea1"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polygon-set", "open-edge", "edge-visibility", "topology-boundary"]
+reason = "Independent polygon-set edge-visibility control: preserves open visible and invisible edge flags without inferring generic contour or edge realization."
 expected = "deferred-polygon-set"
 
 [[case]]
@@ -138,6 +222,90 @@ profile = "WebCGM 1.0"
 capability = ["interior-style", "state-resolution", "fill-intent"]
 reason = "Stateful interior-style resolution separate from primitive decoding."
 expected = "semantic-pass"
+
+[[case]]
+id = "INTSTL04"
+source = "static10/INTSTL04.cgm"
+source_sha256 = "ceaeb5050ac67832f606989b57457f868cb5ce63e0d4f2f4d3b5aaed24f386b9"
+reference_image = "static10/images/INTSTL04.png"
+reference_sha256 = "8a6f43bdb1c49b021c7c5eab210fbd672c9c2c3fa85a40135f93f227e7db96f6"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["interior-style", "hatch", "source-state"]
+reason = "Hatch source-style control; retain standard values without admitting a generic hatch realization."
+expected = "source-only-hatch-interior-style"
+
+[[case]]
+id = "INTSTL05"
+source = "static10/INTSTL05.cgm"
+source_sha256 = "de9d79a7f4ca76ca5a46428d144087a269392d7b9b80bac4f39998d40edfd826"
+reference_image = "static10/images/INTSTL05.png"
+reference_sha256 = "7d364def159a2ebbcffbf8c9ceca2ca2f71bd847e5183c65fc8eb3586ed52ca4"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["interior-style", "pattern-index", "source-state"]
+reason = "Pattern interior-style control; preserve explicit pattern-index source state without admitting a generic pattern realization."
+expected = "source-only-pattern-interior-style"
+
+[[case]]
+id = "PATTBL01"
+source = "static10/PATTBL01.cgm"
+source_sha256 = "8070a5bf553856f1fb7671f6a238ae28cd2f55a071cfbaa1284d5e384d9a28e5"
+reference_image = "static10/images/PATTBL01.png"
+reference_sha256 = "a989dde9a1a70cd176c1f46cc71752ff1163575ae9954d739bbc6777dd26f09f"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["pattern-table", "pattern-index", "source-state"]
+reason = "Pattern-table source boundary; retain table headers and encoded payload spans without decoding pattern cells or admitting texture realization."
+expected = "source-only-pattern-table"
+
+[[case]]
+id = "PATTBL02"
+source = "static10/PATTBL02.cgm"
+source_sha256 = "38b28ec175aa8df82791d9fbfbdd635ee0e4beaa85c5c89979b0317433682e39"
+reference_image = "static10/images/PATTBL02.png"
+reference_sha256 = "6e86d56b29fbdeaa6e2ff8b35f401ace3729572206f1b978b364c8cb487442b2"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["pattern-table", "varying-dimensions", "source-state"]
+reason = "Independent pattern-table dimension control; retain source headers and payload spans without decoding pattern cells or admitting texture realization."
+expected = "source-only-pattern-table"
+
+[[case]]
+id = "INTSTL06"
+source = "static10/INTSTL06.cgm"
+source_sha256 = "5741c1cc10ab06449542acbed6134fc3ae412a46cbe5537088b7f5f2f15ca282"
+reference_image = "static10/images/INTSTL06.png"
+reference_sha256 = "f3aee25aae23e4c101f1eb0501a4be362f0f9a6d221fc03de0e0bcc5a0f44562"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["interior-style", "pattern-index", "edge-visibility", "inverted-vdc", "source-state"]
+reason = "Independent pattern interior-style control with inverted VDC extent; preserve source state and orientation without admitting pattern or edge realization."
+expected = "source-only-pattern-inverted-vdc"
+
+[[case]]
+id = "INTSTL03"
+source = "static10/INTSTL03.cgm"
+source_sha256 = "d413f2bceead6d63295fd7c630a62e164ea5516ad63cec9a88501758795bb600"
+reference_image = "static10/images/INTSTL03.png"
+reference_sha256 = "b2e730fe5c81c25bf92f4979526593cf5f2c2d55a4f58b3b19a8c781271ed7dd"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["interior-style", "empty-interior", "edge-visibility", "source-state"]
+reason = "Empty interior-style source boundary; preserve explicit edge visibility without promoting no-fill or edge presentation semantics."
+expected = "source-only-empty-interior-style"
+
+[[case]]
+id = "INTSTL02"
+source = "static10/INTSTL02.cgm"
+source_sha256 = "c951dc800c72c79b4acd861c141e25aa616b74e9443e82aaee3e348df8a2490dc"
+reference_image = "static10/images/INTSTL02.png"
+reference_sha256 = "0dfb07f4193f0d082f700a3ca20543013b8d1130af9230bf9978333c97002327"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["interior-style", "default-state", "edge-visibility", "source-state"]
+reason = "Hollow interior-style default boundary; retain raw absence of the style record and explicit edge visibility without synthesizing a default or promoting fill or edge presentation semantics."
+expected = "source-only-interior-style-default-boundary"
 
 [[case]]
 id = "LINCAP01"
@@ -198,6 +366,30 @@ profile = "WebCGM 1.0"
 capability = ["clip-rectangle", "clip-state", "state-resolution"]
 reason = "Second source-only clip-control fixture; vector clipping remains unclaimed until a selected case proves active clip state."
 expected = "source-only-clip-state"
+
+[[case]]
+id = "CLIPNG03"
+source = "static10/CLIPNG03.cgm"
+source_sha256 = "0c1f00fd5f827f95225c5651c8bbcd07e7114a910885c705acf05e6eec2c9a25"
+reference_image = "static10/images/CLIPNG03.png"
+reference_sha256 = "ed91260fe7d777f21a8d15d22f81290df565a4a1cdc68c8e3b45e4f7ef4e5fa4"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["clip-rectangle", "clip-indicator", "explicit-off", "comparison"]
+reason = "Independent subset-rectangle control with an explicit OFF indicator: confirms ordinary vector lowering does not execute clipping."
+expected = "structural-pass"
+
+[[case]]
+id = "CLIPNG05"
+source = "static10/CLIPNG05.cgm"
+source_sha256 = "621fab05cfcd987650f284bca123f13cf07aa45f1c99dffbacb22c8763c1afec"
+reference_image = "static10/images/CLIPNG05.png"
+reference_sha256 = "beb9412528b3862d2c8b47b4ec032506c7a95ae6c3558d63a11b8946ab7fd3e0"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["clip-rectangle", "clip-state", "multiple-areas", "source-state"]
+reason = "Independent multiple-area clipping witness; preserve each source snapshot before claiming composite clip execution."
+expected = "source-only-multiple-clip-state"
 
 [[case]]
 id = "APNTXT01"
@@ -296,6 +488,102 @@ reason = "Indexed-versus-direct color resolution before rendering."
 expected = "deferred-color"
 
 [[case]]
+id = "COLRMD02"
+source = "static10/COLRMD02.cgm"
+source_sha256 = "85b21c83ca909e6328de28ffebdf3a5df54707b1bab1332a473ffbf377e2e2cf"
+reference_image = "static10/images/COLRMD02.png"
+reference_sha256 = "896a4618651765bd2346d860f5c26c519d28504b4d490ba470bd0b72c5e0c966"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["color-selection-mode", "color-table", "direct-indexed-alternation"]
+reason = "Source-only control for alternating direct/indexed colour-mode records and colour-table resets; whole-fixture vector execution remains unclaimed."
+expected = "source-only-color-selection-boundary"
+
+[[case]]
+id = "ELLIPS02"
+source = "static10/ELLIPS02.cgm"
+source_sha256 = "9643b710cff160291c4fe2aaf673165ba13745f5612e6afd7a13e631e8f0cb90"
+reference_image = "static10/images/ELLIPS02.png"
+reference_sha256 = "6c646c28a25c578a4f916ea05eab585cf569c82b267502a4cd0e3634160910a2"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["ellipse", "conjugate-diameters", "independent-geometry-control"]
+reason = "Independent ellipse control for existing conjugate-diameter vector lowering."
+expected = "source-to-vector-ellipse"
+
+[[case]]
+id = "ELLIPS03"
+source = "static10/ELLIPS03.cgm"
+source_sha256 = "8b2de7998172fabbdc7c0fecb17334273c28ea45d6361bfae6236ef2af7efe31"
+reference_image = "static10/images/ELLIPS03.png"
+reference_sha256 = "dc76604ff4e7aa8c242b7b00c7aa4b89e56f123466d5d8f32b158f59482ab8e9"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["ellipse", "conjugate-diameters", "edge-width-source-state"]
+reason = "Independent ellipse control retaining explicit CGM edge-width state beside existing vector lowering."
+expected = "source-to-vector-ellipse"
+
+[[case]]
+id = "LINSTL02"
+source = "static10/LINSTL02.cgm"
+source_sha256 = "0256e324ff0a1f3658c0c6b5c21e3d5e4630c74edaf94f49bc87d26310ee4370"
+reference_image = "static10/images/LINSTL02.png"
+reference_sha256 = "01c245c52968a0ec9c08ce03cd7d0b59526dd4744c307afb02f8ee910fec9cc8"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polyline", "line-type", "dash-source-state"]
+reason = "Line-type dash source-state control; generic dash realization remains unclaimed."
+expected = "source-to-vector-line-type"
+
+[[case]]
+id = "LINSTL06"
+source = "static10/LINSTL06.cgm"
+source_sha256 = "442fff21b704deae7337698cf75100e2bd79e2b7bd8825d99de70b8f522395fb"
+reference_image = "static10/images/LINSTL06.png"
+reference_sha256 = "27feebd4867f4db5bfc7a19f2cdd4c0e5e7fa1cfea965c3f553b61a73d164914"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polyline", "line-type", "arrow-source-state"]
+reason = "Contrasting arrow line-type source control; generic arrow realization remains unclaimed."
+expected = "source-to-vector-line-type"
+
+[[case]]
+id = "EDGSTL01"
+source = "static10/edgstl01.cgm"
+source_sha256 = "3f93f80d1690782d6d58a0fd1fdc92d0b593ceac6cd8d0f0743c925cef357fdc"
+reference_image = "static10/images/edgstl01.png"
+reference_sha256 = "989f07ce6c704f3c12cb301c5f5b2434184a36b6a334494b797c9e6e05e08fea"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polygon", "edge-type", "edge-pattern-source-state"]
+reason = "Edge-pattern source values beside ordinary closed paths; generic edge realization remains unclaimed."
+expected = "source-to-vector-edge-type"
+
+[[case]]
+id = "EDGCOL01"
+source = "static10/EDGCOL01.cgm"
+source_sha256 = "887126f0d42c7e8a2da4edf1c9bc5eea57f6bfa33aed4d9e17db1ec8a94dcf1e"
+reference_image = "static10/images/EDGCOL01.png"
+reference_sha256 = "a0f4501c055f901d2edc60c82350b6b04b1effd155a799a446669d1018438648"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polygon", "edge-color", "indexed-color-source-state"]
+reason = "Indexed edge-colour source-state control; generic paint and edge realization remain unclaimed."
+expected = "source-to-vector-edge-color"
+
+[[case]]
+id = "CRARCC02"
+source = "static10/CRARCC02.cgm"
+source_sha256 = "8503b8b1bb9495014459815409539e7278d561e4440496cca7e72c951b632f67"
+reference_image = "static10/images/CRARCC02.png"
+reference_sha256 = "385768de7cb9482c3eac1e1c98f0e2f9d698a684fe99c8f5ca9a4898bff0cf46"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-close", "chord-closure", "independent-geometry-control"]
+reason = "Independent chord-closed circular-arc control through existing finite closed-path lowering."
+expected = "source-to-vector-circular-arc-close"
+
+[[case]]
 id = "POLYBZ01"
 source = "static10/POLYBZ01.cgm"
 source_sha256 = "8bc90ec1695436656e2b55b5e93ef1aa34976e800f541957eaebbf484e962a25"
@@ -306,6 +594,18 @@ profile = "WebCGM 1.0"
 capability = ["polybezier", "continuity", "cubic-control-points"]
 reason = "Preserves PolyBezier continuity and control points before a shared cubic-path lowering policy is admitted."
 expected = "source-only-polybezier-boundary"
+
+[[case]]
+id = "POLYBZ02"
+source = "static10/polybz02.cgm"
+source_sha256 = "ba2e5a19c3f1e31b14782e4d05c0b13ceb16386fd25ec71883c36f7997cad685"
+reference_image = "static10/images/POLYBZ02.png"
+reference_sha256 = "00a2ed772846f0cf1f9013328ea08e9a13732117d576c8b33fa190177d3ba1e7"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polybezier", "continuous", "cubic-control-points", "comparison"]
+reason = "Independent continuous PolyBezier source witness before CGM continuity is translated into a shared cubic-path contract."
+expected = "source-only-polybezier-continuous-boundary"
 
 [[case]]
 id = "POLYBZ04"
@@ -330,3 +630,99 @@ profile = "WebCGM 1.0"
 capability = ["color-value-extent", "direct-color-range", "paint-intent"]
 reason = "Direct-color source range must be preserved before any provider-neutral paint conversion."
 expected = "deferred-color"
+
+[[case]]
+id = "CRARCC01"
+source = "static10/CRARCC01.cgm"
+source_sha256 = "d136226d403bc94f036fea251f29d55654c706f39c32745bc71ef7283520bcd6"
+reference_image = "static10/images/CRARCC01.png"
+reference_sha256 = "6a64b189cf4eeb01ea27ae554f368e967f004729e43591b3d9043b31d4ab97a3"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-center-close", "chord-closure", "pie-closure", "closed-contour"]
+reason = "Independent closed circular-arc source batch: preserve chord and pie selectors before lowering only to existing closed vector contours."
+expected = "structural-pass"
+
+[[case]]
+id = "ELARCC01"
+source = "static10/ELARCC01.cgm"
+source_sha256 = "168e2d872f99489c26604b2d0b89c4ca7a4a67c5ca3ecab5b0207413acc9291c"
+reference_image = "static10/images/ELARCC01.png"
+reference_sha256 = "64d977c2ae958f56c79c5793380d045486eb429f7936f68c8a8d21d5d9d6fdad"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["elliptical-arc-close", "conjugate-diameters", "chord-closure", "pie-closure", "closed-contour"]
+reason = "Independent closed elliptical-arc source batch: preserve chord and pie selectors with conjugate-diameter source geometry before lowering only to existing closed vector contours."
+expected = "structural-pass"
+
+[[case]]
+id = "CRARC301"
+source = "static10/CRARC301.cgm"
+source_sha256 = "0edae44e9c885fb20727912823bb09e7990aab2b07cd24f782e3cd2dc683337a"
+reference_image = "static10/images/CRARC301.png"
+reference_sha256 = "a80abf02d4c82ca882ec891de05c27cf18b1791499b01de87fb354204fe4e16d"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-three-point", "circumcircle-reconstruction", "intermediate-point-sweep", "open-contour"]
+reason = "Independent circular three-point arc batch: preserve ordered source points and reconstruct only the source-selected open sweep through existing vector paths."
+expected = "structural-pass"
+
+[[case]]
+id = "CRARC302"
+source = "static10/CRARC302.cgm"
+source_sha256 = "83c745f0ce7a495fed67bd2fcd56ba4af80354ca2fcfbc4834e228cdb0be153e"
+reference_image = "static10/images/CRARC302.png"
+reference_sha256 = "d3cfc8f91e2965548eb99f966587da01fe499494426cf2cb36d0b0e53f62310e"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-three-point", "circumcircle-reconstruction", "intermediate-point-sweep", "open-contour"]
+reason = "Independent circular three-point arc comparison batch: preserve the ordered source arc and reconstruct only its source-selected open sweep through existing vector paths."
+expected = "structural-pass"
+
+[[case]]
+id = "CRARC303"
+source = "static10/CRARC303.cgm"
+source_sha256 = "43e8017255c0fafc6416120b4a8e4a0e8ad464de295fb81b05b14b8562430157"
+reference_image = "static10/images/CRARC303.png"
+reference_sha256 = "3012b71a55a4359d73a72b375e8517c6804e91b52bacff6b10d8f258036c0873"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-three-point", "circumcircle-reconstruction", "intermediate-point-sweep", "open-contour"]
+reason = "Independent circular three-point arc orientation control: preserve the ordered source arc and reconstruct only its source-selected open sweep through existing vector paths."
+expected = "structural-pass"
+
+[[case]]
+id = "CRAR3C01"
+source = "static10/CRAR3C01.cgm"
+source_sha256 = "d6a9ec5a88376a3da746e9225e4c655703147751a310835826baca8ae2dfebcb"
+reference_image = "static10/images/CRAR3C01.png"
+reference_sha256 = "8e7eb9a4d818475ac1ab102f969749ecc051d8d4318584f162bb7c7c4941e7c7"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["circular-arc-three-point-close", "circumcircle-reconstruction", "intermediate-point-sweep", "chord-closure", "pie-closure", "closed-contour"]
+reason = "Independent closed circular three-point arc batch: preserve chord and pie selectors while reconstructing their source-selected circle only to existing closed vector contours."
+expected = "structural-pass"
+
+[[case]]
+id = "DPLYLN01"
+source = "static10/DPLYLN01.cgm"
+source_sha256 = "fad56095addd87e6428a5608f44f019f2945796b3555752ebec412ebb11a72ec"
+reference_image = "static10/images/DPLYLN01.png"
+reference_sha256 = "2d07fb0c1357b97e94665df63c63a25a6b0bbba74660d8f1cbc71a839a382686"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["disjoint-polyline", "paired-open-segments", "multiple-contours"]
+reason = "Independent disjoint-polyline witness: preserve each source point pair as a separate open contour through the existing vector path contract."
+expected = "structural-pass"
+
+[[case]]
+id = "POLYMK01"
+source = "static10/POLYMK01.cgm"
+source_sha256 = "4ef07ac6c40d78a793db69f49523ac7041164fb6d9459755793d795c101d6c50"
+reference_image = "static10/images/POLYMK01.png"
+reference_sha256 = "0a195058947276d9df5cf68d2bd24c52dc7bbcd0cdc07a418039372393650d78"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["polymarker", "marker-points", "marker-source-state"]
+reason = "Independent polymarker witness: retain source point records and active marker state without inventing a provider-neutral marker realization."
+expected = "source-only-marker-boundary"

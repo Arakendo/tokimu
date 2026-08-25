@@ -93,6 +93,10 @@ pub fn lower_picture_primitives(picture: &CgmPicture) -> CgmResult<Vec<CgmVector
     picture
         .primitives
         .iter()
+        // Marker records remain visible in the source inspection but have no
+        // admitted provider-neutral realization. They must not prevent the
+        // independent path records in the same picture from lowering.
+        .filter(|primitive| !matches!(&primitive.kind, CgmPrimitiveKind::Polymarker { .. }))
         .map(|primitive| lower_primitive(primitive, extent))
         .collect()
 }
@@ -102,7 +106,39 @@ pub fn lower_primitive(
     primitive: &CgmPrimitive,
     extent: CgmVdcExtent,
 ) -> CgmResult<CgmVectorPrimitive> {
+    if let CgmPrimitiveKind::DisjointPolyline { segments } = &primitive.kind {
+        let contours = segments
+            .iter()
+            .map(|segment| {
+                Ok(VectorContour::new(
+                    normalize_points(segment, extent, primitive.source_offset)?,
+                    false,
+                ))
+            })
+            .collect::<CgmResult<Vec<_>>>()?;
+        let topology = CgmPrimitiveTopology::Open;
+        return Ok(CgmVectorPrimitive {
+            source_element: primitive.source_element,
+            source_offset: primitive.source_offset,
+            attribute_count: primitive.attribute_count,
+            state: primitive.state.clone(),
+            controls: primitive.controls.clone(),
+            topology,
+            presentation: presentation_intent(&primitive.state, topology),
+            path: VectorPath::new(contours),
+        });
+    }
+
     let (points, closed, topology) = match &primitive.kind {
+        CgmPrimitiveKind::DisjointPolyline { .. } => {
+            unreachable!("disjoint polylines return through the multi-contour lowering path")
+        }
+        CgmPrimitiveKind::Polymarker { .. } => {
+            return Err(CgmError::UnsupportedPrimitiveLowering {
+                offset: primitive.source_offset,
+                kind: "polymarker symbol realization",
+            })
+        }
         CgmPrimitiveKind::Polyline { points } => (
             normalize_points(points, extent, primitive.source_offset)?,
             false,
@@ -195,6 +231,34 @@ pub fn lower_primitive(
             true,
             CgmPrimitiveTopology::Closed,
         ),
+        CgmPrimitiveKind::CircularArcThreePoint {
+            start,
+            intermediate,
+            end,
+        } => (
+            normalize_circular_arc_three_point(
+                [*start, *intermediate, *end],
+                extent,
+                primitive.source_offset,
+            )?,
+            false,
+            CgmPrimitiveTopology::Open,
+        ),
+        CgmPrimitiveKind::CircularArcThreePointClose {
+            start,
+            intermediate,
+            end,
+            closure,
+        } => (
+            normalize_closed_circular_arc_three_point(
+                [*start, *intermediate, *end],
+                *closure,
+                extent,
+                primitive.source_offset,
+            )?,
+            true,
+            CgmPrimitiveTopology::Closed,
+        ),
         CgmPrimitiveKind::EllipticalArc {
             center,
             first_axis,
@@ -224,8 +288,7 @@ pub fn lower_primitive(
         } => (
             normalize_closed_elliptical_arc(
                 *center,
-                *first_axis,
-                *second_axis,
+                [*first_axis, *second_axis],
                 *start_vector,
                 *end_vector,
                 *closure,
@@ -257,7 +320,8 @@ fn presentation_intent(
         CgmPrimitiveTopology::Open => CgmPrimitivePresentation {
             fill: CgmFillIntent::NotApplicable,
             edge: CgmEdgeIntent::NotApplicable,
-            stroke: if state.line_width.is_some()
+            stroke: if state.line_type.is_some()
+                || state.line_width.is_some()
                 || state.line_color.is_some()
                 || state.line_cap.is_some()
                 || state.line_join.is_some()
@@ -382,6 +446,77 @@ fn normalize_circular_arc(
     })
 }
 
+/// Flattens one CGM CIRCULAR ARC 3 POINT primitive. The intermediate source
+/// point chooses the clockwise or counter-clockwise start-to-end sweep.
+fn normalize_circular_arc_three_point(
+    points: [[i32; 2]; 3],
+    extent: CgmVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let (center, radius, start_angle, sweep) =
+        circular_three_point_arc_parameters(points, source_offset)?;
+    normalize_arc_samples(extent, source_offset, |fraction| {
+        let angle = start_angle + sweep * fraction;
+        [
+            center[0] + radius * angle.cos(),
+            center[1] + radius * angle.sin(),
+        ]
+    })
+}
+
+fn circular_three_point_arc_parameters(
+    points: [[i32; 2]; 3],
+    source_offset: usize,
+) -> CgmResult<([f64; 2], f64, f64, f64)> {
+    let [start, intermediate, end] = points;
+    let [x1, y1] = [f64::from(start[0]), f64::from(start[1])];
+    let [x2, y2] = [f64::from(intermediate[0]), f64::from(intermediate[1])];
+    let [x3, y3] = [f64::from(end[0]), f64::from(end[1])];
+    let denominator = 2.0 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2));
+    if denominator.abs() <= f64::EPSILON {
+        return Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: "circular three-point arc points must not be collinear".to_owned(),
+        });
+    }
+    let start_squared = x1 * x1 + y1 * y1;
+    let intermediate_squared = x2 * x2 + y2 * y2;
+    let end_squared = x3 * x3 + y3 * y3;
+    let center = [
+        (start_squared * (y2 - y3) + intermediate_squared * (y3 - y1) + end_squared * (y1 - y2))
+            / denominator,
+        (start_squared * (x3 - x2) + intermediate_squared * (x1 - x3) + end_squared * (x2 - x1))
+            / denominator,
+    ];
+    let start_angle = (y1 - center[1]).atan2(x1 - center[0]);
+    let intermediate_angle = (y2 - center[1]).atan2(x2 - center[0]);
+    let end_angle = (y3 - center[1]).atan2(x3 - center[0]);
+    let ccw_sweep = counter_clockwise_sweep(start_angle, end_angle);
+    let ccw_to_intermediate = counter_clockwise_sweep(start_angle, intermediate_angle);
+    let sweep = if ccw_to_intermediate <= ccw_sweep + f64::EPSILON {
+        ccw_sweep
+    } else {
+        -counter_clockwise_sweep(end_angle, start_angle)
+    };
+    let radius = (x1 - center[0]).hypot(y1 - center[1]);
+    Ok((center, radius, start_angle, sweep))
+}
+
+fn normalize_closed_circular_arc_three_point(
+    points: [[i32; 2]; 3],
+    closure: CgmArcClosure,
+    extent: CgmVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let (center, _radius, _start_angle, _sweep) =
+        circular_three_point_arc_parameters(points, source_offset)?;
+    let mut flattened = normalize_circular_arc_three_point(points, extent, source_offset)?;
+    if closure == CgmArcClosure::Pie {
+        flattened.push(normalize_source_point(center, extent, source_offset)?);
+    }
+    Ok(flattened)
+}
+
 /// Flattens an admitted open CGM elliptical arc. Start and end vectors are
 /// expressed in the ellipse's conjugate-diameter basis, not as a renderer
 /// transform. Resolving that source meaning remains in this adapter.
@@ -446,8 +581,7 @@ fn normalize_closed_circular_arc(
 
 fn normalize_closed_elliptical_arc(
     center: [i32; 2],
-    first_axis: [i32; 2],
-    second_axis: [i32; 2],
+    axes: [[i32; 2]; 2],
     start_vector: [i32; 2],
     end_vector: [i32; 2],
     closure: CgmArcClosure,
@@ -456,8 +590,8 @@ fn normalize_closed_elliptical_arc(
 ) -> CgmResult<Vec<[f32; 2]>> {
     let mut points = normalize_elliptical_arc(
         center,
-        first_axis,
-        second_axis,
+        axes[0],
+        axes[1],
         start_vector,
         end_vector,
         extent,
@@ -683,6 +817,54 @@ mod tests {
 
         assert!(ellipse.path.is_finite());
         assert!(ellipse.path.bounds().is_some());
+    }
+
+    #[test]
+    fn circular_three_point_lowering_uses_the_intermediate_point_to_select_sweep() {
+        let extent = CgmVdcExtent {
+            first: [0, 100],
+            second: [100, 0],
+        };
+        let upper = lower_primitive(
+            &primitive(CgmPrimitiveKind::CircularArcThreePoint {
+                start: [100, 50],
+                intermediate: [50, 75],
+                end: [0, 50],
+            }),
+            extent,
+        )
+        .expect("upper three-point arc should lower");
+        let lower = lower_primitive(
+            &primitive(CgmPrimitiveKind::CircularArcThreePoint {
+                start: [100, 50],
+                intermediate: [50, 25],
+                end: [0, 50],
+            }),
+            extent,
+        )
+        .expect("lower three-point arc should lower");
+
+        let middle = CURVE_FLATTENING_SEGMENTS / 2;
+        assert!(upper.path.contours[0].points[middle][1] < 0.5);
+        assert!(lower.path.contours[0].points[middle][1] > 0.5);
+        assert!(upper.path.is_finite());
+        assert!(lower.path.is_finite());
+    }
+
+    #[test]
+    fn circular_three_point_lowering_rejects_collinear_or_repeated_source_points() {
+        let extent = CgmVdcExtent {
+            first: [0, 100],
+            second: [100, 0],
+        };
+        for points in [
+            [[0, 50], [50, 50], [100, 50]],
+            [[50, 50], [50, 50], [100, 50]],
+        ] {
+            let error = normalize_circular_arc_three_point(points, extent, 12)
+                .expect_err("a degenerate three-point arc must not invent a circle");
+            assert!(matches!(error, CgmError::InvalidPrimitive { .. }));
+        }
     }
 
     #[test]

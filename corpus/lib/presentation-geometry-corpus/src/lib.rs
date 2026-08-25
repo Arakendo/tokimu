@@ -362,7 +362,7 @@ const W3C_SVG_CASES: [W3cSvgCase; 50] = [
 
 const UI_CASES: [UiCase; 1] = [UiCase::new("ui/panel-surface", "default panel surface")];
 
-const CGM_CASES: [CgmCase; 27] = [
+const CGM_CASES: [CgmCase; 60] = [
     CgmCase::source_only(
         "cgm/webcgm/element-inventory",
         "ALLELM01.cgm",
@@ -373,10 +373,26 @@ const CGM_CASES: [CgmCase; 27] = [
         "VDCEXT01.cgm",
         "WebCGM selected VDC extent and scaling descriptor",
     ),
+    CgmCase::expected_unsupported_source(
+        "cgm/webcgm/real-vdc-source-boundary",
+        "VDCEXT05.cgm",
+        "WebCGM real VDC extent outside the initial integer-only source profile",
+        "real-vdc",
+    ),
     CgmCase::new(
         "cgm/webcgm/polyline",
         "POLYLN01.cgm",
         "WebCGM selected polyline",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/line-color-source-control",
+        "LINCOL01.cgm",
+        "WebCGM selected line-colour source control",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/real-precision-source-boundary",
+        "REALPR01.cgm",
+        "WebCGM real-precision descriptor and raw attribute source boundary",
     ),
     CgmCase::new(
         "cgm/webcgm/polygon",
@@ -404,14 +420,64 @@ const CGM_CASES: [CgmCase; 27] = [
         "WebCGM selected open circular arc",
     ),
     CgmCase::new(
+        "cgm/webcgm/circular-arc-close",
+        "CRARCC01.cgm",
+        "WebCGM selected closed circular arc",
+    ),
+    CgmCase::new(
         "cgm/webcgm/elliptical-arc",
         "ELLARC01.cgm",
         "WebCGM selected open elliptical arc",
     ),
     CgmCase::new(
+        "cgm/webcgm/elliptical-arc-rotated-comparison",
+        "ELLARC02.cgm",
+        "WebCGM selected rotated open elliptical arc comparison",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/elliptical-arc-close",
+        "ELARCC01.cgm",
+        "WebCGM selected closed elliptical arc",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/circular-arc-three-point",
+        "CRARC301.cgm",
+        "WebCGM selected circular three-point arc",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/circular-arc-three-point-comparison",
+        "CRARC302.cgm",
+        "WebCGM selected circular three-point arc comparison",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/circular-arc-three-point-orientation-control",
+        "CRARC303.cgm",
+        "WebCGM selected circular three-point arc orientation control",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/circular-arc-three-point-close",
+        "CRAR3C01.cgm",
+        "WebCGM selected closed circular three-point arc",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/disjoint-polyline",
+        "DPLYLN01.cgm",
+        "WebCGM selected disjoint polyline",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/polymarker-source-boundary",
+        "POLYMK01.cgm",
+        "WebCGM selected polymarker source records",
+    ),
+    CgmCase::new(
         "cgm/webcgm/interior-style",
         "INTSTL01.cgm",
         "WebCGM selected interior-style source state",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/hatch-interior-style-source-boundary",
+        "INTSTL04.cgm",
+        "WebCGM hatch interior-style source-state control",
     ),
     CgmCase::new(
         "cgm/webcgm/line-cap",
@@ -499,9 +565,110 @@ const CGM_CASES: [CgmCase; 27] = [
         "CLIPNG04.cgm",
         "WebCGM selected suite-documented enabled subset clip source controls",
     ),
+    CgmCase::new(
+        "cgm/webcgm/polygon-comparison",
+        "POLYGN02.cgm",
+        "WebCGM independent polygon comparison control",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/polygon-comparison-2",
+        "POLYGN03.cgm",
+        "WebCGM second independent polygon comparison control",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/polybezier-continuous-source-boundary",
+        "polybz02.cgm",
+        "WebCGM continuous PolyBezier source records",
+    ),
+    CgmCase::expected_unsupported_lowering(
+        "cgm/webcgm/polygon-set-open-edge-control",
+        "PLGSET02.cgm",
+        "WebCGM polygon-set open-edge topology control",
+        "polygon-set point/flag topology",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/clip-controls-explicit-off-subset",
+        "CLIPNG03.cgm",
+        "WebCGM explicit-off subset clipping control",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/multiple-clip-source-boundary",
+        "CLIPNG05.cgm",
+        "WebCGM multiple-area clipping source-state witness",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/alternating-color-selection-source-boundary",
+        "COLRMD02.cgm",
+        "WebCGM alternating direct/indexed colour selection source state",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/ellipse-comparison",
+        "ELLIPS02.cgm",
+        "WebCGM independent conjugate-diameter ellipse control",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/ellipse-edge-width-control",
+        "ELLIPS03.cgm",
+        "WebCGM conjugate-diameter ellipse with source edge-width state",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/line-type-dash-control",
+        "LINSTL02.cgm",
+        "WebCGM dashed line-type source state with ordinary open paths",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/line-type-arrow-source-control",
+        "LINSTL06.cgm",
+        "WebCGM arrow line-type source state with ordinary open paths",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/edge-type-source-control",
+        "edgstl01.cgm",
+        "WebCGM edge-type source state with ordinary closed paths",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/edge-color-source-control",
+        "EDGCOL01.cgm",
+        "WebCGM indexed edge-colour source state with ordinary closed paths",
+    ),
+    CgmCase::new(
+        "cgm/webcgm/circular-arc-close-comparison",
+        "CRARCC02.cgm",
+        "WebCGM independent chord-closed circular-arc control",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/pattern-interior-style-source-boundary",
+        "INTSTL05.cgm",
+        "WebCGM pattern interior-style and pattern-index source-state control",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/pattern-table-source-boundary",
+        "PATTBL01.cgm",
+        "WebCGM pattern-table headers and encoded payload spans",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/pattern-table-varying-dimensions-source-boundary",
+        "PATTBL02.cgm",
+        "WebCGM pattern-table varying-dimension headers and payload spans",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/pattern-inverted-vdc-source-boundary",
+        "INTSTL06.cgm",
+        "WebCGM pattern and edge source state with an inverted VDC extent",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/empty-interior-style-source-boundary",
+        "INTSTL03.cgm",
+        "WebCGM empty interior style and explicit edge-visibility source state",
+    ),
+    CgmCase::source_only(
+        "cgm/webcgm/interior-style-default-source-boundary",
+        "INTSTL02.cgm",
+        "WebCGM hollow-style default boundary and explicit edge-visibility source state",
+    ),
 ];
 
-const ALL_CASES: [CorpusCase; 89] = [
+const ALL_CASES: [CorpusCase; 122] = [
     CorpusCase::Glyph(GLYPH_CASES[0]),
     CorpusCase::Glyph(GLYPH_CASES[1]),
     CorpusCase::Glyph(GLYPH_CASES[2]),
@@ -591,6 +758,39 @@ const ALL_CASES: [CorpusCase; 89] = [
     CorpusCase::Cgm(CGM_CASES[24]),
     CorpusCase::Cgm(CGM_CASES[25]),
     CorpusCase::Cgm(CGM_CASES[26]),
+    CorpusCase::Cgm(CGM_CASES[27]),
+    CorpusCase::Cgm(CGM_CASES[28]),
+    CorpusCase::Cgm(CGM_CASES[29]),
+    CorpusCase::Cgm(CGM_CASES[30]),
+    CorpusCase::Cgm(CGM_CASES[31]),
+    CorpusCase::Cgm(CGM_CASES[32]),
+    CorpusCase::Cgm(CGM_CASES[33]),
+    CorpusCase::Cgm(CGM_CASES[34]),
+    CorpusCase::Cgm(CGM_CASES[35]),
+    CorpusCase::Cgm(CGM_CASES[36]),
+    CorpusCase::Cgm(CGM_CASES[37]),
+    CorpusCase::Cgm(CGM_CASES[38]),
+    CorpusCase::Cgm(CGM_CASES[39]),
+    CorpusCase::Cgm(CGM_CASES[40]),
+    CorpusCase::Cgm(CGM_CASES[41]),
+    CorpusCase::Cgm(CGM_CASES[42]),
+    CorpusCase::Cgm(CGM_CASES[43]),
+    CorpusCase::Cgm(CGM_CASES[44]),
+    CorpusCase::Cgm(CGM_CASES[45]),
+    CorpusCase::Cgm(CGM_CASES[46]),
+    CorpusCase::Cgm(CGM_CASES[47]),
+    CorpusCase::Cgm(CGM_CASES[48]),
+    CorpusCase::Cgm(CGM_CASES[49]),
+    CorpusCase::Cgm(CGM_CASES[50]),
+    CorpusCase::Cgm(CGM_CASES[51]),
+    CorpusCase::Cgm(CGM_CASES[52]),
+    CorpusCase::Cgm(CGM_CASES[53]),
+    CorpusCase::Cgm(CGM_CASES[54]),
+    CorpusCase::Cgm(CGM_CASES[55]),
+    CorpusCase::Cgm(CGM_CASES[56]),
+    CorpusCase::Cgm(CGM_CASES[57]),
+    CorpusCase::Cgm(CGM_CASES[58]),
+    CorpusCase::Cgm(CGM_CASES[59]),
 ];
 
 #[cfg(test)]

@@ -19,9 +19,10 @@ pub use lowering::{
 pub use model::{
     cgm_element_name, summarize_diagnostics, CgmArcClosure, CgmAttribute, CgmAttributeValue,
     CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmColor,
-    CgmColorSelectionMode, CgmColorValueExtent, CgmDeferredFeature, CgmDiagnostic,
-    CgmDiagnosticCode, CgmEffectiveClipIndicator, CgmElement, CgmEncoding, CgmInspection,
-    CgmInteriorStyle, CgmMetafileDescriptor, CgmPartition, CgmPicture, CgmPictureControlState,
+    CgmColorSelectionMode, CgmColorTableRecord, CgmColorValueExtent, CgmDeferredFeature,
+    CgmDiagnostic, CgmDiagnosticCode, CgmEffectiveClipIndicator, CgmEffectiveInteriorStyle,
+    CgmElement, CgmEncoding, CgmInspection, CgmInteriorStyle, CgmInteriorStyleResolution,
+    CgmMetafileDescriptor, CgmPartition, CgmPatternTableRecord, CgmPicture, CgmPictureControlState,
     CgmPictureDescriptor, CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState,
     CgmPrimitive, CgmPrimitiveKind, CgmScalingMode, CgmTextAlignment, CgmTextOrientation,
     CgmTextRecord, CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,

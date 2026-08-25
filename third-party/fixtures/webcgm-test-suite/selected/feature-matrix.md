@@ -6,35 +6,48 @@ artifact stages exist.
 
 | Capability | Selected cases | Current status | Intended first evidence |
 | --- | --- | --- | --- |
-| Pinned source provenance | All 27 | Fixture ready | Archive and tree hashes |
-| Binary encoding signature | All 27 | Lifecycle decoded | Bounded element headers |
-| Metafile and picture lifecycle | All 27 | Lifecycle decoded | Inspectable elements and picture boundaries |
+| Pinned source provenance | All 60 | Fixture ready | Archive and tree hashes |
+| Binary encoding signature | 59 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
+| Metafile and picture lifecycle | 59 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
 | Element inventory | `ALLELM01` | Source-only corpus case | broad lifecycle and element-count evidence without geometric lowering |
 | VDC type, precision, scaling, and extent | `VDCEXT01` | Source-only corpus case | source-ordered VDC corners and picture-local descriptor state |
 | VDC normalization | `VDCEXT01` | Helper decoded; source-only corpus case | source-order unit-square mapping; primitive consumer pending |
-| Polyline | `POLYLN01` | Source-to-vector corpus case | open `VectorContour`; stroke mesh pending |
-| Polygon | `POLYGN01` | Source-to-vector corpus case | closed `VectorContour`; fill mesh pending |
+| Real VDC source profile | `VDCEXT05` | Expected source-profile boundary | Typed `UnsupportedVdcType(1)` is retained as expected source-stage failure; no decoded source or vector artifact is fabricated |
+| Polyline | `POLYLN01`, `LINSTL02`, `LINSTL06`, `LINCOL01` | Source-to-vector corpus cases | open `VectorContour`; dash, arrow, and line-colour source states remain explicit without choosing generic dash, arrow, or paint realization; stroke mesh pending |
+| Disjoint polyline | `DPLYLN01` | Source-to-vector corpus case | each source point pair remains one separate open `VectorContour`; stroke mesh pending |
+| Polymarker | `POLYMK01` | Source-only corpus case | source marker points, explicit type, raw size, and colour retained; provider-neutral marker realization remains unclaimed |
+| Polygon | `POLYGN01`, `POLYGN02`, `POLYGN03` | Source-to-vector corpus cases | independently authored closed `VectorContour` controls; fill mesh pending |
 | Rectangle | `RCTNGL01` | Source-to-vector corpus case | closed `VectorContour`; fill mesh pending |
 | Circle | `CIRCLE01` | Source-to-vector corpus case | deterministic source-VDC flattening; fill mesh pending |
-| Ellipse | `ELLIPS01` | Source-to-vector corpus case | source conjugate-diameter flattening; fill mesh pending |
+| Ellipse | `ELLIPS01`, `ELLIPS02`, `ELLIPS03` | Source-to-vector corpus cases | independent conjugate-diameter controls lower to finite closed paths; `ELLIPS03` also retains source edge-width state; fill and stroke mesh remain pending |
 | Circular arc | `CIRARC01` | Source-to-vector corpus case | open counter-clockwise sweep; closure and stroke mesh pending |
-| Elliptical arc | `ELLARC01` | Source-to-vector corpus case | open conjugate-diameter sweep; closure and stroke mesh pending |
-| Polygon set | `PLGSET01` | Expected source-to-vector boundary | ordered 16-bit point records with visible/invisible/close-edge semantics; corpus runner reports the provider-neutral topology boundary explicitly |
-| PolyBezier | `POLYBZ01`, `POLYBZ04` | Source-only corpus cases | Independent CGM continuity and integer VDC control-point records retained; shared cubic-path lowering remains unclaimed |
-| Interior style | `INTSTL01` | Source-to-vector corpus case | standard solid source interior and explicit-palette solid-fill candidates retained beside finite vector paths; provider-neutral paint remains pending |
+| Circular arc close | `CRARCC01`, `CRARCC02` | Source-to-vector corpus cases | chord/pie selectors and an independent chord control lower to finite closed contours through existing `VectorPath`; paint and mesh remain pending |
+| Elliptical arc close | `ELARCC01` | Source-to-vector corpus case | importer preserves CGM chord/pie selector over conjugate-diameter source geometry; both lower to finite closed contours through existing `VectorPath`; paint and mesh remain pending |
+| Circular arc three point | `CRARC301` | Source-to-vector corpus case | importer reconstructs a finite circumcircle and selects the start-to-end sweep containing the source intermediate point; paint and mesh remain pending |
+| Circular arc three point comparison | `CRARC302` | Source-to-vector corpus case | independent source witness confirms a three-point sweep retains open vector topology alongside ordinary construction polylines; paint and mesh remain pending |
+| Circular arc three point orientation control | `CRARC303` | Source-to-vector corpus case | independent authored orientation control confirms source order continues to select an open finite sweep; paint and mesh remain pending |
+| Circular arc three point close | `CRAR3C01` | Source-to-vector corpus case | importer preserves chord/pie selector while reconstructing the source-selected circle; both lower to finite closed contours; paint and mesh remain pending |
+| Elliptical arc | `ELLARC01`, `ELLARC02` | Source-to-vector corpus cases | open conjugate-diameter sweeps, including an independently rotated basis; closure and stroke mesh remain pending |
+| Polygon set | `PLGSET01`, `PLGSET02` | Expected source-to-vector boundaries | ordered 16-bit point records retain closed and independent open visible/invisible edge semantics; corpus runner reports the provider-neutral topology boundary explicitly |
+| PolyBezier | `POLYBZ01`, `POLYBZ02`, `POLYBZ04` | Source-only corpus cases | Independent CGM continuity and integer VDC control-point records retained, including a continuous-mode control; shared cubic-path lowering remains unclaimed |
+| Interior style | `INTSTL01`, `INTSTL02`, `INTSTL03`, `INTSTL04`, `INTSTL05`, `INTSTL06` | Source-to-vector and source-only corpus cases | standard solid source interior and explicit-palette solid-fill candidates retained beside finite vector paths; `INTSTL02` retains raw absent style state despite upstream hollow-style documentation; empty value 4, hatch value 3 with explicit hatch-index snapshots, and pattern value 2 with explicit pattern-index snapshots remain source state without generic empty, hatch, or pattern realization; `INTSTL06` independently retains pattern and edge snapshots through an inverted VDC extent |
+| Pattern table | `PATTBL01`, `PATTBL02`, `INTSTL06` | Source-only corpus cases | 64 maximum-count and 9 varying-dimension source table headers with encoded payload spans retained under 16-bit color-index precision; `INTSTL06` independently supplies six 8x8 headers beside changing pattern-index state; pattern cells, textures, sampling, and paint remain deferred |
 | Line caps | `LINCAP01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral cap intent pending |
 | Line joins | `LNJOIN01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral join intent pending |
-| Clipping | `CLIPNG01` | Source-to-vector corpus case; C1 negative control | ordered clip controls retained beside finite vector paths; explicit `OFF` blocks C1 clipping execution |
-| Additional clipping state | `CLIPNG02` | Source-only corpus case | broadens clip-control source evidence; its raw-absent indicator resolves to documented default `ON` only in the corpus-private control resolver |
+| Edge type | `EDGSTL01` | Source-to-vector corpus case | explicit source edge types 2–5 retained beside finite closed paths; type-1 remains an unresolved CGM default and generic edge realization is pending |
+| Edge color | `EDGCOL01` | Source-to-vector corpus case | indexed edge-colour source state retained beside finite closed paths; generic paint and edge realization remain pending |
+| Clipping | `CLIPNG01`, `CLIPNG03` | Source-to-vector corpus cases; C1 negative controls | ordered clip controls retained beside finite vector paths; explicit `OFF` blocks C1 clipping execution |
+| Additional clipping state | `CLIPNG02`, `CLIPNG05` | Source-only corpus cases | `CLIPNG02` broadens clip-control source evidence; `CLIPNG05` preserves two distinct raw-absent rectangle snapshots in one picture without claiming composite clip execution |
 | Enabled subset clipping | `CLIPNG04` | Source-only corpus case; C1 generic clip control | suite documents `ON`; binary retains subset rectangle and raw indicator absence; the importer-owned resolver supplies a generic rectangle to C1, while paint, visible edge, raster, and ordinary-pipeline clipping remain deferred |
 | Restricted and append text | `APNTXT01` | Source-only corpus case | source positions, restriction values, final flags, active state, and strings are retained; font selection, shaping, layout, glyph synthesis, and rendering deferred |
 | Character height, orientation, and alignment | `CHRHGT01`, `CHRORI01`, `TXTALN01` | Source-only corpus case | repeated integer character heights, independently witnessed up/base orientation vectors and alignment enums, plus raw continuous-alignment values, are retained in text-record state; font selection, shaping, layout, glyph synthesis, and rendering deferred |
 | Character spacing | `CHRSPA01` | Source-only corpus case | encoded real-number source bytes are retained in text-record state; spacing is not interpreted as a font metric or layout adjustment |
 | Text path | `TXTPTH01` | Source-only corpus case | CGM path direction enum is retained in text-record state; it is not converted into glyph placement or a transform |
 | Cell array | `CELARY01` | Source-only corpus case | three corners, dimensions, local precision, representation, state, and payload span are retained; texture/raster lowering deferred |
-| Color selection mode | `COLRMD01` | Source-to-vector corpus case | picture-local raw direct/indexed colours retained beside finite vector paths |
+| Color selection mode | `COLRMD01`, `COLRMD02` | Source-to-vector and source-only corpus cases | finite first-picture direct-colour path evidence plus exact source-order direct/indexed mode records and colour-table mutations |
 | Color value extent | `COLVAL01` | Source-to-vector corpus case | metafile-local direct RGB component range retained and narrowly normalizable; no paint conversion claimed |
-| Reference image identity | All 27 | Fixture ready | complementary PNG hash |
+| Real precision | `REALPR01` | Source-only corpus case | upstream fixed-point real-precision descriptor is retained as an explicit diagnostic; raw width and marker-size bytes do not become generic numeric semantics |
+| Reference image identity | All 60 | Fixture ready | complementary PNG hash |
 | General text presentation | None | Explicitly excluded | CGM source records do not own font selection, shaping, layout, glyph synthesis, or rendering |
 | Cell arrays and raster | None | Explicitly excluded | future raster boundary |
 | DOM, XCF, links, interaction | None | Explicitly excluded | future WebCGM profile work |
@@ -47,16 +60,18 @@ upstream publication describes approximately 345 tests; the archive contains
 one-to-one.
 
 ```text
-27 selected unmodified static CGM sources
-27 selected reference PNGs
-27 selected cases reach complete lifecycle evidence
-26 selected cases inspect explicit source-state attributes where present
+60 selected unmodified static CGM sources
+60 selected reference PNGs
+59 selected cases reach complete lifecycle evidence
+1 selected case reaches an expected source-profile failure
+48 selected cases inspect explicit source-state attributes where present
 Selected primitive records snapshot active explicit presentation state
 5 primitive semantic cases
-7 vector-lowered primitive families
-13 source-only corpus-runner cases
-13 source-to-vector corpus-runner passes
-1 expected source-to-vector topology boundary
+14 vector-lowered primitive families
+25 source-only corpus-runner cases
+32 source-to-vector corpus-runner passes
+1 expected source-profile boundary
+2 expected source-to-vector topology boundaries
 0 mesh cases
 0 conformance claims
 ```

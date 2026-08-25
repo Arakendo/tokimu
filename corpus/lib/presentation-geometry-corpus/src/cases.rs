@@ -205,6 +205,22 @@ impl CgmCase {
         }
     }
 
+    /// Registers a source fixture that the selected importer profile must
+    /// reject before creating decoded source or vector evidence.
+    pub const fn expected_unsupported_source(
+        id: &'static str,
+        file_name: &'static str,
+        description: &'static str,
+        kind: &'static str,
+    ) -> Self {
+        Self {
+            id,
+            file_name,
+            description,
+            expectation: CgmExpectation::ExpectedUnsupportedSource { kind },
+        }
+    }
+
     /// Registers a fixture whose current value is source-format evidence only.
     ///
     /// This is intentionally not an expected vector failure: no vector
@@ -225,7 +241,9 @@ impl CgmCase {
 
     pub(crate) const fn selected_stages(self) -> &'static [CorpusStage] {
         match self.expectation {
-            CgmExpectation::SourceOnly => &CGM_SOURCE_STAGES,
+            CgmExpectation::SourceOnly | CgmExpectation::ExpectedUnsupportedSource { .. } => {
+                &CGM_SOURCE_STAGES
+            }
             CgmExpectation::VectorPass | CgmExpectation::ExpectedUnsupportedLowering { .. } => {
                 &CGM_STAGES
             }
@@ -240,6 +258,7 @@ impl CgmCase {
 pub enum CgmExpectation {
     SourceOnly,
     VectorPass,
+    ExpectedUnsupportedSource { kind: &'static str },
     ExpectedUnsupportedLowering { kind: &'static str },
 }
 

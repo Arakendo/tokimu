@@ -211,8 +211,18 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
     let source_path = fixture_path(case.file_name);
     let source = fs::read(&source_path)
         .map_err(|error| format!("read CGM fixture {}: {error}", source_path.display()))?;
-    let inspection = inspect_binary_cgm_file(&source_path, DecodeLimits::default())
-        .map_err(|error| format!("inspect CGM fixture {}: {error}", case.file_name))?;
+    let inspection = match inspect_binary_cgm_file(&source_path, DecodeLimits::default()) {
+        Ok(inspection) => inspection,
+        Err(cgm_corpus::CgmError::UnsupportedVdcType { value: 1, .. })
+            if matches!(
+                case.expectation,
+                CgmExpectation::ExpectedUnsupportedSource { kind: "real-vdc" }
+            ) =>
+        {
+            return write_expected_real_vdc_source_failure_artifacts(case, root, source)
+        }
+        Err(error) => return Err(format!("inspect CGM fixture {}: {error}", case.file_name)),
+    };
     let picture = inspection
         .pictures
         .first()
@@ -244,6 +254,8 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
         primitive_count: picture.primitives.len(),
         text_record_count: picture.text_records.len(),
         cell_array_count: picture.cell_arrays.len(),
+        color_table_count: picture.color_tables.len(),
+        pattern_table_count: picture.pattern_tables.len(),
         attribute_count: picture.attributes.len(),
         primitives: picture
             .primitives
@@ -259,6 +271,8 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
             .collect(),
         text_records: picture.text_records.clone(),
         cell_arrays: picture.cell_arrays.clone(),
+        color_tables: picture.color_tables.clone(),
+        pattern_tables: picture.pattern_tables.clone(),
         resolved_source_colors: picture
             .primitives
             .iter()
@@ -299,6 +313,9 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
             CgmExpectation::SourceOnly => (None, None),
             CgmExpectation::ExpectedUnsupportedLowering { .. } => {
                 (Some("expected-failure"), Some("not-produced"))
+            }
+            CgmExpectation::ExpectedUnsupportedSource { .. } => {
+                unreachable!("source rejection returned before decoded artifact creation")
             }
             CgmExpectation::VectorPass => unreachable!("covered by the outer guard"),
         };
@@ -394,6 +411,43 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
     write_json(&root.join("vector-fingerprint.json"), &vector_fingerprint)?;
     write_json(&root.join("graph.json"), &graph)?;
     clear_stale_mesh_artifacts(&root)?;
+    fs::write(root.join("source.cgm"), source)
+        .map_err(|error| format!("write CGM source: {error}"))?;
+    Ok(root)
+}
+
+fn write_expected_real_vdc_source_failure_artifacts(
+    case: CgmCase,
+    root: PathBuf,
+    source: Vec<u8>,
+) -> Result<PathBuf, String> {
+    fs::create_dir_all(&root).map_err(|error| format!("create artifact directory: {error}"))?;
+    clear_stale_downstream_artifacts(&root)?;
+    let cgm_path = root.join("cgm.json");
+    if cgm_path.exists() {
+        fs::remove_file(&cgm_path).map_err(|error| {
+            format!("remove stale CGM artifact {}: {error}", cgm_path.display())
+        })?;
+    }
+    let algorithms = ArtifactAlgorithms {
+        flatten: "not-produced:source-profile-rejected".to_owned(),
+        tessellator: "not-produced:source-profile-rejected".to_owned(),
+        fill_rule: "not-produced:source-profile-rejected".to_owned(),
+    };
+    let graph = GraphArtifact {
+        metadata: ArtifactEnvelope {
+            schema: 1,
+            artifact: "graph".to_owned(),
+            producer: "cgm/webcgm".to_owned(),
+            case_id: case.id.to_owned(),
+            input_hash: format!("fnv1a64:{:016x}", fnv1a64(&source, '\0')),
+            source: format!("WebCGM static10/{}", case.file_name),
+            algorithms,
+        },
+        nodes: vec![graph_node(case, "source", "expected-failure", "source.cgm")],
+        edges: Vec::new(),
+    };
+    write_json(&root.join("graph.json"), &graph)?;
     fs::write(root.join("source.cgm"), source)
         .map_err(|error| format!("write CGM source: {error}"))?;
     Ok(root)
