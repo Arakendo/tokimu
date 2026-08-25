@@ -6,9 +6,9 @@ artifact stages exist.
 
 | Capability | Selected cases | Current status | Intended first evidence |
 | --- | --- | --- | --- |
-| Pinned source provenance | All 60 | Fixture ready | Archive and tree hashes |
-| Binary encoding signature | 59 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
-| Metafile and picture lifecycle | 59 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
+| Pinned source provenance | All 61 | Fixture ready | Archive and tree hashes |
+| Binary encoding signature | 60 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
+| Metafile and picture lifecycle | 60 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
 | Element inventory | `ALLELM01` | Source-only corpus case | broad lifecycle and element-count evidence without geometric lowering |
 | VDC type, precision, scaling, and extent | `VDCEXT01` | Source-only corpus case | source-ordered VDC corners and picture-local descriptor state |
 | VDC normalization | `VDCEXT01` | Helper decoded; source-only corpus case | source-order unit-square mapping; primitive consumer pending |
@@ -46,8 +46,9 @@ artifact stages exist.
 | Cell array | `CELARY01` | Source-only corpus case | three corners, dimensions, local precision, representation, state, and payload span are retained; texture/raster lowering deferred |
 | Color selection mode | `COLRMD01`, `COLRMD02` | Source-to-vector and source-only corpus cases | finite first-picture direct-colour path evidence plus exact source-order direct/indexed mode records and colour-table mutations |
 | Color value extent | `COLVAL01` | Source-to-vector corpus case | metafile-local direct RGB component range retained and narrowly normalizable; no paint conversion claimed |
+| Background colour | `BGCOLR04` | Source-only corpus case | indexed picture-descriptor colour retained without selecting a renderer clear, paint, or compositing policy |
 | Real precision | `REALPR01` | Source-only corpus case | upstream fixed-point real-precision descriptor is retained as an explicit diagnostic; raw width and marker-size bytes do not become generic numeric semantics |
-| Reference image identity | All 60 | Fixture ready | complementary PNG hash |
+| Reference image identity | All 61 | Fixture ready | complementary PNG hash |
 | General text presentation | None | Explicitly excluded | CGM source records do not own font selection, shaping, layout, glyph synthesis, or rendering |
 | Cell arrays and raster | None | Explicitly excluded | future raster boundary |
 | DOM, XCF, links, interaction | None | Explicitly excluded | future WebCGM profile work |
@@ -60,15 +61,15 @@ upstream publication describes approximately 345 tests; the archive contains
 one-to-one.
 
 ```text
-60 selected unmodified static CGM sources
-60 selected reference PNGs
-59 selected cases reach complete lifecycle evidence
+61 selected unmodified static CGM sources
+61 selected reference PNGs
+60 selected cases reach complete lifecycle evidence
 1 selected case reaches an expected source-profile failure
-48 selected cases inspect explicit source-state attributes where present
+49 selected cases inspect explicit source-state attributes where present
 Selected primitive records snapshot active explicit presentation state
 5 primitive semantic cases
 14 vector-lowered primitive families
-25 source-only corpus-runner cases
+26 source-only corpus-runner cases
 32 source-to-vector corpus-runner passes
 1 expected source-profile boundary
 2 expected source-to-vector topology boundaries

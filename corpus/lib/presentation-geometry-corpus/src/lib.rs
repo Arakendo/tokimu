@@ -362,7 +362,7 @@ const W3C_SVG_CASES: [W3cSvgCase; 50] = [
 
 const UI_CASES: [UiCase; 1] = [UiCase::new("ui/panel-surface", "default panel surface")];
 
-const CGM_CASES: [CgmCase; 60] = [
+const CGM_CASES: [CgmCase; 61] = [
     CgmCase::source_only(
         "cgm/webcgm/element-inventory",
         "ALLELM01.cgm",
@@ -666,9 +666,14 @@ const CGM_CASES: [CgmCase; 60] = [
         "INTSTL02.cgm",
         "WebCGM hollow-style default boundary and explicit edge-visibility source state",
     ),
+    CgmCase::source_only(
+        "cgm/webcgm/background-color-source-boundary",
+        "BGCOLR04.cgm",
+        "WebCGM picture-descriptor background-colour source state",
+    ),
 ];
 
-const ALL_CASES: [CorpusCase; 122] = [
+const ALL_CASES: [CorpusCase; 123] = [
     CorpusCase::Glyph(GLYPH_CASES[0]),
     CorpusCase::Glyph(GLYPH_CASES[1]),
     CorpusCase::Glyph(GLYPH_CASES[2]),
@@ -791,6 +796,7 @@ const ALL_CASES: [CorpusCase; 122] = [
     CorpusCase::Cgm(CGM_CASES[57]),
     CorpusCase::Cgm(CGM_CASES[58]),
     CorpusCase::Cgm(CGM_CASES[59]),
+    CorpusCase::Cgm(CGM_CASES[60]),
 ];
 
 #[cfg(test)]

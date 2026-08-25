@@ -1317,6 +1317,11 @@ fn apply_descriptor(
             };
             Ok(true)
         }
+        (2, 7) if lifecycle == Lifecycle::PictureDescriptor => {
+            let color = decode_color(parameters, metafile, current_picture, element)?;
+            active_picture_descriptor(element, current_picture)?.background_color = Some(color);
+            Ok(true)
+        }
         (2, 6) if lifecycle == Lifecycle::PictureDescriptor => {
             if metafile.vdc_type != CgmVdcType::Integer || metafile.integer_precision != 16 {
                 return Err(CgmError::UnsupportedIntegerPrecision {

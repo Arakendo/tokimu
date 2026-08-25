@@ -51,6 +51,7 @@ const SELECTED_CASES: &[&str] = &[
     "INTSTL06.cgm",
     "INTSTL03.cgm",
     "INTSTL02.cgm",
+    "BGCOLR04.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1515,6 +1516,28 @@ fn hollow_interior_style_fixture_resolves_documented_default_without_presentatio
             .filter(|primitive| matches!(primitive.source_element, 31 | 34 | 37 | 41 | 44 | 47))
             .all(|primitive| primitive.presentation.fill == CgmFillIntent::SourceOther),
         "the documented hollow source default must not become generic hollow or no-fill realization"
+    );
+}
+
+#[test]
+fn background_color_fixture_preserves_picture_descriptor_source_state() {
+    let inspection = inspect_binary_cgm_file(fixture("BGCOLR04.cgm"), DecodeLimits::default())
+        .expect("BGCOLR04 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("BGCOLR04 should contain a picture");
+    assert_eq!(
+        picture.descriptor.background_color,
+        Some(CgmColor::Indexed(vec![0, 0, 0])),
+        "background colour remains the encoded indexed source value"
+    );
+    assert!(
+        !inspection
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.class == 2 && diagnostic.id == 7),
+        "retained picture-descriptor background colour must not be reported as unsupported"
     );
 }
 

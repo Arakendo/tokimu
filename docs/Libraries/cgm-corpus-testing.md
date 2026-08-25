@@ -7,9 +7,9 @@ inspection slice are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
 the dated OASIS archive with provenance, exact archive and selected-case
 hashes, a generated inventory, and a 27-case geometry-first selection. Offline
 verification reproduces 955 files, 353 CGM files, 341 reference PNGs, and all
-60 selected cases. The example-side `cgm-corpus` library decodes binary element
+61 selected cases. The example-side `cgm-corpus` library decodes binary element
 framing, metafile/picture lifecycle, and the initial VDC descriptor profile for
-59 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
+60 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
 failure because it selects real VDC coordinates outside the initial integer-only
 decoder profile. The resolved profile preserves integer VDC type and
 precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
@@ -117,6 +117,9 @@ independently establishes `hollow` as the CGM default. The importer therefore
 preserves raw absence beside a documented-default-hollow source observation and
 the explicit edge-visibility transition; neither becomes generic fill, boundary,
 or edge presentation semantics.
+`BGCOLR04` retains its indexed picture-descriptor background-colour source
+value. It does not select a renderer clear colour or create a background paint
+or compositing contract.
 `PATTBL01` retains 64 pattern-table headers, their 16-bit color-index source
 profile, and encoded payload spans. It does not decode pattern cells or create
 generic texture, sampling, paint, or mesh semantics.
@@ -482,18 +485,18 @@ The current acquisition and selection baseline is:
 341 acquired reference PNG files
 232 published static case IDs
 129 geometry-classified CGM files
-60 selected unmodified static cases
+61 selected unmodified static cases
 35 selected geometry-classified cases
-59 lifecycle-decoded cases
+60 lifecycle-decoded cases
 57 corpus-runner cases
-25 source-only corpus-runner cases
+26 source-only corpus-runner cases
 32 source-to-vector corpus-runner passes
 1 expected source-profile boundary
 2 expected source-to-vector topology boundaries
 0 conformance claims
 ```
 
-The 60 selected cases represent 17.0% of the 353 CGM files in the archive.
+The 61 selected cases represent 17.3% of the 353 CGM files in the archive.
 This is a source-file ratio, not the geometry-selection metric and not a
 conformance score. The 35 selected geometry-classified cases represent 27.1%
 of the current 129-case geometry denominator; this remains scope evidence,
@@ -1014,7 +1017,7 @@ Deliverables:
 - [ ] Save deterministic CPU images through the existing screenshot helper.
 - [ ] Record dimensions, color assumptions, source stage, and image hash.
 - [x] Associate upstream reference images by case identity when available.
-      All 60 selected cases retain upstream PNG paths and SHA-256 values in
+      All 61 selected cases retain upstream PNG paths and SHA-256 values in
       `selection-v1.toml`; `verify-webcgm-corpus.ps1` verifies that reference
       provenance beside the pinned source corpus. These images remain upstream
       reference evidence, never generated Tokimu output.

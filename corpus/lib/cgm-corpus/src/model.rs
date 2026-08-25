@@ -331,6 +331,9 @@ pub struct CgmPictureDescriptor {
     /// normalization policy is admitted. Abstract scaling has no factor.
     pub metric_scale_bytes: Option<Vec<u8>>,
     pub color_selection_mode: CgmColorSelectionMode,
+    /// Encoded CGM background colour source state. This does not select a
+    /// renderer clear colour or compose a background surface.
+    pub background_color: Option<CgmColor>,
     pub vdc_extent: Option<CgmVdcExtent>,
 }
 
@@ -976,6 +979,7 @@ impl Default for CgmPictureDescriptor {
             scaling_mode: CgmScalingMode::Abstract,
             metric_scale_bytes: None,
             color_selection_mode: CgmColorSelectionMode::Indexed,
+            background_color: None,
             vdc_extent: None,
         }
     }

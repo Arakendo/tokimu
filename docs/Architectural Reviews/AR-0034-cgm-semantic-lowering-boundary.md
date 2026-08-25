@@ -407,6 +407,19 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 11 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `BGCOLR04` supplies an indexed background-colour record in the
+  picture descriptor. The importer retains its encoded index zero value and
+  exact descriptor provenance.
+- Findings: a CGM picture-descriptor background colour is source state, not
+  renderer clear, paint, or compositing policy. Retention requires no new
+  shared presentation contract.
+- Disposition: Closed -- No Change.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

@@ -304,8 +304,20 @@ reference_sha256 = "0dfb07f4193f0d082f700a3ca20543013b8d1130af9230bf9978333c9700
 encoding = "binary"
 profile = "WebCGM 1.0"
 capability = ["interior-style", "default-state", "edge-visibility", "source-state"]
-reason = "Hollow interior-style default boundary; retain raw absence of the style record and explicit edge visibility without synthesizing a default or promoting fill or edge presentation semantics."
+reason = "Hollow interior-style default boundary; retain raw absence beside a documented source-default observation without promoting fill, boundary, or edge presentation semantics."
 expected = "source-only-interior-style-default-boundary"
+
+[[case]]
+id = "BGCOLR04"
+source = "static10/BGCOLR04.cgm"
+source_sha256 = "6879fc427b09d67e835c7223ed104087ccc315b99efece6a8c59cd8bab166fe7"
+reference_image = "static10/images/BGCOLR04.png"
+reference_sha256 = "182ffa9092e2104a573f079eb61c146500b7624e8ed860acfd75a70d10020c77"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["background-color", "picture-descriptor", "source-state"]
+reason = "Picture-descriptor background-colour source boundary; retain encoded colour without selecting renderer clear or compositing behavior."
+expected = "source-only-background-color"
 
 [[case]]
 id = "LINCAP01"
