@@ -539,6 +539,25 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and source-artifact tests.
 
+### Cycle 21 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: the pinned WebCGM suite identifies `MDRTST01` as a single
+  `METAFILE DEFAULTS REPLACEMENT` redefinition and `MDRTST02` as two ordered
+  redefinitions affecting later styled and clipped source output. Importer
+  tests pin their independent embedded-record inventories.
+- Finding: applying defaults replacement would no longer be structural source
+  preservation. It would select an ordered CGM inheritance policy, including
+  which embedded descriptor, control, and attribute records alter later
+  effective state, and how malformed or unsupported embedded records contain
+  failure. This is importer-owned semantic authority, not a shared
+  presentation-geometry concern.
+- Disposition: Park defaults-replacement execution pending a focused
+  importer-only policy study with standards-based source semantics and an
+  explicit failure/ordering matrix. No CGM state crosses the existing generic
+  boundary and no shared contract is admitted.
+- Resulting ADR or documentation change: none.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
