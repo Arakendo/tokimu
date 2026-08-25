@@ -55,6 +55,7 @@ const SELECTED_CASES: &[&str] = &[
     "SPECMD03.cgm",
     "SPECMD05.cgm",
     "COLTAB01.cgm",
+    "SCLMOD01.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1670,6 +1671,25 @@ fn color_table_control_inspects_before_selection_admission() {
             .iter()
             .all(|diagnostic| !(diagnostic.class == 5 && diagnostic.id == 34)),
         "all colour-table chunks stay in the supported source-state path"
+    );
+}
+
+#[test]
+fn metric_scaling_control_preserves_encoded_calibration_without_conversion() {
+    let inspection = inspect_binary_cgm_file(fixture("SCLMOD01.cgm"), DecodeLimits::default())
+        .expect("SCLMOD01 should inspect");
+    let descriptor = &inspection
+        .pictures
+        .first()
+        .expect("SCLMOD01 should contain one picture")
+        .descriptor;
+    assert_eq!(descriptor.scaling_mode, CgmScalingMode::Metric);
+    assert!(
+        descriptor
+            .metric_scale_bytes
+            .as_ref()
+            .is_some_and(|bytes| !bytes.is_empty()),
+        "the metric calibration remains encoded source bytes until a coordinate-conversion policy is admitted"
     );
 }
 

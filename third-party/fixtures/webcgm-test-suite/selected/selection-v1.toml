@@ -356,6 +356,18 @@ reason = "Dedicated chunked 8-bit colour-table control retaining the authored pa
 expected = "source-only-color-table"
 
 [[case]]
+id = "SCLMOD01"
+source = "static10/SCLMOD01.cgm"
+source_sha256 = "9462969a8b4361b4b4c80594ec2bc09f7b62e71dfa9647a64d2926814d75e4dd"
+reference_image = "static10/images/SCLMOD01.png"
+reference_sha256 = "9161821969ec295910aa19f57b64cac0c3b9d505f3dc6b876c1b6eeae8620bdf"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["scaling-mode", "metric-calibration", "picture-descriptor", "source-state"]
+reason = "Dedicated metric-scaling calibration control; preserve encoded scale-factor bytes without selecting coordinate conversion or physical presentation units."
+expected = "source-only-metric-scaling"
+
+[[case]]
 id = "LINCAP01"
 source = "static10/LINCAP01.cgm"
 source_sha256 = "dbd3339b48fb6d73b5819a2fd0d653a05d222794c2c7350ef337334c0a9494b8"

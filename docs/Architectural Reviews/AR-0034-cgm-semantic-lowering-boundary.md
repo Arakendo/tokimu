@@ -456,6 +456,17 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 15 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `SCLMOD01` supplies metric scaling plus an encoded calibration
+  factor in the picture descriptor.
+- Findings: CGM scaling calibration remains importer-owned source data. It
+  does not select a coordinate conversion or physical-unit contract.
+- Disposition: Closed -- No Change.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
