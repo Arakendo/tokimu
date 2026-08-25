@@ -1079,8 +1079,12 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Add cases in small primitive- or state-oriented batches.
-- [ ] Prioritize independent upstream cases over many variations of one source.
+- [x] Add cases in small primitive- or state-oriented batches. Each expansion
+      records one bounded primitive, descriptor, attribute, or source-state
+      target and recalculates the selection inventory.
+- [x] Prioritize independent upstream cases over many variations of one source.
+      Comparison controls such as `POLYGN02`, `ELLIPS02`, `CRARCC02`, and
+      `LINCAP02` are separately authored upstream fixtures with retained hashes.
 - [x] Add the independent `DPLYLN01` disjoint-polyline witness and preserve
       each source point pair as a separate open contour through the existing
       vector boundary.
@@ -1143,38 +1147,53 @@ Deliverables:
 - [x] Record runtime and keep focused local execution practical. A release
       `run-prefix cgm/` observation completed the then-selected 69 cases,
       including diagnostic artifact emission, in 746.804 ms on 2026-08-25;
-      the 70-case
-      selection completed in 812.478 ms after adding `LINCAP02`. The runner
+      the 70-case selection completed in 812.478 ms after adding `LINCAP02`.
+      The runner
       reports end-to-end elapsed time and supports stable case-ID prefixes.
       These are corpus observations, not an importer-only budget or performance
       guarantee.
 
 Acceptance criteria:
 
-- [ ] Every batch has a named capability target and likely owning stage.
-- [ ] Passing case count is not substituted for upstream coverage.
+- [x] Every batch has a named capability target and likely owning stage. The
+      pinned manifest records capability, reason, and expected disposition;
+      the checklist records why later presentation stages remain withheld.
+- [x] Passing case count is not substituted for upstream coverage. Source-file
+      and geometry-classified denominators remain separately reported beside
+      runner dispositions, and neither is described as conformance.
 - [~] Broad runs can be filtered by exact case or stable case-ID prefix. The
       prefix covers producer and curated case families without adding a CGM-
       specific runner path; primitive, profile, encoding, and stage filters
-      remain open.
-- [ ] Unsupported cases remain useful evidence rather than silent exclusions.
+      remain parked until a second producer demonstrates shared filter
+      vocabulary rather than CGM-specific metadata.
+- [x] Unsupported cases remain useful evidence rather than silent exclusions.
+      Expected source and topology boundaries remain registered, attributed,
+      artifact-producing cases and contribute to the selection inventory.
 
 ### Slice 10: Architectural Review
 
 Deliverables:
 
-- [~] Record whether CGM is a genuinely independent producer of the shared
-      presentation-geometry boundary.
-- [ ] Record whether native curve ownership remains importer-side or gains new
-      pressure for shared curve representation.
-- [ ] Record whether stateful paint and clipping resolution expose missing
-      provider-neutral contracts.
-- [ ] Evaluate whether `cgm-corpus` remains example support or has a real
-      non-example consumer.
-- [ ] Keep parser/provider promotion separate from presentation-geometry
-      findings.
-- [ ] Update the SDD, roadmap, Architectural Review, or ADR only when observed
-      evidence changes an accepted boundary.
+- [x] Record whether CGM is a genuinely independent producer of the shared
+      presentation-geometry boundary. Thirty-four selected source-to-vector
+      cases consume importer output through existing `VectorPath` contracts.
+- [x] Record whether native curve ownership remains importer-side or gains new
+      pressure for shared curve representation. Admitted CGM arcs flatten
+      importer-side into ordinary paths; PolyBezier remains source-only, so no
+      shared native-curve representation is earned.
+- [x] Record whether stateful paint and clipping resolution expose missing
+      provider-neutral contracts. Separate resolved fill and rectangular-clip
+      controls reuse existing generic operations. `CLIPNG05` retains pressure
+      for open-path clipping without admitting it or a composite CGM profile.
+- [x] Evaluate whether `cgm-corpus` remains example support or has a real
+      non-example consumer. `presentation-geometry-corpus` consumes its public
+      inspection and lowering APIs independently of the visible example.
+- [x] Keep parser/provider promotion separate from presentation-geometry
+      findings. The parser remains corpus support and no first-party provider
+      or capability promotion follows from the vector evidence.
+- [x] Update the SDD, roadmap, Architectural Review, or ADR only when observed
+      evidence changes an accepted boundary. AR-0034 records No Change; the SDD
+      and ADR set therefore require no boundary revision for this cycle.
 
 `AR-0034` confirms CGM as independent source-to-vector pressure and closes
 with no shared-contract change. It demonstrates separate importer-resolved
