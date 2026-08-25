@@ -5,8 +5,8 @@ official Khronos glTF Sample Assets repository for Tokimu importer corpus
 work.
 
 Tokimu does not claim complete glTF conformance by carrying these files. The
-initial selection validates only source acquisition, glTF JSON structure,
-external buffer resolution, and GLB container framing.
+current selection validates source acquisition, glTF JSON and GLB structure,
+bounded accessor decoding, scene traversal, and explicit unsupported topology.
 
 ## Layout
 
@@ -22,14 +22,23 @@ models and textures are much larger than the first importer proof requires.
 `scripts/prepare-khronos-gltf-corpus.ps1` acquires the exact selected files
 from the pinned revision.
 
-## First Selection
+## Current Selection
 
 - `Triangle/glTF/Triangle.gltf` plus `Triangle.bin`
 - `Box/glTF-Binary/Box.glb`
+- `BoxAnimated/glTF-Binary/BoxAnimated.glb`
+- `BoxInterleaved/glTF-Binary/BoxInterleaved.glb`
+- `BoxVertexColors/glTF-Binary/BoxVertexColors.glb`
+- `BoxTextured/glTF/BoxTextured.gltf` and dependencies
+- `MeshPrimitiveModes/glTF/MeshPrimitiveModes.gltf` and buffer
+- `MultipleScenes/glTF/MultipleScenes.gltf` and buffers
+- `SimpleMeshes/glTF/SimpleMeshes.gltf` and buffer
+- `SimpleSparseAccessor/glTF/SimpleSparseAccessor.gltf` and buffer
 
-The complete `Triangle` and `Box` model directories are retained locally so
-later source-encoding comparisons can use the same logical models without
-changing the v1 coverage numerator.
+Selected upstream metadata and source variants are retained locally so later
+comparisons can use the same logical models without changing the v1 coverage
+numerator. `BoxInterleaved` provides an independent upstream differential
+witness for interleaved position and normal accessors with `byteStride=24`.
 
 Model-specific provenance and license declarations remain in each model
 directory. Full CC0 and CC-BY-4.0 license texts are under
@@ -42,5 +51,5 @@ pwsh -NoProfile -File .\scripts\verify-khronos-gltf-corpus.ps1
 cargo test -p gltf-corpus
 ```
 
-The tests stop at structural source inspection. They do not yet prove glTF
-accessor decoding, Tokimu mesh lowering, or rendering.
+The tests stop at corpus-owned decoded model evidence. They do not yet prove a
+shared first-party Tokimu model capability or general renderer lowering.

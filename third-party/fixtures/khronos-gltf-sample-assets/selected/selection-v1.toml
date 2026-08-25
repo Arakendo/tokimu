@@ -26,6 +26,58 @@ expected = "source-structural-pass"
 source_sha256 = "ed52f7192b8311d700ac0ce80644e3852cd01537e4d62241b9acba023da3d54e"
 
 [[case]]
+id = "box-animated-glb"
+logical_model = "BoxAnimated"
+source = "Models/BoxAnimated/glTF-Binary/BoxAnimated.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "animation-inventory",
+    "linear-rotation-channel",
+    "linear-translation-channel",
+    "unsupported-animation-path-diagnostic",
+]
+reason = "Exercises an independently authored ordered rotation-plus-translation animation and proves that the translation-only decoder rejects the first unsupported rotation channel explicitly."
+expected = "source-structural-pass; translation-only-decode-rejects-first-unsupported-rotation"
+source_sha256 = "ad0d18d9a21df0d7c2bd3890e60ce69d60d39a55d9b82bacea7e77ac9e583839"
+
+[[case]]
+id = "box-interleaved-glb"
+logical_model = "BoxInterleaved"
+source = "Models/BoxInterleaved/glTF-Binary/BoxInterleaved.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "binary-chunk",
+    "interleaved-vertex-attributes",
+    "byte-stride",
+    "positions",
+    "normals",
+    "indices",
+]
+reason = "Exercises independently authored interleaved FLOAT VEC3 normal and position accessors sharing one byteStride=24 buffer view in a GLB container."
+expected = "source-structural-pass"
+source_sha256 = "b2ae631f118f1d13f829cdf9d9dc0fe7cb582de20b8c51d17f81f77a1cbf290c"
+
+[[case]]
+id = "box-vertex-colors-glb"
+logical_model = "BoxVertexColors"
+source = "Models/BoxVertexColors/glTF-Binary/BoxVertexColors.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "vertex-color-inventory",
+    "color-0-float-vec3",
+    "unsupported-attribute-diagnostic",
+]
+reason = "Exercises an independently authored FLOAT VEC3 COLOR_0 stream and proves that the bounded decoder rejects unsupported authored attributes instead of silently omitting their meaning."
+expected = "source-structural-pass; bounded-decode-rejects-color-0-before-geometry-result"
+source_sha256 = "9c48227f33b0ba2fbcf23b98ebf60d1c8ae0c6e6c5281e0aa3cc58affee10382"
+
+[[case]]
 id = "box-textured-gltf"
 logical_model = "BoxTextured"
 source = "Models/BoxTextured/glTF/BoxTextured.gltf"
@@ -104,3 +156,20 @@ capability = [
 reason = "Exercises two nodes sharing one mesh, including a translated TRS instance, without promoting source nodes to a canonical scene model."
 expected = "source-structural-pass"
 source_sha256 = "9c750a9e6a9ed3ba782b99c733a8280e57e45299b37627c16e9270705aa58342"
+
+[[case]]
+id = "simple-sparse-accessor-gltf"
+logical_model = "SimpleSparseAccessor"
+source = "Models/SimpleSparseAccessor/glTF/SimpleSparseAccessor.gltf"
+dependencies = ["Models/SimpleSparseAccessor/glTF/SimpleSparseAccessor.bin"]
+dependency_sha256 = ["8b01fde2d485b480626115ff804f972edb4ef87f23d2600054bcc859cee38f92"]
+capability = [
+    "gltf-json",
+    "external-buffer",
+    "sparse-accessor-inventory",
+    "sparse-position-overrides",
+    "unsupported-sparse-accessor-diagnostic",
+]
+reason = "Exercises an independently authored sparse FLOAT VEC3 POSITION accessor with three overrides and proves that sparse reconstruction remains an explicit unsupported decoder boundary."
+expected = "source-structural-pass; bounded-decode-rejects-sparse-position-accessor"
+source_sha256 = "852cea1ab8665caca6bee912422ed246feb42819c9905ba17a542937e058825a"

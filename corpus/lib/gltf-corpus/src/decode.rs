@@ -142,6 +142,14 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 .get("attributes")
                 .and_then(Value::as_object)
                 .ok_or_else(|| invalid("mesh primitive has no attributes object"))?;
+            if let Some(unsupported) = attributes
+                .keys()
+                .find(|name| !matches!(name.as_str(), "POSITION" | "NORMAL" | "TEXCOORD_0"))
+            {
+                return Err(CorpusError::UnsupportedAccessor(format!(
+                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, and TEXCOORD_0 are admitted"
+                )));
+            }
             let position_accessor = index_value(attributes.get("POSITION"), "POSITION accessor")?;
             let positions = read_vec3_f32(root, buffers, position_accessor, "POSITION")?;
             if positions.is_empty() {

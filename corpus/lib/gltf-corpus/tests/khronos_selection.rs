@@ -108,6 +108,112 @@ fn box_positions_normals_and_indices_decode() {
 }
 
 #[test]
+fn box_animated_glb_preserves_animation_inventory_and_rejects_rotation() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb");
+    let inspection = inspect_glb_file(&path).expect("BoxAnimated should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 11_944);
+    assert_eq!(inspection.chunks.len(), 2);
+    assert_eq!(inspection.chunks[0].kind, GlbChunkKind::Json);
+    assert_eq!(inspection.chunks[1].kind, GlbChunkKind::Binary);
+    assert_eq!(inspection.chunks[1].byte_length, 9_308);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 4);
+    assert_eq!(inspection.summary.meshes, 2);
+    assert_eq!(inspection.summary.animations, 1);
+    assert_eq!(inspection.summary.accessors, 10);
+    assert_eq!(inspection.summary.buffer_views, 5);
+
+    let error = decode_glb_file(path)
+        .expect_err("rotation must not silently disappear from a translation-only decoder");
+    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+    assert!(error.to_string().contains("animation 0 channel 0"));
+    assert!(error.to_string().contains("targets `rotation`"));
+    assert!(error.to_string().contains("only translation is admitted"));
+}
+
+#[test]
+fn box_interleaved_glb_decodes_strided_positions_normals_and_indices() {
+    let root = fixture_root();
+    let interleaved_path =
+        root.join("upstream/Models/BoxInterleaved/glTF-Binary/BoxInterleaved.glb");
+    let inspection = inspect_glb_file(&interleaved_path).expect("BoxInterleaved should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 1_632);
+    assert_eq!(inspection.chunks.len(), 2);
+    assert_eq!(inspection.chunks[0].kind, GlbChunkKind::Json);
+    assert_eq!(inspection.chunks[1].kind, GlbChunkKind::Binary);
+    assert_eq!(inspection.chunks[1].byte_length, 648);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 2);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 1);
+    assert_eq!(inspection.summary.accessors, 3);
+    assert_eq!(inspection.summary.buffer_views, 2);
+
+    let interleaved = decode_glb_file(interleaved_path).expect("BoxInterleaved should decode");
+    let ordinary = decode_glb_file(root.join("upstream/Models/Box/glTF-Binary/Box.glb"))
+        .expect("Box control should decode");
+
+    assert_eq!(interleaved.primitives.len(), 1);
+    assert_eq!(ordinary.primitives.len(), 1);
+    let interleaved_primitive = &interleaved.primitives[0];
+    let ordinary_primitive = &ordinary.primitives[0];
+    assert_eq!(interleaved_primitive.positions.len(), 24);
+    assert_eq!(interleaved_primitive.normals.len(), 24);
+    assert!(interleaved_primitive.tex_coords_0.is_empty());
+    assert_eq!(interleaved_primitive.indices.len(), 36);
+    assert_eq!(interleaved_primitive.bounds.min, [-0.5, -0.5, -0.5]);
+    assert_eq!(interleaved_primitive.bounds.max, [0.5, 0.5, 0.5]);
+
+    // The two upstream models describe the same cube. Exact decoded equality
+    // makes the interleaved layout an independent differential witness for
+    // byteStride handling rather than merely another plausible-looking mesh.
+    assert_eq!(
+        interleaved_primitive.positions,
+        ordinary_primitive.positions
+    );
+    assert_eq!(interleaved_primitive.normals, ordinary_primitive.normals);
+    assert_eq!(interleaved_primitive.indices, ordinary_primitive.indices);
+    assert_eq!(interleaved.nodes.len(), 2);
+    assert_eq!(interleaved.nodes[0].children, [1]);
+    assert_eq!(interleaved.nodes[1].mesh, Some(0));
+    assert_eq!(interleaved.scenes[0].roots, [0]);
+}
+
+#[test]
+fn box_vertex_colors_glb_rejects_unsupported_attribute_before_geometry_loss() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/BoxVertexColors/glTF-Binary/BoxVertexColors.glb");
+    let inspection = inspect_glb_file(&path).expect("BoxVertexColors should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 1_924);
+    assert_eq!(inspection.chunks.len(), 2);
+    assert_eq!(inspection.chunks[0].kind, GlbChunkKind::Json);
+    assert_eq!(inspection.chunks[1].kind, GlbChunkKind::Binary);
+    assert_eq!(inspection.chunks[1].byte_length, 936);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 1);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 1);
+    assert_eq!(inspection.summary.accessors, 4);
+    assert_eq!(inspection.summary.buffer_views, 2);
+
+    let error = decode_glb_file(path)
+        .expect_err("COLOR_0 must not silently disappear from the bounded decoder");
+    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+    assert!(error.to_string().contains("mesh 0 primitive 0"));
+    assert!(error.to_string().contains("attribute `COLOR_0`"));
+    assert!(error
+        .to_string()
+        .contains("only POSITION, NORMAL, and TEXCOORD_0 are admitted"));
+}
+
+#[test]
 fn box_textured_positions_normals_indices_and_uvs_decode() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxTextured/glTF/BoxTextured.gltf");
@@ -202,6 +308,30 @@ fn simple_meshes_decodes_shared_mesh_instances_and_trs_translation() {
     assert_eq!(model.scenes[0].traversal.len(), 2);
     assert_eq!(model.scenes[0].traversal[0].world_transform[12], 0.0);
     assert_eq!(model.scenes[0].traversal[1].world_transform[12], 1.0);
+}
+
+#[test]
+fn simple_sparse_accessor_is_structural_evidence_and_rejects_bounded_decode() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/SimpleSparseAccessor/glTF/SimpleSparseAccessor.gltf");
+    let inspection = inspect_gltf_file(&path).expect("SimpleSparseAccessor should inspect");
+
+    assert_eq!(inspection.summary.asset_version, "2.0");
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 1);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 1);
+    assert_eq!(inspection.summary.accessors, 2);
+    assert_eq!(inspection.summary.buffer_views, 4);
+    assert_eq!(inspection.summary.buffers, 1);
+    assert_eq!(inspection.resolved_buffers.len(), 1);
+    assert_eq!(inspection.resolved_buffers[0].declared_byte_length, 284);
+    assert_eq!(inspection.resolved_buffers[0].actual_byte_length, 284);
+
+    let error = decode_gltf_file(path)
+        .expect_err("sparse POSITION reconstruction is not admitted by the bounded decoder");
+    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+    assert!(error.to_string().contains("accessor 1 is sparse"));
 }
 
 #[test]

@@ -42,26 +42,26 @@ representation.
 
 ## Current Status
 
-As of 2026-07-28, the first source-structural and bounded-decoder slices are
+As of 2026-08-25, the source-structural and bounded-decoder slices are
 implemented and pinned to Khronos `glTF-Sample-Assets` revision
 `2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf`.
 
 | Measure | Count | Percentage | Meaning |
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
-| Logical upstream models represented | 6 | Denominator inventory pending | `Triangle`, `Box`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, and `SimpleMeshes` are registered |
-| Source variants structurally inspected | 6 / 6 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; MeshPrimitiveModes records every core primitive mode |
-| Variants with geometry accessors decoded | 5 / 6 selected | **83% of v1 selection** | Triangle geometry decodes for five cases; MeshPrimitiveModes stops at a verified unsupported-topology boundary rather than silently dropping modes |
-| Variants lowered into a shared first-party Tokimu model | 0 / 6 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
+| Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
+| Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved independently checks interleaved accessors; unsupported topology, animation, vertex-color, and sparse-accessor meaning remain explicit |
+| Variants with geometry accessors decoded | 6 / 10 selected | **60% of v1 selection** | Six cases decode; four stop at verified unsupported topology, animation, attribute, or sparse-accessor boundaries rather than silently dropping source meaning |
+| Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 17 / 17 | **100% of current tests** | 9 unit tests and 8 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 21 / 21 | **100% of current tests** | 9 unit tests and 12 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
 ```text
-6 source variants structurally inspected
-5 source variants decoded into corpus-owned primitive evidence
-1 source variant stops at an explicit unsupported-topology boundary
+10 source variants structurally inspected
+6 source variants decoded into corpus-owned primitive evidence
+4 source variants stop at explicit unsupported topology, animation, attribute, or sparse-accessor boundaries
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -169,6 +169,9 @@ be verified against the pinned upstream revision before admission.
 | Minimal geometry | Triangle or equivalent | positions, indices, primitive mode, bounds |
 | Indexed mesh | Box or equivalent | shared vertices, triangle winding, normals |
 | Binary container | GLB variant of the minimal box | GLB chunks, offsets, embedded buffer |
+| Interleaved attributes | BoxInterleaved GLB | shared buffer view, accessor offsets, and byte stride |
+| Vertex colors | BoxVertexColors GLB | authored `COLOR_0` inventory and explicit unsupported-attribute handling |
+| Sparse accessors | SimpleSparseAccessor glTF | base values, sparse overrides, and explicit unsupported reconstruction |
 | Texture coordinates | BoxTextured or equivalent | UV attributes and image references |
 | Multiple primitives | MeshPrimitiveModes or equivalent | primitive separation and explicit unsupported-topology evidence |
 | Shared mesh instances | SimpleMeshes | two nodes referencing one mesh and TRS transforms |
@@ -379,7 +382,7 @@ Deliverables:
 
 Acceptance criteria:
 
-- [x] All six selected variants reach deterministic structural inspection.
+- [x] All ten selected variants reach deterministic structural inspection.
 - [x] Malformed references and container bounds fail explicitly.
 - [x] Inspection performs no rendering.
 
@@ -391,11 +394,12 @@ Deliverables:
       primitives.
 - [x] Decode roots, child links, TRS or matrix transforms, and world traversal.
 - [x] Validate finite values, counts, bounds, strides, and index ranges.
-- [x] Decode five selected variants; reject unsupported primitive modes.
+- [x] Decode six selected variants; reject unsupported primitive modes,
+      animation target paths, authored attributes, and sparse accessors.
 
 Acceptance criteria:
 
-- [x] Five selected cases produce deterministic corpus-owned model evidence.
+- [x] Six selected cases produce deterministic corpus-owned model evidence.
 - [x] Scene cycles and invalid references fail before lowering.
 - [x] glTF-native objects do not enter renderer contracts.
 
