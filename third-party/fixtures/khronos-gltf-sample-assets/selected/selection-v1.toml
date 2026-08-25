@@ -111,10 +111,10 @@ capability = [
     "external-buffer",
     "primitive-topology-inventory",
     "points-lines-triangles",
-    "unsupported-topology-diagnostic",
+    "core-primitive-mode-decode",
 ]
-reason = "Records all core primitive modes as source evidence and proves that non-triangle modes stop at an explicit decoder boundary."
-expected = "source-structural-pass; triangle-only-decode-rejects-first-unsupported-mode"
+reason = "Records and decodes all seven core primitive modes while preserving their source topology without implying renderer lowering."
+expected = "source-structural-pass; all-core-primitive-modes-bounded-decode-pass"
 source_sha256 = "2a8b3209c25e2fca5105539136a05f42d170767f0eb16148cd3825758e5ee977"
 
 [[case]]

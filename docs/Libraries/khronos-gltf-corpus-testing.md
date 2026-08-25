@@ -51,17 +51,17 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
 | Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
-| Variants with geometry accessors decoded | 8 / 10 selected | **80% of v1 selection** | Eight cases decode; two stop at verified unsupported topology or animation boundaries rather than silently dropping source meaning |
+| Variants with geometry accessors decoded | 9 / 10 selected | **90% of v1 selection** | Nine cases decode; BoxAnimated stops at a verified unsupported rotation-animation boundary rather than silently dropping source meaning |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 27 / 27 | **100% of current tests** | 15 unit tests and 12 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 28 / 28 | **100% of current tests** | 16 unit tests and 12 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
 ```text
 10 source variants structurally inspected
-8 source variants decoded into corpus-owned primitive evidence
-2 source variants stop at explicit unsupported topology or animation boundaries
+9 source variants decoded into corpus-owned primitive evidence
+1 source variant stops at an explicit unsupported rotation-animation boundary
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -342,9 +342,9 @@ base-color factors and material-to-texture-to-image references, validates those
 references, and stops before image, sampler, material, or renderer lowering.
 Source-level scenes decode root nodes, child links,
 finite local transforms, and deterministic world-transform traversals.
-`MeshPrimitiveModes` additionally records all seven core primitive modes at
-the source-inspection boundary and proves that the first unsupported mode
-(`POINTS`) emits an explicit diagnostic rather than silently disappearing. The
+`MeshPrimitiveModes` additionally records and decodes all seven core primitive
+modes while preserving each mode and its own element-count rules. This is
+corpus-owned importer evidence and does not imply renderer lowering. The
 decoder still does not produce a shared first-party Tokimu model or scene
 resource; examples adapt its corpus-owned evidence into the current `Mesh`
 contract. The bounded
@@ -379,7 +379,7 @@ Deliverables:
 - [x] Validate glTF JSON and GLB headers, lengths, and chunk ordering.
 - [x] Inventory buffers, views, accessors, scenes, nodes, meshes, materials,
       textures, images, extensions, and primitive modes.
-- [x] Preserve unsupported topology as a structured boundary.
+- [x] Preserve all core source topology modes as structured evidence.
 
 Acceptance criteria:
 
@@ -395,12 +395,12 @@ Deliverables:
       primitives.
 - [x] Decode roots, child links, TRS or matrix transforms, and world traversal.
 - [x] Validate finite values, counts, bounds, strides, and index ranges.
-- [x] Decode eight selected variants; reject unsupported primitive modes and
-      animation target paths.
+- [x] Decode nine selected variants and preserve all core primitive modes;
+      reject unsupported animation target paths.
 
 Acceptance criteria:
 
-- [x] Eight selected cases produce deterministic corpus-owned model evidence.
+- [x] Nine selected cases produce deterministic corpus-owned model evidence.
 - [x] Scene cycles and invalid references fail before lowering.
 - [x] glTF-native objects do not enter renderer contracts.
 

@@ -344,7 +344,7 @@ fn simple_sparse_accessor_reconstructs_position_overrides() {
 }
 
 #[test]
-fn mesh_primitive_modes_preserve_source_topology_and_reject_unsupported_lowering() {
+fn mesh_primitive_modes_decode_without_implying_renderer_lowering() {
     let root = fixture_root();
     let path = root.join("upstream/Models/MeshPrimitiveModes/glTF/MeshPrimitiveModes.gltf");
     let inspection = inspect_gltf_file(&path).expect("MeshPrimitiveModes should inspect");
@@ -369,10 +369,31 @@ fn mesh_primitive_modes_preserve_source_topology_and_reject_unsupported_lowering
         [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (6, 0)]
     );
 
-    let error = decode_gltf_file(path).expect_err("POINTS must not silently lower as triangles");
-    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
-    assert!(error.to_string().contains("mode 0"));
-    assert!(error.to_string().contains("only TRIANGLES is admitted"));
+    let model = decode_gltf_file(path).expect("all core primitive modes should decode");
+    assert_eq!(model.primitives.len(), 7);
+    assert_eq!(
+        model
+            .primitives
+            .iter()
+            .map(|primitive| primitive.mode)
+            .collect::<Vec<_>>(),
+        [0, 1, 2, 3, 4, 5, 6]
+    );
+    assert_eq!(
+        model
+            .primitives
+            .iter()
+            .map(|primitive| primitive.indices.len())
+            .collect::<Vec<_>>(),
+        [7, 12, 7, 7, 18, 6, 8]
+    );
+    assert!(model
+        .primitives
+        .iter()
+        .all(|primitive| primitive.positions.len() == 7));
+    assert!(model.primitives.iter().all(|primitive| {
+        primitive.bounds.min == [-0.866, -1.0, 0.0] && primitive.bounds.max == [0.866, 1.0, 0.0]
+    }));
 }
 
 fn fixture_root() -> PathBuf {

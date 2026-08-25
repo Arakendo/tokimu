@@ -133,9 +133,9 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 .get("mode")
                 .and_then(Value::as_u64)
                 .unwrap_or(MODE_TRIANGLES as u64) as u32;
-            if mode != MODE_TRIANGLES {
+            if mode > 6 {
                 return Err(CorpusError::UnsupportedAccessor(format!(
-                    "mesh {mesh_index} primitive {primitive_index} uses mode {mode}; only TRIANGLES is admitted"
+                    "mesh {mesh_index} primitive {primitive_index} uses unknown primitive mode {mode}"
                 )));
             }
 
@@ -215,12 +215,7 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                     })
                     .collect::<CorpusResult<Vec<_>>>()?,
             };
-            if indices.len() % 3 != 0 {
-                return Err(invalid(format!(
-                    "triangle index count {} is not divisible by three",
-                    indices.len()
-                )));
-            }
+            validate_primitive_element_count(mode, indices.len())?;
             if let Some(index) = indices
                 .iter()
                 .copied()
@@ -259,6 +254,24 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         primitives,
         animations,
     })
+}
+
+fn validate_primitive_element_count(mode: u32, count: usize) -> CorpusResult<()> {
+    let valid = match mode {
+        0 => count >= 1,
+        1 => count >= 2 && count.is_multiple_of(2),
+        2 | 3 => count >= 2,
+        MODE_TRIANGLES => count >= 3 && count.is_multiple_of(3),
+        5 | 6 => count >= 3,
+        _ => false,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "primitive mode {mode} has invalid element count {count}"
+        )))
+    }
 }
 
 fn decode_translation_animations(
@@ -1264,6 +1277,18 @@ mod tests {
         assert_eq!(component_size(COMPONENT_U16).expect("UNSIGNED_SHORT"), 2);
         assert_eq!(component_size(COMPONENT_U32).expect("UNSIGNED_INT"), 4);
         assert_eq!(component_size(COMPONENT_F32).expect("FLOAT"), 4);
+    }
+
+    #[test]
+    fn primitive_modes_enforce_their_own_element_count_rules() {
+        for (mode, count) in [(0, 1), (1, 2), (2, 2), (3, 2), (4, 3), (5, 3), (6, 3)] {
+            validate_primitive_element_count(mode, count).expect("valid topology count");
+        }
+        for (mode, count) in [(0, 0), (1, 3), (2, 1), (3, 1), (4, 4), (5, 2), (6, 2)] {
+            let error = validate_primitive_element_count(mode, count)
+                .expect_err("invalid topology count must reject");
+            assert!(error.to_string().contains("invalid element count"));
+        }
     }
 
     #[test]
