@@ -56,6 +56,7 @@ const SELECTED_CASES: &[&str] = &[
     "SPECMD05.cgm",
     "COLTAB01.cgm",
     "SCLMOD01.cgm",
+    "DEFVAL01.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1691,6 +1692,47 @@ fn metric_scaling_control_preserves_encoded_calibration_without_conversion() {
             .is_some_and(|bytes| !bytes.is_empty()),
         "the metric calibration remains encoded source bytes until a coordinate-conversion policy is admitted"
     );
+}
+
+#[test]
+fn default_values_control_preserves_raw_absence_without_device_default_realization() {
+    let inspection = inspect_binary_cgm_file(fixture("DEFVAL01.cgm"), DecodeLimits::default())
+        .expect("DEFVAL01 should inspect");
+    let picture = inspection
+        .pictures
+        .first()
+        .expect("DEFVAL01 should contain one picture");
+
+    assert_eq!(picture.primitives.len(), 10);
+    assert_eq!(picture.cell_arrays.len(), 1);
+    assert_eq!(picture.attributes.len(), 5);
+    assert!(picture.primitives[..3].iter().all(|primitive| {
+        primitive.attribute_count == 0
+            && primitive.state.is_default()
+            && primitive.controls.clip_rectangle.is_none()
+            && primitive.controls.clip_indicator.is_none()
+    }));
+    assert!(matches!(
+        picture.primitives[0].kind,
+        CgmPrimitiveKind::Polyline { .. }
+    ));
+    assert!(matches!(
+        picture.primitives[1].kind,
+        CgmPrimitiveKind::Polymarker { .. }
+    ));
+    assert!(matches!(
+        picture.primitives[2].kind,
+        CgmPrimitiveKind::Rectangle { .. }
+    ));
+    assert!(picture.cell_arrays.iter().all(|record| {
+        record.attribute_count == 0
+            && record.state.is_default()
+            && record.controls.clip_rectangle.is_none()
+            && record.controls.clip_indicator.is_none()
+    }));
+    assert!(picture.primitives[3..]
+        .iter()
+        .all(|primitive| primitive.attribute_count >= 3));
 }
 
 #[test]

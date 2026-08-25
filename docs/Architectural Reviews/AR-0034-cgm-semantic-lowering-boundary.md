@@ -467,6 +467,21 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 16 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `DEFVAL01` begins with three graphical primitives and one cell
+  array carrying raw default presentation state, before later annotation
+  records introduce explicit source state. The suite explicitly identifies
+  foreground and background colours as device dependent.
+- Findings: raw absence is evidence, not an invitation to synthesize device
+  paint, widths, marker glyphs, edge behavior, clipping, or raster realization.
+  The fixture remains a source-state control only.
+- Disposition: Closed -- No Change. Existing generic geometry is not given
+  CGM-default authority.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
