@@ -9,6 +9,7 @@
   "layout": {
     "upstream": "upstream/",
     "selection": "selected/selection-v1.toml",
+    "expansion_selection": "selected/expansion-v1.toml",
     "feature_matrix": "selected/feature-matrix.md"
   },
   "acquisition": "Selected model subtrees and required license texts are copied verbatim from the pinned revision; the complete upstream repository is not vendored.",

@@ -49,12 +49,13 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Measure | Count | Percentage | Meaning |
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
-| Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
+| Logical upstream models represented | 11 | Denominator inventory pending | The closed v1 denominator retains its 10 models; `InterpolationTest` is registered separately in expansion-v1 |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 30 / 30 | **100% of current tests** | 18 unit tests and 12 Khronos-selection integration tests |
+| Expansion variants structurally inspected and decoded | 1 / 1 selected | **100% of expansion-v1** | `InterpolationTest` retains STEP, LINEAR, and CUBICSPLINE keys for scale, rotation, and translation, including cubic tangents; sampling is not claimed |
+| Focused `gltf-corpus` tests | 33 / 33 | **100% of current tests** | 20 unit tests and 13 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
@@ -62,6 +63,7 @@ The official importer progress number is therefore:
 10 source variants structurally inspected
 10 source variants decoded into corpus-owned primitive evidence
 0 selected source variants stop before bounded decode
+1 expansion variant decoded into corpus-owned animation source-key evidence
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -439,8 +441,11 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Add small batches for textures/materials, animation forms, skinning,
+- [ ] Add small batches for textures/materials, skinning,
       morph targets, additional sparse accessor forms, and selected extensions.
+- [x] Add the first animation-form expansion batch without changing the closed
+      v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
+      CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
 - [ ] Add malformed, unsupported, and differential cases.
 - [ ] Record runtime, allocation, and artifact-size budgets.
 
@@ -464,8 +469,8 @@ The following are currently unimplemented or explicitly deferred:
   path;
 - canonical scene and node hierarchy import;
 - material, texture, sampler, and image import;
-- scale, weights, step/cubic interpolation, skeleton, skinning, and
-  morph-target import beyond the admitted linear translation/rotation evidence;
+- runtime animation sampling, weights, skeleton, skinning, and morph-target
+  import beyond the admitted source-key evidence;
 - cameras and lights from glTF;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;

@@ -7,27 +7,33 @@ $ErrorActionPreference = "Stop"
 
 $fixtureRoot = (Resolve-Path -LiteralPath $FixtureRoot).Path
 $provenancePath = Join-Path $fixtureRoot "provenance.json"
-$manifestPath = Join-Path $fixtureRoot "selected\selection-v1.toml"
+$manifestPaths = @(
+    (Join-Path $fixtureRoot "selected\selection-v1.toml"),
+    (Join-Path $fixtureRoot "selected\expansion-v1.toml")
+)
 
-foreach ($required in @($provenancePath, $manifestPath)) {
+foreach ($required in @($provenancePath) + $manifestPaths) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Missing Khronos glTF corpus input: $required"
     }
 }
 
 $provenance = Get-Content -LiteralPath $provenancePath -Raw | ConvertFrom-Json
-$manifest = Get-Content -LiteralPath $manifestPath -Raw
 $revision = $provenance.source.revision
-if ($manifest -notmatch [regex]::Escape("revision = `"$revision`"")) {
-    throw "Selection revision does not match provenance revision $revision"
-}
-
-$caseMatches = [regex]::Matches(
-    $manifest,
-    '(?ms)^\[\[case\]\]\s*(.*?)(?=^\[\[case\]\]|\z)'
-)
-if ($caseMatches.Count -eq 0) {
-    throw "Selection manifest contains no cases: $manifestPath"
+$caseMatches = @()
+foreach ($manifestPath in $manifestPaths) {
+    $manifest = Get-Content -LiteralPath $manifestPath -Raw
+    if ($manifest -notmatch [regex]::Escape("revision = `"$revision`"")) {
+        throw "Selection revision does not match provenance revision $revision in $manifestPath"
+    }
+    $manifestCases = [regex]::Matches(
+        $manifest,
+        '(?ms)^\[\[case\]\]\s*(.*?)(?=^\[\[case\]\]|\z)'
+    )
+    if ($manifestCases.Count -eq 0) {
+        throw "Selection manifest contains no cases: $manifestPath"
+    }
+    $caseMatches += $manifestCases
 }
 
 foreach ($caseMatch in $caseMatches) {
@@ -104,5 +110,6 @@ if (-not (Test-Path -LiteralPath $triangleBuffer)) {
 Write-Host "Khronos glTF corpus verification passed"
 Write-Host "  fixture: $fixtureRoot"
 Write-Host "  revision: $revision"
+Write-Host "  manifests: $($manifestPaths.Count)"
 Write-Host "  selected cases: $($caseMatches.Count)"
 Write-Host "  logical models: $($logicalModels.Count)"

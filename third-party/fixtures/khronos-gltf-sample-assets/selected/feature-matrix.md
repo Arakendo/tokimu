@@ -30,9 +30,22 @@
 
 The matrix describes capability evidence, not file-format conformance.
 
+## Expansion v1
+
+`InterpolationTest/glTF-Binary/InterpolationTest.glb` is tracked separately
+from the closed ten-case v1 denominator. It adds one independently authored
+logical model with nine animation channels covering STEP, LINEAR, and
+CUBICSPLINE scale, rotation, and translation. The bounded decoder retains five
+ordered values per channel and, for CUBICSPLINE, five incoming and five
+outgoing source tangents. Rotation values are validated as unit XYZW
+quaternions; their derivative tangents are deliberately not treated as
+quaternions. No sampling, interpolation execution, or runtime animation
+contract is claimed.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
+| Expansion variants with animation source keys decoded | 1 / 1 selected | **100% of expansion-v1** | Reported separately from v1; source keys and tangents only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -42,5 +55,6 @@ The official importer progress number is therefore:
 10 source variants structurally inspected
 10 source variants decoded into corpus-owned primitive evidence
 0 selected source variants stopped before bounded decode
+1 expansion variant decoded into corpus-owned animation source-key evidence
 0 source variants lowered into Tokimu model or mesh data
 ```

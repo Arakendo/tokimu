@@ -86,7 +86,12 @@ $files = @(
     "Models/MultipleScenes/README.md",
     "Models/MultipleScenes/glTF/MultipleScenes.gltf",
     "Models/MultipleScenes/glTF/MultipleScenes_triangle.bin",
-    "Models/MultipleScenes/glTF/MultipleScenes_square.bin"
+    "Models/MultipleScenes/glTF/MultipleScenes_square.bin",
+    "Models/InterpolationTest/LICENSE.md",
+    "Models/InterpolationTest/metadata.json",
+    "Models/InterpolationTest/README.body.md",
+    "Models/InterpolationTest/README.md",
+    "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"
 )
 
 foreach ($relativePath in $files) {

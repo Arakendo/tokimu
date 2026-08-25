@@ -1,0 +1,21 @@
+selection = "expansion-v1"
+suite = "Khronos glTF Sample Assets"
+revision = "2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf"
+source_root = "../upstream"
+
+[[case]]
+id = "interpolation-test-glb"
+logical_model = "InterpolationTest"
+source = "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "animation-interpolation-inventory",
+    "step-linear-cubic-spline",
+    "scale-rotation-translation-channels",
+    "cubic-spline-tangent-preservation",
+]
+reason = "Exercises independently authored STEP, LINEAR, and CUBICSPLINE source keys across scale, rotation, and translation while leaving runtime sampling semantics unclaimed."
+expected = "source-structural-pass; bounded-animation-source-key-decode-pass"
+source_sha256 = "a86eb331b4a083715e75fe19a1f747eac5692d5b9ff120f1eaa457c23ba72bca"

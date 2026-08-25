@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use gltf_corpus::{
-    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, GlbChunkKind,
+    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, AnimationInterpolation,
+    GlbChunkKind,
 };
 
 #[test]
@@ -138,6 +139,7 @@ fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
 
     let rotation = &animation.rotation_channels[0];
     assert_eq!(rotation.node, 2);
+    assert_eq!(rotation.interpolation, AnimationInterpolation::Linear);
     assert_eq!(rotation.times, [1.25, 2.5]);
     assert_eq!(rotation.rotations.len(), 2);
     assert!(rotation.rotations.iter().all(|quaternion| {
@@ -150,8 +152,87 @@ fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
 
     let translation = &animation.channels[0];
     assert_eq!(translation.node, 0);
+    assert_eq!(translation.interpolation, AnimationInterpolation::Linear);
     assert_eq!(translation.times, [0.0, 1.25, 2.5, 3.70833]);
     assert_eq!(translation.translations.len(), 4);
+}
+
+#[test]
+fn interpolation_test_glb_retains_all_source_key_shapes_without_sampling() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/InterpolationTest/glTF-Binary/InterpolationTest.glb");
+    let inspection = inspect_glb_file(&path).expect("InterpolationTest should inspect");
+
+    assert_eq!(inspection.version, 2);
+    assert_eq!(inspection.declared_byte_length, 7_952);
+    assert_eq!(inspection.chunks.len(), 2);
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 10);
+    assert_eq!(inspection.summary.meshes, 2);
+    assert_eq!(inspection.summary.animations, 9);
+    assert_eq!(inspection.summary.accessors, 15);
+    assert_eq!(inspection.summary.buffer_views, 5);
+
+    let model = decode_glb_file(path).expect("InterpolationTest source keys should decode");
+    assert_eq!(model.primitives.len(), 2);
+    assert_eq!(model.animations.len(), 9);
+
+    let step_scale = &model.animations[0].scale_channels[0];
+    assert_eq!(step_scale.node, 0);
+    assert_eq!(step_scale.interpolation, AnimationInterpolation::Step);
+    assert_eq!(step_scale.times, [0.0, 0.5, 1.0, 1.5, 2.0]);
+    assert_eq!(step_scale.scales.len(), 5);
+    assert!(step_scale.in_tangents.is_empty());
+    assert!(step_scale.out_tangents.is_empty());
+
+    let linear_scale = &model.animations[1].scale_channels[0];
+    assert_eq!(linear_scale.interpolation, AnimationInterpolation::Linear);
+    assert_eq!(linear_scale.scales, step_scale.scales);
+
+    let cubic_scale = &model.animations[2].scale_channels[0];
+    assert_eq!(
+        cubic_scale.interpolation,
+        AnimationInterpolation::CubicSpline
+    );
+    assert_eq!(cubic_scale.scales.len(), 5);
+    assert_eq!(cubic_scale.in_tangents.len(), 5);
+    assert_eq!(cubic_scale.out_tangents.len(), 5);
+
+    let step_rotation = &model.animations[3].rotation_channels[0];
+    assert_eq!(step_rotation.interpolation, AnimationInterpolation::Step);
+    assert_eq!(step_rotation.rotations.len(), 5);
+    let cubic_rotation = &model.animations[4].rotation_channels[0];
+    assert_eq!(
+        cubic_rotation.interpolation,
+        AnimationInterpolation::CubicSpline
+    );
+    assert_eq!(cubic_rotation.rotations.len(), 5);
+    assert_eq!(cubic_rotation.in_tangents.len(), 5);
+    assert_eq!(cubic_rotation.out_tangents.len(), 5);
+    assert!(cubic_rotation.rotations.iter().all(|quaternion| {
+        let length_squared = quaternion
+            .iter()
+            .map(|component| component * component)
+            .sum::<f32>();
+        (length_squared - 1.0).abs() <= 1.0e-4
+    }));
+
+    let step_translation = &model.animations[6].channels[0];
+    assert_eq!(step_translation.interpolation, AnimationInterpolation::Step);
+    let cubic_translation = &model.animations[7].channels[0];
+    assert_eq!(
+        cubic_translation.interpolation,
+        AnimationInterpolation::CubicSpline
+    );
+    assert_eq!(cubic_translation.translations.len(), 5);
+    assert_eq!(cubic_translation.in_tangents.len(), 5);
+    assert_eq!(cubic_translation.out_tangents.len(), 5);
+    let linear_translation = &model.animations[8].channels[0];
+    assert_eq!(
+        linear_translation.interpolation,
+        AnimationInterpolation::Linear
+    );
+    assert_eq!(linear_translation.translations.len(), 5);
 }
 
 #[test]
