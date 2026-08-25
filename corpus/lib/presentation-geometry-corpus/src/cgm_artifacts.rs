@@ -248,6 +248,7 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
         metadata: envelope("cgm"),
         metafile_name: inspection.metafile_name,
         metafile_descriptor: inspection.metafile,
+        metafile_defaults_replacements: inspection.metafile_defaults_replacements.clone(),
         picture_name: picture.name.clone(),
         source_bytes: inspection.source_bytes,
         element_count: inspection.elements.len(),

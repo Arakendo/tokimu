@@ -3,8 +3,9 @@ use std::{fs, path::Path};
 use crate::{
     CgmArcClosure, CgmAttribute, CgmAttributeValue, CgmCellArrayRecord, CgmClipIndicator, CgmColor,
     CgmColorSelectionMode, CgmColorTableRecord, CgmDiagnostic, CgmDiagnosticCode, CgmElement,
-    CgmEncoding, CgmError, CgmInspection, CgmMetafileDefaultsReplacement, CgmMetafileDescriptor,
-    CgmPartition, CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
+    CgmEncoding, CgmError, CgmInspection, CgmMetafileDefaultsReplacement,
+    CgmMetafileDefaultsReplacementElement, CgmMetafileDescriptor, CgmPartition,
+    CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
     CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
     CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmSpecificationMode, CgmTextRecord,
     CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
@@ -96,6 +97,7 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
             &element,
             &parameters,
             lifecycle,
+            limits,
             &mut metafile_defaults_replacements,
         )? || apply_descriptor(
             &element,
@@ -205,6 +207,7 @@ fn apply_metafile_defaults_replacement(
     element: &CgmElement,
     parameters: &[u8],
     lifecycle: Lifecycle,
+    limits: DecodeLimits,
     replacements: &mut Vec<CgmMetafileDefaultsReplacement>,
 ) -> CgmResult<bool> {
     if (element.class, element.id) != (1, 12) {
@@ -216,8 +219,116 @@ fn apply_metafile_defaults_replacement(
         source_element: element.index,
         source_offset: element.source_offset,
         parameters: parameters.to_vec(),
+        embedded_elements: inspect_metafile_defaults_replacement_elements(parameters, limits)?,
     });
     Ok(true)
+}
+
+/// Inventories framing inside one `METAFILE DEFAULTS REPLACEMENT` payload.
+///
+/// Embedded records have no independent metafile lifecycle here. This parser
+/// validates only binary element boundaries and records framing; applying
+/// their CGM descriptor or attribute semantics remains a separate importer
+/// policy.
+fn inspect_metafile_defaults_replacement_elements(
+    parameters: &[u8],
+    limits: DecodeLimits,
+) -> CgmResult<Vec<CgmMetafileDefaultsReplacementElement>> {
+    let mut embedded_elements = Vec::new();
+    let mut offset = 0;
+
+    while offset < parameters.len() {
+        if embedded_elements.len() >= limits.max_elements {
+            return Err(CgmError::ElementLimit {
+                limit: limits.max_elements,
+            });
+        }
+
+        let element = decode_metafile_defaults_replacement_element(
+            parameters,
+            offset,
+            embedded_elements.len(),
+            limits,
+        )?;
+        let _ = parameter_bytes(parameters, &element)?;
+        embedded_elements.push(CgmMetafileDefaultsReplacementElement {
+            payload_offset: element.source_offset,
+            encoded_length: element.encoded_length,
+            parameter_length: element.parameter_length,
+            class: element.class,
+            id: element.id,
+        });
+        offset = offset
+            .checked_add(element.encoded_length)
+            .ok_or(CgmError::Truncated {
+                offset,
+                context: "metafile defaults replacement embedded element",
+            })?;
+    }
+
+    Ok(embedded_elements)
+}
+
+/// Decodes one embedded defaults-replacement element without changing ordinary
+/// top-level padding rules. WebCGM `MDRTST02` proves that the final odd-length
+/// embedded record may omit its otherwise-unused trailing pad at the end of
+/// the enclosing parameter stream.
+fn decode_metafile_defaults_replacement_element(
+    bytes: &[u8],
+    offset: usize,
+    index: usize,
+    limits: DecodeLimits,
+) -> CgmResult<CgmElement> {
+    match decode_element(bytes, offset, index, limits) {
+        Ok(element) => Ok(element),
+        Err(CgmError::Truncated {
+            context: "short-form parameter padding",
+            ..
+        }) => {
+            let word = read_u16(bytes, offset, "embedded binary element header")?;
+            let short_length = (word & 0x1f) as usize;
+            let parameter_offset = offset.checked_add(2).ok_or(CgmError::Truncated {
+                offset,
+                context: "embedded short-form parameters",
+            })?;
+            let parameter_end =
+                parameter_offset
+                    .checked_add(short_length)
+                    .ok_or(CgmError::Truncated {
+                        offset: parameter_offset,
+                        context: "embedded short-form parameters",
+                    })?;
+            if short_length == LONG_FORM_LENGTH
+                || short_length.is_multiple_of(2)
+                || parameter_end != bytes.len()
+            {
+                return decode_element(bytes, offset, index, limits);
+            }
+            require_range(
+                bytes,
+                parameter_offset,
+                short_length,
+                "embedded short-form parameters",
+            )?;
+            Ok(CgmElement {
+                index,
+                source_offset: offset,
+                encoded_length: parameter_end - offset,
+                header_length: 2,
+                class: (word >> 12) as u8,
+                id: ((word >> 5) & 0x7f) as u8,
+                parameter_length: short_length,
+                partitions: vec![CgmPartition {
+                    parameter_offset,
+                    parameter_length: short_length,
+                    continues: false,
+                }],
+                support: ElementSupport::Unsupported,
+                delimiter: None,
+            })
+        }
+        Err(error) => Err(error),
+    }
 }
 
 pub fn parameter_bytes(bytes: &[u8], element: &CgmElement) -> CgmResult<Vec<u8>> {
@@ -1648,6 +1759,35 @@ mod tests {
                 points: vec![[1, 2]],
             }
         );
+    }
+
+    #[test]
+    fn inventories_terminal_odd_embedded_defaults_replacement_record() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        // The embedded element has one parameter byte and intentionally omits
+        // only its terminal inner pad. The enclosing defaults-replacement
+        // element still has ordinary outer-stream padding.
+        let embedded = [header(5, 29, 1).as_slice(), &[6]].concat();
+        bytes.extend(element(1, 12, &embedded));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect("terminal embedded padding omission should remain source-inspectable");
+        let replacement = inspection
+            .metafile_defaults_replacements
+            .first()
+            .expect("defaults replacement should be retained");
+        assert_eq!(replacement.parameters, embedded);
+        assert_eq!(replacement.embedded_elements.len(), 1);
+        assert_eq!(replacement.embedded_elements[0].payload_offset, 0);
+        assert_eq!(replacement.embedded_elements[0].class, 5);
+        assert_eq!(replacement.embedded_elements[0].id, 29);
+        assert_eq!(replacement.embedded_elements[0].parameter_length, 1);
+        assert_eq!(replacement.embedded_elements[0].encoded_length, 3);
     }
 
     #[test]

@@ -949,6 +949,73 @@ fn cgm_source_artifacts_preserve_state_oriented_fixture_evidence() {
         .is_some_and(|candidates| candidates
             .iter()
             .any(|candidate| { candidate["fill_rgb"] == serde_json::json!([0.0, 0.0, 0.0]) })));
+
+    let defaults_replacement = cgm_cases()
+        .iter()
+        .copied()
+        .find(|case| case.id == "cgm/webcgm/multiple-metafile-defaults-replacement-source-boundary")
+        .expect("defaults-replacement case should be registered");
+    let defaults_replacement_root = crate::write_cgm_artifacts(defaults_replacement)
+        .expect("write defaults-replacement artifacts");
+    let defaults_replacement: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(defaults_replacement_root.join("cgm.json"))
+            .expect("read defaults-replacement artifact"),
+    )
+    .expect("parse defaults-replacement artifact");
+    let replacements = defaults_replacement["metafile_defaults_replacements"]
+        .as_array()
+        .expect("CGM artifact should retain defaults-replacement source records");
+    assert_eq!(replacements.len(), 2);
+    assert!(replacements.iter().all(|record| {
+        record["source_element"].as_u64().is_some()
+            && record["source_offset"].as_u64().is_some()
+            && record["parameters"]
+                .as_array()
+                .is_some_and(|parameters| !parameters.is_empty())
+            && record["embedded_elements"]
+                .as_array()
+                .is_some_and(|elements| !elements.is_empty())
+    }));
+    assert!(replacements.iter().all(|record| {
+        record["embedded_elements"]
+            .as_array()
+            .is_some_and(|elements| {
+                elements.iter().all(|element| {
+                    element["payload_offset"].as_u64().is_some()
+                        && element["encoded_length"]
+                            .as_u64()
+                            .is_some_and(|length| length > 0)
+                        && element["parameter_length"].as_u64().is_some()
+                        && element["class"].as_u64().is_some()
+                        && element["id"].as_u64().is_some()
+                })
+            })
+    }));
+    assert_eq!(
+        replacements[0]["embedded_elements"]
+            .as_array()
+            .expect("first replacement inventory should be an array")
+            .len(),
+        17
+    );
+    assert_eq!(
+        replacements[1]["embedded_elements"]
+            .as_array()
+            .expect("second replacement inventory should be an array")
+            .len(),
+        16
+    );
+    assert_eq!(
+        replacements[0]["embedded_elements"][16],
+        serde_json::json!({
+            "payload_offset": 144,
+            "encoded_length": 3,
+            "parameter_length": 1,
+            "class": 5,
+            "id": 29,
+        })
+    );
+
     let pattern_interior_style = cgm_cases()
         .iter()
         .copied()

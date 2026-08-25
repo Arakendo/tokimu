@@ -139,11 +139,13 @@ says foreground and background colours are device dependent, so the importer
 retains raw absence rather than selecting paint, line/marker/edge values,
 clipping, or raster realization.
 `MDRTST01` supplies a real `METAFILE DEFAULTS REPLACEMENT` element. It remains
-a retained opaque source record: applying its inherited defaults is
-importer-owned policy and has not been admitted by this corpus slice.
+a retained opaque source record with a framing-only embedded-element inventory:
+applying its inherited defaults is importer-owned policy and has not been
+admitted by this corpus slice.
 `MDRTST02` independently supplies two defaults-replacement elements. They are
-retained separately as opaque source records; repeated source records do not
-authorize implicit inherited-state execution.
+retained separately in importer inspection and generated `cgm.json` artifacts
+as opaque source records with their own framing inventories; repeated source
+records do not authorize implicit inherited-state execution.
 `PATTBL01` retains 64 pattern-table headers, their 16-bit color-index source
 profile, and encoded payload spans. It does not decode pattern cells or create
 generic texture, sampling, paint, or mesh semantics.

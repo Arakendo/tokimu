@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use cgm_corpus::{
     CgmCellArrayRecord, CgmClipIndicator, CgmClipIndicatorResolution, CgmColorTableRecord,
-    CgmDeferredFeature, CgmDiagnostic, CgmMetafileDescriptor, CgmPictureControlState,
-    CgmPresentationState, CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
+    CgmDeferredFeature, CgmDiagnostic, CgmMetafileDefaultsReplacement, CgmMetafileDescriptor,
+    CgmPictureControlState, CgmPresentationState, CgmPrimitiveKind, CgmTextRecord, CgmVdcExtent,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -65,6 +65,10 @@ pub struct CgmArtifact {
     /// direct colours. This is retained as CGM evidence, not converted into a
     /// renderer style by the artifact writer.
     pub metafile_descriptor: CgmMetafileDescriptor,
+    /// Opaque `METAFILE DEFAULTS REPLACEMENT` source records, retained in
+    /// source order. Their embedded CGM semantics remain importer-owned and
+    /// are intentionally not executed by this artifact projection.
+    pub metafile_defaults_replacements: Vec<CgmMetafileDefaultsReplacement>,
     pub picture_name: String,
     pub source_bytes: usize,
     pub element_count: usize,

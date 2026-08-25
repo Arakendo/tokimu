@@ -293,14 +293,31 @@ pub struct CgmMetafileDescriptor {
 
 /// One encoded `METAFILE DEFAULTS REPLACEMENT` source record.
 ///
-/// The enclosed CGM elements remain opaque importer-owned bytes. Retaining a
-/// record makes their source occurrence observable without applying inherited
-/// defaults, changing picture state, or selecting presentation behavior.
+/// The enclosed CGM elements remain opaque importer-owned bytes. A structural
+/// inventory records their framing only; it does not apply inherited defaults,
+/// change picture state, or select presentation behavior.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmMetafileDefaultsReplacement {
     pub source_element: usize,
     pub source_offset: usize,
     pub parameters: Vec<u8>,
+    /// Framing-only inventory of the embedded binary CGM elements. Offsets are
+    /// relative to `parameters`, preserving source structure without decoding
+    /// element semantics.
+    pub embedded_elements: Vec<CgmMetafileDefaultsReplacementElement>,
+}
+
+/// One framed embedded element within a metafile-defaults-replacement payload.
+///
+/// This is deliberately less than `CgmElement`: it records binary framing only
+/// and does not claim lifecycle, descriptor, attribute, or primitive meaning.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmMetafileDefaultsReplacementElement {
+    pub payload_offset: usize,
+    pub encoded_length: usize,
+    pub parameter_length: usize,
+    pub class: u8,
+    pub id: u8,
 }
 
 /// The minimum and maximum direct RGB values declared by a CGM metafile.

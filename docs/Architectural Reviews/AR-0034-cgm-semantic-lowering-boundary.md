@@ -508,6 +508,37 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 19 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: the generated corpus `cgm.json` projection now retains the
+  ordered opaque `METAFILE DEFAULTS REPLACEMENT` records already preserved by
+  importer inspection. `MDRTST02` confirms both records survive artifact
+  writing with source locations and nonempty parameter payloads.
+- Findings: source-record retention must remain visible to reviewed corpus
+  evidence; artifact projection does not execute embedded defaults or assign
+  them presentation meaning.
+- Disposition: Closed -- No Change. Defaults-replacement execution remains
+  importer policy and is unadmitted.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and corpus artifact tests.
+
+### Cycle 20 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `MDRTST01` and `MDRTST02` defaults-replacement payloads are
+  structurally valid embedded binary-CGM streams. The importer now retains
+  each embedded record's relative byte offset, framing length, parameter
+  length, class, and identifier without assigning a CGM semantic role.
+- Findings: embedded record framing can be validated and inspected without
+  treating it as a second metafile lifecycle or executing inherited defaults.
+  This strengthens source provenance only; descriptor, attribute, ordering,
+  inheritance, and failure semantics remain unresolved importer policy.
+- Disposition: Closed -- No Change. No embedded-default execution or shared
+  presentation contract is admitted.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and source-artifact tests.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
