@@ -6,9 +6,9 @@ artifact stages exist.
 
 | Capability | Selected cases | Current status | Intended first evidence |
 | --- | --- | --- | --- |
-| Pinned source provenance | All 69 | Fixture ready | Archive and tree hashes |
-| Binary encoding signature | 68 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
-| Metafile and picture lifecycle | 68 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
+| Pinned source provenance | All 70 | Fixture ready | Archive and tree hashes |
+| Binary encoding signature | 69 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Bounded element headers within the initial integer-only VDC profile |
+| Metafile and picture lifecycle | 69 decoded plus `VDCEXT05` expected source-profile rejection | Lifecycle decoded / expected failure | Inspectable elements and picture boundaries within the initial integer-only VDC profile |
 | Element inventory | `ALLELM01` | Source-only corpus case | broad lifecycle and element-count evidence without geometric lowering |
 | VDC type, precision, scaling, and extent | `VDCEXT01` | Source-only corpus case | source-ordered VDC corners and picture-local descriptor state |
 | VDC normalization | `VDCEXT01` | Helper decoded; source-only corpus case | source-order unit-square mapping; primitive consumer pending |
@@ -33,7 +33,7 @@ artifact stages exist.
 | PolyBezier | `POLYBZ01`, `POLYBZ02`, `POLYBZ04` | Source-only corpus cases | Independent CGM continuity and integer VDC control-point records retained, including a continuous-mode control; shared cubic-path lowering remains unclaimed |
 | Interior style | `INTSTL01`, `INTSTL02`, `INTSTL03`, `INTSTL04`, `INTSTL05`, `INTSTL06` | Source-to-vector and source-only corpus cases | standard solid source interior and explicit-palette solid-fill candidates retained beside finite vector paths; `INTSTL02` retains raw absent style state despite upstream hollow-style documentation; empty value 4, hatch value 3 with explicit hatch-index snapshots, and pattern value 2 with explicit pattern-index snapshots remain source state without generic empty, hatch, or pattern realization; `INTSTL06` independently retains pattern and edge snapshots through an inverted VDC extent |
 | Pattern table | `PATTBL01`, `PATTBL02`, `INTSTL06` | Source-only corpus cases | 64 maximum-count and 9 varying-dimension source table headers with encoded payload spans retained under 16-bit color-index precision; `INTSTL06` independently supplies six 8x8 headers beside changing pattern-index state; pattern cells, textures, sampling, and paint remain deferred |
-| Line caps | `LINCAP01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral cap intent pending |
+| Line caps | `LINCAP01`, `LINCAP02` | Source-to-vector corpus cases | active source state and an independent six-pair line-end/dash-cap comparison retained beside finite vector paths; provider-neutral cap and dash intent pending |
 | Line joins | `LNJOIN01` | Source-to-vector corpus case | active source state retained beside finite vector paths; provider-neutral join intent pending |
 | Mitre limit | `MITRLM01` | Source-to-vector corpus case | exact encoded source value retained beside finite open paths; real-number interpretation and generic stroke expansion remain pending |
 | Edge type | `EDGSTL01` | Source-to-vector corpus case | explicit source edge types 2–5 retained beside finite closed paths; type-1 remains an unresolved CGM default and generic edge realization is pending |
@@ -52,7 +52,7 @@ artifact stages exist.
 | Colour table | `COLTAB01` | Source-only corpus case | five ordered 8-bit palette updates and authored indices retained without paint or text realization |
 | Width/size specification modes | `SPECMD03`, `SPECMD05` | Source-only corpus cases | ordered descriptor/body modes plus independent four-line-mode control retained without width conversion or realization |
 | Real precision | `REALPR01` | Source-only corpus case | upstream fixed-point real-precision descriptor is retained as an explicit diagnostic; raw width and marker-size bytes do not become generic numeric semantics |
-| Reference image identity | All 69 | Fixture ready | complementary PNG hash |
+| Reference image identity | All 70 | Fixture ready | complementary PNG hash |
 | General text presentation | None | Explicitly excluded | CGM source records do not own font selection, shaping, layout, glyph synthesis, or rendering |
 | Cell arrays and raster | None | Explicitly excluded | future raster boundary |
 | DOM, XCF, links, interaction | None | Explicitly excluded | future WebCGM profile work |
@@ -65,16 +65,16 @@ upstream publication describes approximately 345 tests; the archive contains
 one-to-one.
 
 ```text
-69 selected unmodified static CGM sources
-69 selected reference PNGs
-68 selected cases reach complete lifecycle evidence
+70 selected unmodified static CGM sources
+70 selected reference PNGs
+69 selected cases reach complete lifecycle evidence
 1 selected case reaches an expected source-profile failure
 Selected decoded cases inspect explicit source-state attributes where present
 Selected primitive records snapshot active explicit presentation state
 5 primitive semantic cases
 14 vector-lowered primitive families
 33 source-only corpus-runner cases
-33 source-to-vector corpus-runner passes
+34 source-to-vector corpus-runner passes
 1 expected source-profile boundary
 2 expected source-to-vector topology boundaries
 0 mesh cases

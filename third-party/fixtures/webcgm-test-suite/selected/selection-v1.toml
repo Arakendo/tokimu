@@ -416,6 +416,18 @@ reason = "Source cap state mapped into shared stroke semantics."
 expected = "deferred-stroke-attributes"
 
 [[case]]
+id = "LINCAP02"
+source = "static10/LINCAP02.cgm"
+source_sha256 = "dca8670cb8fa25fd0239f5dd88264f90f76dccf98fba850e548ab476bd859dac"
+reference_image = "static10/images/LINCAP02.png"
+reference_sha256 = "d45f62133a9673f1648caff5c6cd22e872c456650e800ecc7a323cca16b3f95d"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["line-cap", "dash-cap", "state-resolution", "stroke-intent"]
+reason = "Independent line-cap control: retain encoded line-end and dash-cap source state beside finite open paths without selecting provider-neutral cap or dash realization."
+expected = "deferred-stroke-attributes"
+
+[[case]]
 id = "LNJOIN01"
 source = "static10/LNJOIN01.cgm"
 source_sha256 = "28c642bd399564dfa7f82fd78f37a9c133489f75e7d27c517cf4bfcec688f789"

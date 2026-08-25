@@ -575,6 +575,23 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 23 -- 2026-08-25
+
+- Status entering review: Closed -- No Change; defaults-replacement execution
+  parked.
+- New evidence: `LINCAP02` independently supplies six encoded combinations of
+  line-end and dash-cap selectors. The importer retains the exact four-byte
+  values in later primitive snapshots while all 13 ordinary open paths remain
+  finite through the existing provider-neutral vector boundary.
+- Findings: preserving changing CGM cap selectors does not authorize decoding
+  them into a provider-neutral cap or dash style, nor executing stroke
+  expansion. Existing source-state and vector contracts remain sufficient for
+  the bounded witness.
+- Disposition: Closed -- No Change. Cap, dash, and stroke realization remain
+  unadmitted; defaults-replacement execution remains parked.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`

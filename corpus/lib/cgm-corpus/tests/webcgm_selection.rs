@@ -60,6 +60,7 @@ const SELECTED_CASES: &[&str] = &[
     "MDRTST01.cgm",
     "MDRTST02.cgm",
     "LINCAP01.cgm",
+    "LINCAP02.cgm",
     "LNJOIN01.cgm",
     "MITRLM01.cgm",
     "CLIPNG01.cgm",
@@ -2109,6 +2110,41 @@ fn selected_primitives_capture_their_explicit_cgm_presentation_state() {
             .any(|color| matches!(color, CgmColor::Indexed(_))),
         "EDGCOL01 must retain explicit indexed edge-colour source state"
     );
+}
+
+#[test]
+fn selected_line_cap_comparison_preserves_distinct_encoded_source_state() {
+    let inspection = inspect_binary_cgm_file(fixture("LINCAP02.cgm"), DecodeLimits::default())
+        .expect("LINCAP02 should inspect without interpreting line caps");
+    let observed = inspection
+        .pictures
+        .iter()
+        .flat_map(|picture| &picture.primitives)
+        .filter_map(|primitive| primitive.state.line_cap.clone())
+        .collect::<BTreeSet<_>>();
+
+    assert_eq!(
+        observed,
+        BTreeSet::from([
+            vec![0, 2, 0, 2],
+            vec![0, 2, 0, 3],
+            vec![0, 3, 0, 2],
+            vec![0, 3, 0, 3],
+            vec![0, 4, 0, 2],
+            vec![0, 4, 0, 3],
+        ]),
+        "LINCAP02 must retain each authored line-end/dash-cap pair exactly"
+    );
+    assert!(inspection.pictures.iter().any(|picture| {
+        lower_picture_primitives(picture).is_ok_and(|primitives| {
+            primitives.iter().any(|primitive| {
+                primitive.topology == CgmPrimitiveTopology::Open
+                    && primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+                    && primitive.state.line_cap.is_some()
+                    && primitive.path.is_finite()
+            })
+        })
+    }));
 }
 
 #[test]

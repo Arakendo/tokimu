@@ -393,7 +393,7 @@ mod tests {
     fn cgm_prefix_selects_only_registered_cgm_cases() {
         let cases = cases_with_prefix("cgm/");
 
-        assert_eq!(cases.len(), 69);
+        assert_eq!(cases.len(), 70);
         assert!(cases.iter().all(|case| case.id().starts_with("cgm/")));
     }
 

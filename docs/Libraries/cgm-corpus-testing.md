@@ -7,9 +7,9 @@ inspection slice are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
 the dated OASIS archive with provenance, exact archive and selected-case
 hashes, a generated inventory, and a 27-case geometry-first selection. Offline
 verification reproduces 955 files, 353 CGM files, 341 reference PNGs, and all
-69 selected cases. The example-side `cgm-corpus` library decodes binary element
+70 selected cases. The example-side `cgm-corpus` library decodes binary element
 framing, metafile/picture lifecycle, and the initial VDC descriptor profile for
-68 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
+69 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
 failure because it selects real VDC coordinates outside the initial integer-only
 decoder profile. The resolved profile preserves integer VDC type and
 precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
@@ -75,7 +75,7 @@ finite closed contours pass through the same existing vector boundary as
 evidence only. They corroborate the bounded closed-contour claim without
 admitting CGM paint, edge execution, or a new shared geometry contract.
 
-All 69 selected fixtures are now registered in the runner at their honest
+All 70 selected fixtures are now registered in the runner at their honest
 stage boundary. `ALLELM01` stops at `source` as broad lifecycle and element
 inventory evidence, while `VDCEXT01` stops at `source` as VDC descriptor
 evidence. `VDCEXT05` records source bytes and a source-stage expected failure,
@@ -150,6 +150,10 @@ records do not authorize implicit inherited-state execution.
 encoded bytes `[0, 2]` beside ordinary open polyline geometry. The active value
 survives in later primitive snapshots, but is not decoded into a generic stroke
 limit or used to expand stroke geometry.
+`LINCAP02` independently retains six authored line-end/dash-cap pairs as exact
+four-byte source values beside 13 finite open paths. It corroborates source
+state succession without decoding either selector into generic cap, dash, or
+stroke-expansion behavior.
 `PATTBL01` retains 64 pattern-table headers, their 16-bit color-index source
 profile, and encoded payload spans. It does not decode pattern cells or create
 generic texture, sampling, paint, or mesh semantics.
@@ -515,20 +519,20 @@ The current acquisition and selection baseline is:
 341 acquired reference PNG files
 232 published static case IDs
 129 geometry-classified CGM files
-69 selected unmodified static cases
-36 selected geometry-classified cases
-68 lifecycle-decoded cases
-69 corpus-runner cases
+70 selected unmodified static cases
+37 selected geometry-classified cases
+69 lifecycle-decoded cases
+70 corpus-runner cases
 33 source-only corpus-runner cases
-33 source-to-vector corpus-runner passes
+34 source-to-vector corpus-runner passes
 1 expected source-profile boundary
 2 expected source-to-vector topology boundaries
 0 conformance claims
 ```
 
-The 69 selected cases represent 19.5% of the 353 CGM files in the archive.
+The 70 selected cases represent 19.8% of the 353 CGM files in the archive.
 This is a source-file ratio, not the geometry-selection metric and not a
-conformance score. The 36 selected geometry-classified cases represent 27.9%
+conformance score. The 37 selected geometry-classified cases represent 28.7%
 of the current 129-case geometry denominator; this remains scope evidence,
 not a conformance score.
 
@@ -1047,7 +1051,7 @@ Deliverables:
 - [ ] Save deterministic CPU images through the existing screenshot helper.
 - [ ] Record dimensions, color assumptions, source stage, and image hash.
 - [x] Associate upstream reference images by case identity when available.
-      All 69 selected cases retain upstream PNG paths and SHA-256 values in
+      All 70 selected cases retain upstream PNG paths and SHA-256 values in
       `selection-v1.toml`; `verify-webcgm-corpus.ps1` verifies that reference
       provenance beside the pinned source corpus. These images remain upstream
       reference evidence, never generated Tokimu output.
@@ -1119,19 +1123,24 @@ Deliverables:
 - [x] Add `MITRLM01` as an independent encoded mitre-limit source-state
       control beside ordinary open paths without selecting generic stroke
       expansion.
+- [x] Add `LINCAP02` as an independent line-end/dash-cap source-state control.
+      Its six exact encoded pairs remain CGM evidence beside finite open paths;
+      generic cap, dash, and stroke expansion remain unadmitted.
 - [x] Recalculate all coverage denominators after every admitted batch. The
-      current pinned selection is 69/353 source files and 36/129
-      geometry-classified files; its runner disposition is 33 vector passes,
+      current pinned selection is 70/353 source files and 37/129
+      geometry-classified files; its runner disposition is 34 vector passes,
       33 source-only cases, one expected source-profile boundary, and two
       expected topology boundaries.
 - [x] Add explicit expected-invalid and expected-unsupported cases: `VDCEXT05`
       is a typed expected source-profile rejection, while `PLGSET01` and
       `PLGSET02` retain their expected lowering boundaries.
 - [x] Record runtime and keep focused local execution practical. A release
-      `run-prefix cgm/` observation completed all 69 selected cases, including
-      diagnostic artifact emission, in 746.804 ms on 2026-08-25. The runner
-      reports end-to-end elapsed time and supports stable case-ID prefixes;
-      this is corpus evidence, not an importer-only budget or performance
+      `run-prefix cgm/` observation completed the then-selected 69 cases,
+      including diagnostic artifact emission, in 746.804 ms on 2026-08-25;
+      the 70-case
+      selection completed in 812.478 ms after adding `LINCAP02`. The runner
+      reports end-to-end elapsed time and supports stable case-ID prefixes.
+      These are corpus observations, not an importer-only budget or performance
       guarantee.
 
 Acceptance criteria:
