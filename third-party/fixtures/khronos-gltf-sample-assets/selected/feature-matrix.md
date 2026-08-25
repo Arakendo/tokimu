@@ -71,6 +71,14 @@ optional names remain inspectable. Required `EXT_meshopt_compression` is
 accepted only when the existing optional decoder feature is present. This is
 extension-policy evidence, not admission of additional extension semantics.
 
+Reduced local fixtures complement the official SimpleSparseAccessor witness
+without entering either upstream denominator. One shared sparse-overlay helper
+now covers finite `FLOAT SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` accessors.
+Together the upstream and reduced cases exercise unsigned-byte,
+unsigned-short, and unsigned-int sparse indices over both implicit-zero and
+explicit base storage. Sparse integer attributes and sparse index accessors
+remain unsupported.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |

@@ -1385,109 +1385,74 @@ fn read_vec3_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<[f32; 3]>> {
-    let accessor = array(root, "accessors")?
-        .get(accessor_index)
-        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
-    if let Some(sparse) = accessor.get("sparse") {
-        return read_sparse_vec3_f32(root, buffers, accessor_index, semantic, accessor, sparse);
-    }
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || view.accessor_type != "VEC3" {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} accessor {accessor_index} must be FLOAT VEC3, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let values = view
-        .elements(12)?
-        .map(|element| {
-            let element = element?;
-            let value = [
-                read_f32(element, 0)?,
-                read_f32(element, 4)?,
-                read_f32(element, 8)?,
-            ];
-            if value.iter().any(|component| !component.is_finite()) {
-                return Err(invalid(format!(
-                    "{semantic} accessor {accessor_index} contains a non-finite value"
-                )));
-            }
-            Ok(value)
-        })
-        .collect();
-    values
+    read_f32_arrays::<3>(root, buffers, accessor_index, semantic, "VEC3")
 }
 
-fn read_sparse_vec3_f32(
+fn read_f32_arrays<const N: usize>(
     root: &Value,
     buffers: &[Vec<u8>],
     accessor_index: usize,
     semantic: &str,
-    accessor: &Value,
-    sparse: &Value,
-) -> CorpusResult<Vec<[f32; 3]>> {
+    expected_type: &str,
+) -> CorpusResult<Vec<[f32; N]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
     let component_type = u32_value(accessor, "componentType")?;
     let accessor_type = accessor
         .get("type")
         .and_then(Value::as_str)
         .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
-    if component_type != COMPONENT_F32 || accessor_type != "VEC3" {
+    if component_type != COMPONENT_F32 || accessor_type != expected_type {
         return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} sparse accessor {accessor_index} must be FLOAT VEC3, got component {component_type} {accessor_type}"
+            "{semantic} accessor {accessor_index} must be FLOAT {expected_type}, got component {component_type} {accessor_type}"
         )));
     }
     let count = usize_value(accessor, "count")?;
     let mut values = if accessor.get("bufferView").is_some() {
         let view = AccessorView::new_allowing_sparse(root, buffers, accessor_index)?;
         let decoded = view
-            .elements(12)?
-            .map(|element| decode_finite_vec3(element?, semantic, accessor_index))
+            .elements(N * 4)?
+            .map(|element| decode_finite_f32_array(element?, semantic, accessor_index))
             .collect::<CorpusResult<Vec<_>>>()?;
         decoded
+    } else if accessor.get("sparse").is_some() {
+        vec![[0.0; N]; count]
     } else {
-        vec![[0.0; 3]; count]
+        return Err(invalid(format!(
+            "accessor {accessor_index} has neither bufferView nor sparse values"
+        )));
     };
 
+    if let Some(sparse) = accessor.get("sparse") {
+        apply_sparse_f32_array_overrides(
+            root,
+            buffers,
+            accessor_index,
+            semantic,
+            sparse,
+            &mut values,
+        )?;
+    }
+    Ok(values)
+}
+
+fn apply_sparse_f32_array_overrides<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    sparse: &Value,
+    values: &mut [[f32; N]],
+) -> CorpusResult<()> {
+    let count = values.len();
     let sparse_count = usize_value(sparse, "count")?;
     if sparse_count == 0 || sparse_count > count {
         return Err(invalid(format!(
             "sparse accessor {accessor_index} count {sparse_count} must be between 1 and base count {count}"
         )));
     }
-    let indices = sparse
-        .get("indices")
-        .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no indices")))?;
-    let index_component = u32_value(indices, "componentType")?;
-    let index_size = match index_component {
-        COMPONENT_U8 => 1,
-        COMPONENT_U16 => 2,
-        COMPONENT_U32 => 4,
-        other => {
-            return Err(CorpusError::UnsupportedAccessor(format!(
-                "sparse accessor {accessor_index} indices use component type {other}; only unsigned byte, short, or int are admitted"
-            )));
-        }
-    };
-    let sparse_indices = tightly_packed_elements(
-        root,
-        buffers,
-        indices,
-        sparse_count,
-        index_size,
-        &format!("sparse accessor {accessor_index} indices"),
-    )?
-    .into_iter()
-    .map(|element| match index_size {
-        1 => Ok(u32::from(element[0])),
-        2 => Ok(u32::from(u16::from_le_bytes(
-            element.try_into().expect("sparse index width is checked"),
-        ))),
-        4 => Ok(u32::from_le_bytes(
-            element.try_into().expect("sparse index width is checked"),
-        )),
-        _ => unreachable!("sparse index width is constrained above"),
-    })
-    .collect::<CorpusResult<Vec<_>>>()?;
+    let sparse_indices = read_sparse_indices(root, buffers, accessor_index, sparse, sparse_count)?;
     if sparse_indices.windows(2).any(|pair| pair[1] <= pair[0]) {
         return Err(invalid(format!(
             "sparse accessor {accessor_index} indices are not strictly increasing"
@@ -1511,29 +1476,71 @@ fn read_sparse_vec3_f32(
         buffers,
         sparse_values,
         sparse_count,
-        12,
+        N * 4,
         &format!("sparse accessor {accessor_index} values"),
     )?
     .into_iter()
-    .map(|element| decode_finite_vec3(element, semantic, accessor_index))
+    .map(|element| decode_finite_f32_array(element, semantic, accessor_index))
     .collect::<CorpusResult<Vec<_>>>()?;
 
     for (index, replacement) in sparse_indices.into_iter().zip(replacements) {
         values[index as usize] = replacement;
     }
-    Ok(values)
+    Ok(())
 }
 
-fn decode_finite_vec3(
+fn read_sparse_indices(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    sparse: &Value,
+    sparse_count: usize,
+) -> CorpusResult<Vec<u32>> {
+    let indices = sparse
+        .get("indices")
+        .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no indices")))?;
+    let index_component = u32_value(indices, "componentType")?;
+    let index_size = match index_component {
+        COMPONENT_U8 => 1,
+        COMPONENT_U16 => 2,
+        COMPONENT_U32 => 4,
+        other => {
+            return Err(CorpusError::UnsupportedAccessor(format!(
+                "sparse accessor {accessor_index} indices use component type {other}; only unsigned byte, short, or int are admitted"
+            )));
+        }
+    };
+    tightly_packed_elements(
+        root,
+        buffers,
+        indices,
+        sparse_count,
+        index_size,
+        &format!("sparse accessor {accessor_index} indices"),
+    )?
+    .into_iter()
+    .map(|element| match index_size {
+        1 => Ok(u32::from(element[0])),
+        2 => Ok(u32::from(u16::from_le_bytes(
+            element.try_into().expect("sparse index width is checked"),
+        ))),
+        4 => Ok(u32::from_le_bytes(
+            element.try_into().expect("sparse index width is checked"),
+        )),
+        _ => unreachable!("sparse index width is constrained above"),
+    })
+    .collect()
+}
+
+fn decode_finite_f32_array<const N: usize>(
     element: &[u8],
     semantic: &str,
     accessor_index: usize,
-) -> CorpusResult<[f32; 3]> {
-    let value = [
-        read_f32(element, 0)?,
-        read_f32(element, 4)?,
-        read_f32(element, 8)?,
-    ];
+) -> CorpusResult<[f32; N]> {
+    let mut value = [0.0; N];
+    for (component_index, component) in value.iter_mut().enumerate() {
+        *component = read_f32(element, component_index * 4)?;
+    }
     if value.iter().any(|component| !component.is_finite()) {
         return Err(invalid(format!(
             "{semantic} accessor {accessor_index} contains a non-finite value"
@@ -1607,27 +1614,7 @@ fn read_vec2_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<[f32; 2]>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || view.accessor_type != "VEC2" {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} accessor {accessor_index} must be FLOAT VEC2, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let values = view
-        .elements(8)?
-        .map(|element| {
-            let element = element?;
-            let value = [read_f32(element, 0)?, read_f32(element, 4)?];
-            if value.iter().any(|component| !component.is_finite()) {
-                return Err(invalid(format!(
-                    "{semantic} accessor {accessor_index} contains a non-finite value"
-                )));
-            }
-            Ok(value)
-        })
-        .collect();
-    values
+    read_f32_arrays::<2>(root, buffers, accessor_index, semantic, "VEC2")
 }
 
 fn read_vec4_f32(
@@ -1636,32 +1623,7 @@ fn read_vec4_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<[f32; 4]>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || view.accessor_type != "VEC4" {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} accessor {accessor_index} must be FLOAT VEC4, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let values = view
-        .elements(16)?
-        .map(|element| {
-            let element = element?;
-            let value = [
-                read_f32(element, 0)?,
-                read_f32(element, 4)?,
-                read_f32(element, 8)?,
-                read_f32(element, 12)?,
-            ];
-            if value.iter().any(|component| !component.is_finite()) {
-                return Err(invalid(format!(
-                    "{semantic} accessor {accessor_index} contains a non-finite value"
-                )));
-            }
-            Ok(value)
-        })
-        .collect();
-    values
+    read_f32_arrays::<4>(root, buffers, accessor_index, semantic, "VEC4")
 }
 
 fn read_joints_0(
@@ -1726,30 +1688,7 @@ fn read_mat4_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<[f32; 16]>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || view.accessor_type != "MAT4" {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} accessor {accessor_index} must be FLOAT MAT4, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let values = view
-        .elements(64)?
-        .map(|element| {
-            let element = element?;
-            let mut matrix = [0.0_f32; 16];
-            for (component_index, component) in matrix.iter_mut().enumerate() {
-                *component = read_f32(element, component_index * 4)?;
-            }
-            if matrix.iter().any(|component| !component.is_finite()) {
-                return Err(invalid(format!(
-                    "{semantic} accessor {accessor_index} contains a non-finite value"
-                )));
-            }
-            Ok(matrix)
-        })
-        .collect();
-    values
+    read_f32_arrays::<16>(root, buffers, accessor_index, semantic, "MAT4")
 }
 
 fn validate_unit_quaternions(accessor_index: usize, rotations: &[[f32; 4]]) -> CorpusResult<()> {
@@ -1773,22 +1712,31 @@ fn read_color_0(
     buffers: &[Vec<u8>],
     accessor_index: usize,
 ) -> CorpusResult<Vec<[f32; 4]>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || !matches!(view.accessor_type, "VEC3" | "VEC4") {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    if component_type != COMPONENT_F32 || !matches!(accessor_type, "VEC3" | "VEC4") {
         return Err(CorpusError::UnsupportedAccessor(format!(
             "COLOR_0 accessor {accessor_index} must be FLOAT VEC3 or VEC4, got component {} {}",
-            view.component_type, view.accessor_type
+            component_type, accessor_type
         )));
     }
-    let component_count = if view.accessor_type == "VEC3" { 3 } else { 4 };
-    let colors = view
-        .elements(component_count * 4)?
-        .map(|element| {
-            let element = element?;
-            let mut color = [0.0, 0.0, 0.0, 1.0];
-            for (component_index, component) in color.iter_mut().enumerate().take(component_count) {
-                *component = read_f32(element, component_index * 4)?;
-            }
+    let colors = if accessor_type == "VEC3" {
+        read_f32_arrays::<3>(root, buffers, accessor_index, "COLOR_0", "VEC3")?
+            .into_iter()
+            .map(|value| [value[0], value[1], value[2], 1.0])
+            .collect()
+    } else {
+        read_f32_arrays::<4>(root, buffers, accessor_index, "COLOR_0", "VEC4")?
+    };
+    colors
+        .into_iter()
+        .map(|color| {
             if color
                 .iter()
                 .any(|component| !component.is_finite() || !(0.0..=1.0).contains(component))
@@ -1799,8 +1747,7 @@ fn read_color_0(
             }
             Ok(color)
         })
-        .collect();
-    colors
+        .collect()
 }
 
 fn read_scalar_f32(
@@ -1809,27 +1756,12 @@ fn read_scalar_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<f32>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.component_type != COMPONENT_F32 || view.accessor_type != "SCALAR" {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "{semantic} accessor {accessor_index} must be FLOAT SCALAR, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let values = view
-        .elements(4)?
-        .map(|element| {
-            let value = read_f32(element?, 0)?;
-            if value.is_finite() {
-                Ok(value)
-            } else {
-                Err(invalid(format!(
-                    "{semantic} accessor {accessor_index} contains a non-finite value"
-                )))
-            }
-        })
-        .collect();
-    values
+    Ok(
+        read_f32_arrays::<1>(root, buffers, accessor_index, semantic, "SCALAR")?
+            .into_iter()
+            .map(|value| value[0])
+            .collect(),
+    )
 }
 
 fn read_indices(
@@ -2447,6 +2379,131 @@ mod tests {
 
         let values = read_vec3_f32(&root, &[bytes], 0, "POSITION").expect("sparse decode");
         assert_eq!(values, [[0.0; 3], [2.0, 3.0, 4.0], [0.0; 3]]);
+    }
+
+    #[test]
+    fn sparse_vec2_decodes_over_an_explicit_base_with_u16_index() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":24},
+                    {"buffer":0,"byteOffset":24,"byteLength":2},
+                    {"buffer":0,"byteOffset":28,"byteLength":8}
+                ],
+                "accessors":[{
+                    "bufferView":0,
+                    "componentType":5126,
+                    "count":3,
+                    "type":"VEC2",
+                    "sparse":{
+                        "count":1,
+                        "indices":{"bufferView":1,"componentType":5123},
+                        "values":{"bufferView":2}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let mut bytes = [0_u8; 36];
+        for (index, value) in [1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0].into_iter().enumerate() {
+            bytes[index * 4..index * 4 + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        bytes[24..26].copy_from_slice(&1_u16.to_le_bytes());
+        bytes[28..32].copy_from_slice(&9.0_f32.to_le_bytes());
+        bytes[32..36].copy_from_slice(&8.0_f32.to_le_bytes());
+
+        let values =
+            read_vec2_f32(&root, &[bytes.to_vec()], 0, "TEXCOORD_0").expect("sparse VEC2 decode");
+        assert_eq!(values, [[1.0, 2.0], [9.0, 8.0], [5.0, 6.0]]);
+    }
+
+    #[test]
+    fn sparse_vec4_decodes_over_implicit_zero_base_with_u32_index() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":4},
+                    {"buffer":0,"byteOffset":4,"byteLength":16}
+                ],
+                "accessors":[{
+                    "componentType":5126,
+                    "count":3,
+                    "type":"VEC4",
+                    "sparse":{
+                        "count":1,
+                        "indices":{"bufferView":0,"componentType":5125},
+                        "values":{"bufferView":1}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let mut bytes = [0_u8; 20];
+        bytes[..4].copy_from_slice(&2_u32.to_le_bytes());
+        for (index, value) in [0.0_f32, 0.0, 0.0, 1.0].into_iter().enumerate() {
+            let start = 4 + index * 4;
+            bytes[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        }
+
+        let values =
+            read_vec4_f32(&root, &[bytes.to_vec()], 0, "rotation").expect("sparse VEC4 decode");
+        assert_eq!(values, [[0.0; 4], [0.0; 4], [0.0, 0.0, 0.0, 1.0]]);
+    }
+
+    #[test]
+    fn sparse_scalar_and_mat4_use_the_same_overlay_rules() {
+        let scalar_root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteLength":1},
+                    {"buffer":0,"byteOffset":4,"byteLength":4}
+                ],
+                "accessors":[{
+                    "componentType":5126,"count":2,"type":"SCALAR",
+                    "sparse":{"count":1,"indices":{"bufferView":0,"componentType":5121},"values":{"bufferView":1}}
+                }]
+            }"#,
+        )
+        .expect("scalar fixture JSON");
+        let mut scalar_bytes = [0_u8; 8];
+        scalar_bytes[0] = 1;
+        scalar_bytes[4..8].copy_from_slice(&3.5_f32.to_le_bytes());
+        assert_eq!(
+            read_scalar_f32(&scalar_root, &[scalar_bytes.to_vec()], 0, "time")
+                .expect("sparse scalar"),
+            [0.0, 3.5]
+        );
+
+        let matrix_root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteLength":1},
+                    {"buffer":0,"byteOffset":4,"byteLength":64}
+                ],
+                "accessors":[{
+                    "componentType":5126,"count":1,"type":"MAT4",
+                    "sparse":{"count":1,"indices":{"bufferView":0,"componentType":5121},"values":{"bufferView":1}}
+                }]
+            }"#,
+        )
+        .expect("matrix fixture JSON");
+        let mut matrix_bytes = [0_u8; 68];
+        for index in 0..16 {
+            let value = if index % 5 == 0 { 1.0_f32 } else { 0.0 };
+            let start = 4 + index * 4;
+            matrix_bytes[start..start + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        let matrices = read_mat4_f32(
+            &matrix_root,
+            &[matrix_bytes.to_vec()],
+            0,
+            "inverse bind matrices",
+        )
+        .expect("sparse MAT4");
+        assert_eq!(matrices[0][0], 1.0);
+        assert_eq!(matrices[0][5], 1.0);
+        assert_eq!(matrices[0][10], 1.0);
+        assert_eq!(matrices[0][15], 1.0);
     }
 
     #[test]

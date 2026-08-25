@@ -55,7 +55,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 4 / 4 selected | **100% of expansion-v1** | Animation, skin, morph, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 44 / 44 | **100% of current tests** | 28 unit tests and 16 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 47 / 47 | **100% of current tests** | 31 unit tests and 16 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
@@ -444,7 +444,10 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Add small batches for additional sparse accessor forms.
+- [x] Add reduced-fixture coverage for additional sparse floating accessor
+      forms: `SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` share one overlay
+      implementation; unsigned-byte, unsigned-short, and unsigned-int sparse
+      index widths are exercised across implicit-zero and explicit bases.
 - [x] Add the first selected-extension policy batch: required extensions must
       also appear in `extensionsUsed`, unknown required extensions reject
       before document decoding, unknown optional extensions remain inspectable,
@@ -480,8 +483,9 @@ The following are currently unimplemented or explicitly deferred:
 
 - canonical `.gltf` and `.glb` importer semantics beyond structural corpus
   inspection;
-- sparse accessor forms beyond bounded `FLOAT VEC3` reconstruction and general
-  accessor/component combinations;
+- sparse integer attributes and sparse index accessors; bounded floating
+  `SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` reconstruction is admitted only
+  as corpus-owned source evidence;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
 - tangent and normalized-integer color streams in the imported path;
 - canonical scene and node hierarchy import;
