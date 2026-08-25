@@ -1040,9 +1040,15 @@ Acceptance criteria:
 - [x] The first intentional downstream boundary is visible in `graph.json`.
       Current cases end at provider-neutral vectors and label mesh as an
       expected non-production state; a full failure report remains pending.
-- [ ] Ordinary corpus runs do not mutate reviewed golden artifacts.
-- [ ] Golden updates are explicit and case-scoped.
-- [ ] The corpus harness contains no duplicate CGM parser or lowering logic.
+- [x] Ordinary corpus runs and read-only comparisons do not mutate reviewed
+      golden artifacts. A test snapshots reviewed bytes around both operations;
+      generated diagnostics continue to target `target/` only.
+- [x] Golden updates are explicit and case-scoped. Stable hashed case IDs map
+      to distinct reviewed directories, and only the explicit `bless`/
+      `bless-all` commands call the fixture-writing workflow.
+- [x] The corpus harness contains no duplicate CGM parser or lowering logic.
+      It consumes the `cgm-corpus` inspection and lowering APIs and projects
+      their attributed results into generic corpus reports and artifacts.
 
 ### Slice 8: Add Visual And Reference Evidence
 

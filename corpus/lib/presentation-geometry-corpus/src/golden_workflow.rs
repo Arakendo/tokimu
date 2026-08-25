@@ -23,7 +23,12 @@ fn golden_image_fingerprint_path(case_id: &str) -> PathBuf {
 }
 
 fn golden_root(case_id: &str) -> PathBuf {
-    PathBuf::from("tests/fixtures/golden/presentation-geometry").join(golden_case_key(case_id))
+    reviewed_golden_root().join(golden_case_key(case_id))
+}
+
+fn reviewed_golden_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/fixtures/golden/presentation-geometry")
 }
 
 fn golden_case_key(case_id: &str) -> String {

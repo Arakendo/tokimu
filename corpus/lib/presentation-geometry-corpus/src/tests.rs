@@ -5,7 +5,7 @@ use cgm_corpus::{
     CgmClipIndicatorResolution, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology, DecodeLimits,
     ElementSupport,
 };
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, fs};
 use ui_tools::{clip_path_to_axis_aligned_rect, tessellate_general_fill_with_rule, VectorFillRule};
 
 #[test]
@@ -148,6 +148,40 @@ fn golden_diff_reports_the_first_changed_line() {
     assert!(diff.contains("line 2"));
     assert!(diff.contains("expected: two"));
     assert!(diff.contains("actual:   changed"));
+}
+
+#[test]
+fn ordinary_execution_and_comparison_preserve_reviewed_golden_bytes() {
+    let case = CorpusCase::Synthetic(synthetic_cases()[0]);
+    let path = golden_snapshot_path(case.id());
+    let before = fs::read(&path).expect("read reviewed golden before ordinary execution");
+
+    let report = run_case(case);
+    assert!(report.passed(), "{report:#?}");
+    compare_case(case).expect("ordinary comparison should match the reviewed golden");
+
+    let after = fs::read(&path).expect("read reviewed golden after ordinary execution");
+    assert_eq!(after, before, "ordinary execution must not rewrite goldens");
+}
+
+#[test]
+fn golden_snapshot_paths_are_stable_and_case_scoped() {
+    let first = golden_snapshot_path("synthetic/convex-rectangle");
+    let second = golden_snapshot_path("synthetic/concave-notch");
+    let reviewed_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../tests/fixtures/golden/presentation-geometry");
+
+    assert_ne!(first.parent(), second.parent());
+    assert_eq!(
+        first.file_name().and_then(|name| name.to_str()),
+        Some("report.json")
+    );
+    assert_eq!(
+        second.file_name().and_then(|name| name.to_str()),
+        Some("report.json")
+    );
+    assert!(first.starts_with(&reviewed_root));
+    assert!(second.starts_with(&reviewed_root));
 }
 
 #[test]
