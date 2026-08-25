@@ -578,6 +578,12 @@ fn read_vec3_f32(
     accessor_index: usize,
     semantic: &str,
 ) -> CorpusResult<Vec<[f32; 3]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    if let Some(sparse) = accessor.get("sparse") {
+        return read_sparse_vec3_f32(root, buffers, accessor_index, semantic, accessor, sparse);
+    }
     let view = AccessorView::new(root, buffers, accessor_index)?;
     if view.component_type != COMPONENT_F32 || view.accessor_type != "VEC3" {
         return Err(CorpusError::UnsupportedAccessor(format!(
@@ -603,6 +609,189 @@ fn read_vec3_f32(
         })
         .collect();
     values
+}
+
+fn read_sparse_vec3_f32(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    accessor: &Value,
+    sparse: &Value,
+) -> CorpusResult<Vec<[f32; 3]>> {
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    if component_type != COMPONENT_F32 || accessor_type != "VEC3" {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "{semantic} sparse accessor {accessor_index} must be FLOAT VEC3, got component {component_type} {accessor_type}"
+        )));
+    }
+    let count = usize_value(accessor, "count")?;
+    let mut values = if accessor.get("bufferView").is_some() {
+        let view = AccessorView::new_allowing_sparse(root, buffers, accessor_index)?;
+        let decoded = view
+            .elements(12)?
+            .map(|element| decode_finite_vec3(element?, semantic, accessor_index))
+            .collect::<CorpusResult<Vec<_>>>()?;
+        decoded
+    } else {
+        vec![[0.0; 3]; count]
+    };
+
+    let sparse_count = usize_value(sparse, "count")?;
+    if sparse_count == 0 || sparse_count > count {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} count {sparse_count} must be between 1 and base count {count}"
+        )));
+    }
+    let indices = sparse
+        .get("indices")
+        .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no indices")))?;
+    let index_component = u32_value(indices, "componentType")?;
+    let index_size = match index_component {
+        COMPONENT_U8 => 1,
+        COMPONENT_U16 => 2,
+        COMPONENT_U32 => 4,
+        other => {
+            return Err(CorpusError::UnsupportedAccessor(format!(
+                "sparse accessor {accessor_index} indices use component type {other}; only unsigned byte, short, or int are admitted"
+            )));
+        }
+    };
+    let sparse_indices = tightly_packed_elements(
+        root,
+        buffers,
+        indices,
+        sparse_count,
+        index_size,
+        &format!("sparse accessor {accessor_index} indices"),
+    )?
+    .into_iter()
+    .map(|element| match index_size {
+        1 => Ok(u32::from(element[0])),
+        2 => Ok(u32::from(u16::from_le_bytes(
+            element.try_into().expect("sparse index width is checked"),
+        ))),
+        4 => Ok(u32::from_le_bytes(
+            element.try_into().expect("sparse index width is checked"),
+        )),
+        _ => unreachable!("sparse index width is constrained above"),
+    })
+    .collect::<CorpusResult<Vec<_>>>()?;
+    if sparse_indices.windows(2).any(|pair| pair[1] <= pair[0]) {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} indices are not strictly increasing"
+        )));
+    }
+    if let Some(index) = sparse_indices
+        .iter()
+        .copied()
+        .find(|index| *index as usize >= count)
+    {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} index {index} exceeds base count {count}"
+        )));
+    }
+
+    let sparse_values = sparse
+        .get("values")
+        .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no values")))?;
+    let replacements = tightly_packed_elements(
+        root,
+        buffers,
+        sparse_values,
+        sparse_count,
+        12,
+        &format!("sparse accessor {accessor_index} values"),
+    )?
+    .into_iter()
+    .map(|element| decode_finite_vec3(element, semantic, accessor_index))
+    .collect::<CorpusResult<Vec<_>>>()?;
+
+    for (index, replacement) in sparse_indices.into_iter().zip(replacements) {
+        values[index as usize] = replacement;
+    }
+    Ok(values)
+}
+
+fn decode_finite_vec3(
+    element: &[u8],
+    semantic: &str,
+    accessor_index: usize,
+) -> CorpusResult<[f32; 3]> {
+    let value = [
+        read_f32(element, 0)?,
+        read_f32(element, 4)?,
+        read_f32(element, 8)?,
+    ];
+    if value.iter().any(|component| !component.is_finite()) {
+        return Err(invalid(format!(
+            "{semantic} accessor {accessor_index} contains a non-finite value"
+        )));
+    }
+    Ok(value)
+}
+
+fn tightly_packed_elements<'a>(
+    root: &Value,
+    buffers: &'a [Vec<u8>],
+    descriptor: &Value,
+    count: usize,
+    element_size: usize,
+    label: &str,
+) -> CorpusResult<Vec<&'a [u8]>> {
+    let view_index = usize_value(descriptor, "bufferView")?;
+    let view = array(root, "bufferViews")?.get(view_index).ok_or_else(|| {
+        invalid(format!(
+            "{label} references missing bufferView {view_index}"
+        ))
+    })?;
+    if view.get("byteStride").is_some() {
+        return Err(invalid(format!(
+            "{label} bufferView {view_index} must be tightly packed"
+        )));
+    }
+    let buffer_index = usize_value(view, "buffer")?;
+    let bytes = buffers
+        .get(buffer_index)
+        .ok_or_else(|| invalid(format!("{label} references missing buffer {buffer_index}")))?;
+    let view_start = optional_usize(view, "byteOffset")?;
+    let view_length = usize_value(view, "byteLength")?;
+    let view_end = view_start
+        .checked_add(view_length)
+        .ok_or_else(|| range(format!("{label} bufferView range overflow")))?;
+    if view_end > bytes.len() {
+        return Err(range(format!(
+            "{label} bufferView ends at {view_end}, buffer length is {}",
+            bytes.len()
+        )));
+    }
+    let start = view_start
+        .checked_add(optional_usize(descriptor, "byteOffset")?)
+        .ok_or_else(|| range(format!("{label} offset overflow")))?;
+    let byte_length = count
+        .checked_mul(element_size)
+        .ok_or_else(|| range(format!("{label} length overflow")))?;
+    let end = start
+        .checked_add(byte_length)
+        .ok_or_else(|| range(format!("{label} range overflow")))?;
+    if end > view_end || end > bytes.len() {
+        return Err(range(format!(
+            "{label} ends at {end}, beyond bufferView end {view_end}"
+        )));
+    }
+    (0..count)
+        .map(|index| {
+            let element_start = start + index * element_size;
+            let element_end = element_start + element_size;
+            bytes
+                .get(element_start..element_end)
+                .ok_or_else(|| range(format!("{label} element {index} is out of range")))
+        })
+        .collect()
 }
 
 fn read_vec2_f32(
@@ -716,10 +905,27 @@ struct AccessorView<'a> {
 
 impl<'a> AccessorView<'a> {
     fn new(root: &'a Value, buffers: &'a [Vec<u8>], accessor_index: usize) -> CorpusResult<Self> {
+        Self::new_internal(root, buffers, accessor_index, false)
+    }
+
+    fn new_allowing_sparse(
+        root: &'a Value,
+        buffers: &'a [Vec<u8>],
+        accessor_index: usize,
+    ) -> CorpusResult<Self> {
+        Self::new_internal(root, buffers, accessor_index, true)
+    }
+
+    fn new_internal(
+        root: &'a Value,
+        buffers: &'a [Vec<u8>],
+        accessor_index: usize,
+        allow_sparse: bool,
+    ) -> CorpusResult<Self> {
         let accessor = array(root, "accessors")?
             .get(accessor_index)
             .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
-        if accessor.get("sparse").is_some() {
+        if !allow_sparse && accessor.get("sparse").is_some() {
             return Err(CorpusError::UnsupportedAccessor(format!(
                 "accessor {accessor_index} is sparse"
             )));
@@ -1004,5 +1210,125 @@ mod tests {
         assert_eq!(component_size(COMPONENT_U16).expect("UNSIGNED_SHORT"), 2);
         assert_eq!(component_size(COMPONENT_U32).expect("UNSIGNED_INT"), 4);
         assert_eq!(component_size(COMPONENT_F32).expect("FLOAT"), 4);
+    }
+
+    #[test]
+    fn sparse_vec3_decodes_over_an_implicit_zero_base() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":1},
+                    {"buffer":0,"byteOffset":4,"byteLength":12}
+                ],
+                "accessors":[{
+                    "componentType":5126,
+                    "count":3,
+                    "type":"VEC3",
+                    "sparse":{
+                        "count":1,
+                        "indices":{"bufferView":0,"componentType":5121},
+                        "values":{"bufferView":1}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let mut bytes = vec![0_u8; 16];
+        bytes[0] = 1;
+        bytes[4..8].copy_from_slice(&2.0_f32.to_le_bytes());
+        bytes[8..12].copy_from_slice(&3.0_f32.to_le_bytes());
+        bytes[12..16].copy_from_slice(&4.0_f32.to_le_bytes());
+
+        let values = read_vec3_f32(&root, &[bytes], 0, "POSITION").expect("sparse decode");
+        assert_eq!(values, [[0.0; 3], [2.0, 3.0, 4.0], [0.0; 3]]);
+    }
+
+    #[test]
+    fn sparse_vec3_rejects_non_increasing_indices() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":2},
+                    {"buffer":0,"byteOffset":4,"byteLength":24}
+                ],
+                "accessors":[{
+                    "componentType":5126,
+                    "count":3,
+                    "type":"VEC3",
+                    "sparse":{
+                        "count":2,
+                        "indices":{"bufferView":0,"componentType":5121},
+                        "values":{"bufferView":1}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let mut bytes = vec![0_u8; 28];
+        bytes[..2].copy_from_slice(&[1, 1]);
+
+        let error = read_vec3_f32(&root, &[bytes], 0, "POSITION")
+            .expect_err("duplicate sparse indices must reject");
+        assert!(matches!(error, CorpusError::InvalidDocument(_)));
+        assert!(error.to_string().contains("not strictly increasing"));
+    }
+
+    #[test]
+    fn sparse_vec3_rejects_truncated_replacement_values() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":1},
+                    {"buffer":0,"byteOffset":4,"byteLength":8}
+                ],
+                "accessors":[{
+                    "componentType":5126,
+                    "count":2,
+                    "type":"VEC3",
+                    "sparse":{
+                        "count":1,
+                        "indices":{"bufferView":0,"componentType":5121},
+                        "values":{"bufferView":1}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let bytes = vec![0_u8; 12];
+
+        let error = read_vec3_f32(&root, &[bytes], 0, "POSITION")
+            .expect_err("truncated sparse values must reject");
+        assert!(matches!(error, CorpusError::AccessorRange(_)));
+        assert!(error.to_string().contains("beyond bufferView end"));
+    }
+
+    #[test]
+    fn sparse_vec3_rejects_index_outside_base_accessor() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[
+                    {"buffer":0,"byteOffset":0,"byteLength":1},
+                    {"buffer":0,"byteOffset":4,"byteLength":12}
+                ],
+                "accessors":[{
+                    "componentType":5126,
+                    "count":2,
+                    "type":"VEC3",
+                    "sparse":{
+                        "count":1,
+                        "indices":{"bufferView":0,"componentType":5121},
+                        "values":{"bufferView":1}
+                    }
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let mut bytes = vec![0_u8; 16];
+        bytes[0] = 2;
+
+        let error = read_vec3_f32(&root, &[bytes], 0, "POSITION")
+            .expect_err("sparse index outside base count must reject");
+        assert!(matches!(error, CorpusError::InvalidDocument(_)));
+        assert!(error.to_string().contains("index 2 exceeds base count 2"));
     }
 }

@@ -311,7 +311,7 @@ fn simple_meshes_decodes_shared_mesh_instances_and_trs_translation() {
 }
 
 #[test]
-fn simple_sparse_accessor_is_structural_evidence_and_rejects_bounded_decode() {
+fn simple_sparse_accessor_reconstructs_position_overrides() {
     let root = fixture_root();
     let path = root.join("upstream/Models/SimpleSparseAccessor/glTF/SimpleSparseAccessor.gltf");
     let inspection = inspect_gltf_file(&path).expect("SimpleSparseAccessor should inspect");
@@ -328,10 +328,16 @@ fn simple_sparse_accessor_is_structural_evidence_and_rejects_bounded_decode() {
     assert_eq!(inspection.resolved_buffers[0].declared_byte_length, 284);
     assert_eq!(inspection.resolved_buffers[0].actual_byte_length, 284);
 
-    let error = decode_gltf_file(path)
-        .expect_err("sparse POSITION reconstruction is not admitted by the bounded decoder");
-    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
-    assert!(error.to_string().contains("accessor 1 is sparse"));
+    let model = decode_gltf_file(path).expect("SimpleSparseAccessor should decode");
+    assert_eq!(model.primitives.len(), 1);
+    let primitive = &model.primitives[0];
+    assert_eq!(primitive.positions.len(), 14);
+    assert_eq!(primitive.indices.len(), 36);
+    assert_eq!(primitive.bounds.min, [0.0, 0.0, 0.0]);
+    assert_eq!(primitive.bounds.max, [6.0, 4.0, 0.0]);
+    assert_eq!(primitive.positions[8], [1.0, 2.0, 0.0]);
+    assert_eq!(primitive.positions[10], [3.0, 3.0, 0.0]);
+    assert_eq!(primitive.positions[12], [5.0, 4.0, 0.0]);
 }
 
 #[test]

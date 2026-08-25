@@ -168,8 +168,8 @@ capability = [
     "external-buffer",
     "sparse-accessor-inventory",
     "sparse-position-overrides",
-    "unsupported-sparse-accessor-diagnostic",
+    "bounded-sparse-position-reconstruction",
 ]
-reason = "Exercises an independently authored sparse FLOAT VEC3 POSITION accessor with three overrides and proves that sparse reconstruction remains an explicit unsupported decoder boundary."
-expected = "source-structural-pass; bounded-decode-rejects-sparse-position-accessor"
+reason = "Exercises an independently authored sparse FLOAT VEC3 POSITION accessor with three ordered overrides and deterministic reconstruction over its base values."
+expected = "source-structural-pass; bounded-sparse-position-decode-pass"
 source_sha256 = "852cea1ab8665caca6bee912422ed246feb42819c9905ba17a542937e058825a"

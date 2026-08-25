@@ -50,18 +50,18 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
 | Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
-| Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved independently checks interleaved accessors; unsupported topology, animation, vertex-color, and sparse-accessor meaning remain explicit |
-| Variants with geometry accessors decoded | 6 / 10 selected | **60% of v1 selection** | Six cases decode; four stop at verified unsupported topology, animation, attribute, or sparse-accessor boundaries rather than silently dropping source meaning |
+| Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved independently checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; unsupported topology, animation, and vertex-color meaning remain explicit |
+| Variants with geometry accessors decoded | 7 / 10 selected | **70% of v1 selection** | Seven cases decode; three stop at verified unsupported topology, animation, or authored-attribute boundaries rather than silently dropping source meaning |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 21 / 21 | **100% of current tests** | 9 unit tests and 12 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 25 / 25 | **100% of current tests** | 13 unit tests and 12 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
 ```text
 10 source variants structurally inspected
-6 source variants decoded into corpus-owned primitive evidence
-4 source variants stop at explicit unsupported topology, animation, attribute, or sparse-accessor boundaries
+7 source variants decoded into corpus-owned primitive evidence
+3 source variants stop at explicit unsupported topology, animation, or authored-attribute boundaries
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -171,7 +171,7 @@ be verified against the pinned upstream revision before admission.
 | Binary container | GLB variant of the minimal box | GLB chunks, offsets, embedded buffer |
 | Interleaved attributes | BoxInterleaved GLB | shared buffer view, accessor offsets, and byte stride |
 | Vertex colors | BoxVertexColors GLB | authored `COLOR_0` inventory and explicit unsupported-attribute handling |
-| Sparse accessors | SimpleSparseAccessor glTF | base values, sparse overrides, and explicit unsupported reconstruction |
+| Sparse accessors | SimpleSparseAccessor glTF | base values, three ordered sparse overrides, and bounded POSITION reconstruction |
 | Texture coordinates | BoxTextured or equivalent | UV attributes and image references |
 | Multiple primitives | MeshPrimitiveModes or equivalent | primitive separation and explicit unsupported-topology evidence |
 | Shared mesh instances | SimpleMeshes | two nodes referencing one mesh and TRS transforms |
@@ -394,12 +394,12 @@ Deliverables:
       primitives.
 - [x] Decode roots, child links, TRS or matrix transforms, and world traversal.
 - [x] Validate finite values, counts, bounds, strides, and index ranges.
-- [x] Decode six selected variants; reject unsupported primitive modes,
-      animation target paths, authored attributes, and sparse accessors.
+- [x] Decode seven selected variants; reject unsupported primitive modes,
+      animation target paths, and authored attributes.
 
 Acceptance criteria:
 
-- [x] Six selected cases produce deterministic corpus-owned model evidence.
+- [x] Seven selected cases produce deterministic corpus-owned model evidence.
 - [x] Scene cycles and invalid references fail before lowering.
 - [x] glTF-native objects do not enter renderer contracts.
 
@@ -439,7 +439,7 @@ Acceptance criteria:
 Deliverables:
 
 - [ ] Add small batches for textures/materials, animation forms, skinning,
-      morph targets, sparse accessors, and selected extensions.
+      morph targets, additional sparse accessor forms, and selected extensions.
 - [ ] Add malformed, unsupported, and differential cases.
 - [ ] Record runtime, allocation, and artifact-size budgets.
 
@@ -456,7 +456,8 @@ The following are currently unimplemented or explicitly deferred:
 
 - canonical `.gltf` and `.glb` importer semantics beyond structural corpus
   inspection;
-- sparse accessors and general accessor/component combinations;
+- sparse accessor forms beyond bounded `FLOAT VEC3` reconstruction and general
+  accessor/component combinations;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
 - tangent, color, joint, and weight streams in the imported path;
 - canonical scene and node hierarchy import;
