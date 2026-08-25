@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Incubating |
 | Opened | 2026-08-03 |
-| Last reviewed | 2026-08-03 |
+| Last reviewed | 2026-08-25 |
 | Scope | Capability / backend / cross-cutting |
 | Trigger | Tokimu needs a canonical editable asset output, and Tosumu needs a demanding embedded-database consumer that can apply real corpus pressure |
 | Related ADRs | ADR-0001, ADR-0003, ADR-0005 |
@@ -372,6 +372,67 @@ The evidence does not yet establish:
 - whether portable export intentionally retains, compacts, or removes local
   history and synchronization metadata.
 
+### Cross-Importer Model Pressure
+
+A corpus-private comparison in the existing Asset Workbench consumer now
+decodes the pinned Khronos `Box.glb` and the pinned Maya 7500 binary FBX cube
+through their independent importers. It constructs no shared model object and
+compares only facts each importer already owns.
+
+| Pressure | glTF observation | FBX observation | Current finding |
+| --- | --- | --- | --- |
+| Finite indexed triangles | one primitive, 36 indices / 12 triangles | one mesh, 12 derived triangles | shared pressure exists; canonical topology is not selected |
+| Position domain | 24 `f32` primitive vertices | 8 `f64` control points | not equivalent identity or storage domains |
+| Source polygons | not retained by the bounded decoded primitive | 6 retained polygons before triangulation | polygon retention remains unresolved |
+| Normals | 24 values aligned with the primitive vertex stream | source layer with mapping/reference metadata | attribute binding semantics remain unresolved |
+| Hierarchy | 2 indexed nodes, one scene root | 1 source-ID model node | acyclic parent/child pressure is shared; identity is not |
+| Transforms | finite column-major local/world matrices; quaternion TRS input | finite local/world matrices; XYZ Euler source input | matrix observations overlap; authored transform meaning does not |
+| Coordinate convention | glTF convention is format-defined | explicit FBX axes and unit scale retained | normalization policy remains unselected |
+| Materials and animation | bounded glTF PBR/source-key evidence exists | provider-local FBX property/layer/curve evidence exists | no shared semantic interpretation is proven |
+
+The same integration test compares the pinned Khronos `RiggedSimple.glb` and
+the pinned 7500 binary FBX `max_transformed_skin` fixture without normalizing
+either provider's skin records:
+
+| Deformation pressure | glTF observation | FBX observation | Current finding |
+| --- | --- | --- | --- |
+| Geometry influence domain | 160 render-oriented vertices with fixed-width joint and weight vectors | 91 sparse cluster weights over source control points | geometry-to-joint pressure is shared; the influenced element identity is not |
+| Joint structure | 2 ordered node-index joints and one optional skeleton root | 5 source-ID limb nodes associated through 5 clusters | a joint hierarchy is observable; canonical identity and ordering are unresolved |
+| Bind evidence | 2 ordered inverse-bind matrices | per-cluster `Transform` and `TransformLink` matrices | finite bind-source evidence exists; matrix derivation and direction are not equivalent contracts |
+| Weight behavior | fixture weights are normalized over fixed-width vectors | retained sparse weights and source `Link_Mode`; summaries are observations | normalization, influence limits, and link-mode evaluation remain importer-specific |
+| Numeric domain | `f32` | `f64` | precision policy remains unselected |
+
+This second witness establishes pressure for relating geometry, influences, and
+a joint hierarchy. It does not prove a shared `Skin`, `Skeleton`, `Joint`, or
+deformation evaluator. In particular, expanding FBX control-point influences
+onto prepared vertices or reducing them to glTF-style fixed-width vectors would
+be a semantic policy decision, not lossless importer plumbing.
+
+A third comparison uses Khronos `MorphPrimitivesTest.glb` and the selected FBX
+`blender_331_static_blend_shape_7400_binary.fbx` fixture. Both relate finite
+position target values to base geometry, but their retained meanings are not
+interchangeable: glTF provides 30 explicit position deltas across two primitive
+targets with two default weights, while FBX provides 8 indexed position values
+across two shape targets and explicitly does not yet claim whether those values
+are absolute positions or deltas. FBX also retains blend-shape and channel
+identity separately. The shared pressure is therefore a relationship between
+base geometry and position targets, not a canonical morph record or evaluator.
+Vertex identity, absolute-versus-delta interpretation, default/channel weights,
+target composition, evaluation, and precision remain unresolved.
+
+This comparison establishes three reusable pressures only:
+
+1. finite indexed triangle presentation can be derived from both sources;
+2. both sources can establish an acyclic hierarchy;
+3. both sources can produce finite local and composed world transforms.
+
+It does not establish that these facts belong in one monolithic `Model`, that
+source control points and prepared primitive vertices share identity, that
+triangulation may discard authored polygons, or that one format's material,
+coordinate, animation, skin, or morph vocabulary should define Tokimu meaning.
+The evidence therefore favors studying linked semantic artifacts over assuming
+one giant canonical structure, but does not yet admit either representation.
+
 ## Disposition
 
 **Incubating.** Open a bounded `.tasset` corpus using Tokimu-owned canonical
@@ -379,6 +440,11 @@ asset semantics and a Tosumu-backed experimental adapter. Tosumu is the
 preferred first provider for this study, but neither Tosumu nor `.tasset` is
 admitted as a stable Tokimu dependency or primary output contract until the
 named round-trip, recovery, migration, and portability evidence exists.
+
+The 2026-08-25 cross-importer comparison does not change this disposition. It
+strengthens the requirement that the first `.tasset` semantic experiment keep
+source topology, prepared geometry, hierarchy, transforms, and capability
+relationships distinguishable. No provider-neutral model API is admitted.
 
 ## Consequences
 
@@ -538,6 +604,33 @@ Reopen or advance this review when one or more of these occurs:
 - Resulting ADR or documentation change: Tosumu `TOKIMU-001` marked accepted;
   this review's remaining follow-up list is now consumer-side evidence.
 
+### Cycle 4 -- 2026-08-25
+
+- Status entering review: Incubating.
+- New evidence: the GLB corpus completed bounded sparse-float decoding,
+  malformed/unsupported/differential classification, a pinned 148-model / 333-
+  variant repository inventory, and corpus-owned resource ceilings. A new
+  Asset Workbench integration test then compared real glTF and FBX cube,
+  rigged, and morph outputs without constructing a shared type.
+- Participants or reviewers: project maintainer and Codex implementation
+  assistant.
+- Findings: finite indexed triangles, acyclic hierarchy, and finite local/world
+  transforms provide shared pressure. Vertex/control-point identity, polygon
+  retention, attribute binding, coordinate normalization, numeric precision,
+  material meaning and animation remain unresolved. The
+  rigged comparison adds shared geometry-to-joint pressure while showing that
+  vertex/control-point influence domains, joint identity, fixed-width versus
+  sparse weights, link modes, bind derivation, evaluation order, and precision
+  remain unresolved. The morph comparison adds base-geometry-to-position-target
+  pressure while retaining absolute-versus-delta, weights, composition, and
+  evaluation as unresolved. Equal triangle counts and finite skin or morph
+  records do not prove one canonical mesh or deformation representation.
+- Disposition: Remain Incubating. Preserve the comparison as a falsifier for a
+  premature monolithic `CanonicalModel`; do not add a provider-neutral model API
+  until a consumer demonstrates which linked semantic artifacts it requires.
+- Resulting ADR or documentation change: AR-0011 evidence expanded; no ADR or
+  stable contract opened.
+
 ## References
 
 - `docs/Conversations/Tokimu Asset (tasset).md`
@@ -548,6 +641,9 @@ Reopen or advance this review when one or more of these occurs:
 - `docs/Conversations/Tosumu/safety-and-limits.md`
 - `docs/Architectural Reviews/AR-0006-raster-image-requirement-pipeline.md`
 - `docs/Architectural Reviews/AR-0009-resource-store-identity-and-kernel-boundary.md`
+- `corpus/consumers/aspnet-wasm-asset-workbench/engine/tests/gltf_fbx_model_pressure.rs`
+- `docs/Libraries/khronos-gltf-corpus-testing.md`
+- `docs/Libraries/fbx-corpus-testing.md`
 - `docs/ADR/ADR-0001-engine-boundaries.md`
 - `docs/ADR/ADR-0003-capability-ownership-boundary.md`
 - `docs/ADR/ADR-0005-admission-evidence-and-maintainer-exceptions.md`

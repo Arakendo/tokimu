@@ -1,0 +1,275 @@
+use std::path::{Path, PathBuf};
+
+use fbx_corpus::{
+    decode_binary_fbx_file, lower_static_geometry, resolve_morphs, resolve_skeletons,
+    resolve_skins, resolve_source_scene, resolve_transforms, FbxLimits,
+};
+use gltf_corpus::decode_glb_file;
+
+/// Cross-importer evidence deliberately compares observations without
+/// constructing a shared model type. Equal triangle counts do not erase the
+/// providers' different position, polygon, attribute, transform, or identity
+/// domains.
+#[test]
+fn cube_sources_expose_shared_pressure_without_proving_one_model_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb",
+    ))
+    .expect("pinned Khronos Box GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join("third-party/fixtures/fbx-corpus/upstream/data/maya_cube_7500_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .expect("pinned Maya cube FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_geometry =
+        lower_static_geometry(&fbx_document, &fbx_scene).expect("FBX geometry should lower");
+    let fbx_transforms =
+        resolve_transforms(&fbx_document, &fbx_scene).expect("FBX transforms should resolve");
+
+    assert_eq!(gltf.primitives.len(), 1);
+    assert_eq!(fbx_geometry.meshes.len(), 1);
+    let gltf_mesh = &gltf.primitives[0];
+    let fbx_mesh = &fbx_geometry.meshes[0];
+
+    // Both sources produce twelve finite triangles, establishing shared
+    // indexed-triangle pressure without implying equivalent source topology.
+    assert_eq!(gltf_mesh.indices.len() / 3, 12);
+    assert_eq!(fbx_mesh.triangles.len(), 12);
+    assert!(gltf_mesh
+        .positions
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite()));
+    assert!(fbx_mesh
+        .control_points
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite()));
+
+    // glTF has a render-oriented per-primitive vertex stream with duplicated
+    // cube positions. FBX retains control points and polygon topology before
+    // triangulation. A canonical `vertices` field would already choose sides.
+    assert_eq!(gltf_mesh.positions.len(), 24);
+    assert_eq!(fbx_mesh.control_points.len(), 8);
+    assert_eq!(fbx_mesh.polygons.len(), 6);
+    assert_eq!(gltf_mesh.normals.len(), 24);
+    assert!(fbx_mesh.normal_layer.is_some());
+
+    // Both importers establish hierarchy and finite local/world transforms,
+    // but their source identities and transform vocabularies remain distinct.
+    assert_eq!(gltf.scenes.len(), 1);
+    assert_eq!(gltf.scenes[0].roots.len(), 1);
+    assert_eq!(gltf.nodes.len(), 2);
+    assert_eq!(fbx_scene.nodes.len(), 1);
+    assert_eq!(fbx_transforms.nodes.len(), 1);
+    assert!(gltf.nodes[0]
+        .local_transform
+        .iter()
+        .all(|value| value.is_finite()));
+    assert!(fbx_transforms.nodes[0]
+        .world_matrix
+        .iter()
+        .all(|value| value.is_finite()));
+    assert!(fbx_transforms.axes.up_axis.is_some());
+    assert!(fbx_transforms.axes.unit_scale_factor.is_some());
+
+    println!(
+        "cross-importer model pressure: gltf=[nodes:{},primitives:{},positions:{},triangles:{}]; fbx=[nodes:{},meshes:{},control-points:{},polygons:{},triangles:{}]; shared=[finite-indexed-triangles,hierarchy,local-world-transform]; unresolved=[identity,vertex-domain,polygon-retention,attribute-binding,coordinate-convention,precision,material,animation]; authority=corpus-private-comparison-not-canonical-model-contract",
+        gltf.nodes.len(),
+        gltf.primitives.len(),
+        gltf_mesh.positions.len(),
+        gltf_mesh.indices.len() / 3,
+        fbx_scene.nodes.len(),
+        fbx_geometry.meshes.len(),
+        fbx_mesh.control_points.len(),
+        fbx_mesh.polygons.len(),
+        fbx_mesh.triangles.len(),
+    );
+}
+
+/// Skinning is compared as source evidence, not normalized into a shared
+/// skeleton or deformation artifact. The fixtures establish common pressure
+/// for geometry-to-joint influence relationships while retaining materially
+/// different vertex, bind, weight, and evaluation domains.
+#[test]
+fn rigged_sources_expose_deformation_pressure_without_proving_one_skin_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/RiggedSimple/glTF-Binary/RiggedSimple.glb",
+    ))
+    .expect("pinned Khronos RiggedSimple GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/max_transformed_skin_7500_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned transformed-skin FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_geometry =
+        lower_static_geometry(&fbx_document, &fbx_scene).expect("FBX geometry should lower");
+    let fbx_skins =
+        resolve_skins(&fbx_document, &fbx_scene, &fbx_geometry).expect("FBX skins should resolve");
+    let fbx_skeletons =
+        resolve_skeletons(&fbx_scene, &fbx_skins).expect("FBX skeletons should resolve");
+
+    assert_eq!(gltf.skins.len(), 1);
+    assert_eq!(gltf.primitives.len(), 1);
+    let gltf_skin = &gltf.skins[0];
+    let gltf_primitive = &gltf.primitives[0];
+    assert_eq!(
+        gltf_primitive.joints_0.len(),
+        gltf_primitive.positions.len()
+    );
+    assert_eq!(
+        gltf_primitive.weights_0.len(),
+        gltf_primitive.positions.len()
+    );
+    assert_eq!(
+        gltf_skin.inverse_bind_matrices.len(),
+        gltf_skin.joints.len()
+    );
+    assert!(gltf_primitive
+        .weights_0
+        .iter()
+        .flatten()
+        .all(|weight| weight.is_finite() && *weight >= 0.0));
+    assert!(gltf_skin
+        .inverse_bind_matrices
+        .iter()
+        .flatten()
+        .all(|component| component.is_finite()));
+
+    assert!(!fbx_skins.skins.is_empty());
+    assert!(!fbx_skins.clusters.is_empty());
+    assert!(!fbx_skeletons.joints.is_empty());
+    assert!(fbx_skins.clusters.iter().all(|cluster| {
+        cluster.control_point_indices.len() == cluster.weights.len()
+            && !cluster.control_point_indices.is_empty()
+            && cluster
+                .weights
+                .iter()
+                .all(|weight| weight.is_finite() && *weight >= 0.0)
+            && cluster
+                .transform
+                .iter()
+                .all(|component| component.is_finite())
+            && cluster
+                .transform_link
+                .iter()
+                .all(|component| component.is_finite())
+    }));
+    assert!(fbx_skeletons
+        .joints
+        .iter()
+        .any(|joint| !joint.cluster_ids.is_empty()));
+
+    // Both sources connect finite geometry weights to joint hierarchies, but
+    // glTF stores fixed-width influences over a render-oriented vertex stream
+    // and ordered inverse-bind matrices. FBX retains sparse clusters over
+    // control points, two source matrices, and source link modes. Converting
+    // either into the other would choose unreviewed canonical semantics.
+    println!(
+        "cross-importer deformation pressure: gltf=[skins:{},joints:{},vertex-influences:{},inverse-bind-matrices:{}]; fbx=[skins:{},clusters:{},joints:{},cluster-influences:{}]; shared=[finite-geometry-weights,joint-hierarchy,bind-source-evidence]; unresolved=[vertex-domain,joint-identity,influence-width,weight-normalization,link-mode,bind-derivation,evaluation-order,precision]; authority=corpus-private-comparison-not-canonical-skin-contract",
+        gltf.skins.len(),
+        gltf_skin.joints.len(),
+        gltf_primitive.weights_0.len(),
+        gltf_skin.inverse_bind_matrices.len(),
+        fbx_skins.skins.len(),
+        fbx_skins.clusters.len(),
+        fbx_skeletons.joints.len(),
+        fbx_skins
+            .clusters
+            .iter()
+            .map(|cluster| cluster.weights.len())
+            .sum::<usize>(),
+    );
+}
+
+/// Morph records are retained in their provider-owned domains. This comparison
+/// establishes pressure for base-geometry-to-target relationships without
+/// interpreting FBX position values as deltas or defining shared weight and
+/// evaluation behavior.
+#[test]
+fn morph_sources_expose_target_pressure_without_proving_one_morph_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb",
+    ))
+    .expect("pinned Khronos MorphPrimitivesTest GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/blender_331_static_blend_shape_7400_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned static blend-shape FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_geometry =
+        lower_static_geometry(&fbx_document, &fbx_scene).expect("FBX geometry should lower");
+    let fbx_morphs = resolve_morphs(&fbx_document, &fbx_scene, &fbx_geometry)
+        .expect("FBX morphs should resolve");
+
+    assert_eq!(gltf.primitives.len(), 2);
+    assert!(gltf.primitives.iter().all(|primitive| {
+        primitive.morph_targets.len() == 1
+            && primitive.morph_default_weights.len() == 1
+            && primitive.morph_targets[0].position_deltas.len() == primitive.positions.len()
+            && primitive.morph_targets[0]
+                .position_deltas
+                .iter()
+                .flatten()
+                .all(|component| component.is_finite())
+    }));
+
+    assert!(!fbx_morphs.blend_shapes.is_empty());
+    assert!(!fbx_morphs.channels.is_empty());
+    assert!(!fbx_morphs.targets.is_empty());
+    assert!(fbx_morphs.targets.iter().all(|target| {
+        target.control_point_indices.len() == target.position_values.len()
+            && !target.control_point_indices.is_empty()
+            && target
+                .position_values
+                .iter()
+                .flatten()
+                .all(|component| component.is_finite())
+    }));
+
+    let gltf_target_values = gltf
+        .primitives
+        .iter()
+        .flat_map(|primitive| &primitive.morph_targets)
+        .map(|target| target.position_deltas.len())
+        .sum::<usize>();
+    let fbx_target_values = fbx_morphs
+        .targets
+        .iter()
+        .map(|target| target.position_values.len())
+        .sum::<usize>();
+    println!(
+        "cross-importer morph pressure: gltf=[primitives:{},targets:{},target-position-deltas:{},default-weights:{}]; fbx=[blend-shapes:{},channels:{},targets:{},indexed-position-values:{}]; shared=[base-geometry-to-position-target-relationship,finite-target-values]; unresolved=[vertex-domain,absolute-versus-delta,default-weight,channel-weight,evaluation,composition,precision]; authority=corpus-private-comparison-not-canonical-morph-contract",
+        gltf.primitives.len(),
+        gltf.primitives
+            .iter()
+            .map(|primitive| primitive.morph_targets.len())
+            .sum::<usize>(),
+        gltf_target_values,
+        gltf.primitives
+            .iter()
+            .map(|primitive| primitive.morph_default_weights.len())
+            .sum::<usize>(),
+        fbx_morphs.blend_shapes.len(),
+        fbx_morphs.channels.len(),
+        fbx_morphs.targets.len(),
+        fbx_target_values,
+    );
+}
+
+fn repository_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../..")
+        .canonicalize()
+        .expect("workspace root")
+}
