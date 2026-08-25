@@ -1,0 +1,59 @@
+selection = "diagnostic-v1"
+suite = "Tokimu reduced glTF diagnostic and differential evidence"
+authority = "local-reduced-and-pinned-upstream-test-registration"
+
+[[case]]
+id = "malformed-glb-magic"
+kind = "malformed"
+feature = "GLB magic validation"
+stage = "container"
+expected = "reject"
+witness = "glb::tests::rejects_non_glb_magic"
+
+[[case]]
+id = "malformed-glb-declared-length"
+kind = "malformed"
+feature = "GLB declared-length validation"
+stage = "container"
+expected = "reject"
+witness = "glb::tests::rejects_declared_length_mismatch"
+
+[[case]]
+id = "malformed-accessor-range"
+kind = "malformed"
+feature = "accessor buffer-view containment"
+stage = "accessor-decode"
+expected = "reject"
+witness = "decode::tests::rejects_accessor_that_exceeds_its_buffer_view"
+
+[[case]]
+id = "unsupported-required-extension"
+kind = "unsupported"
+feature = "required extension negotiation"
+stage = "extension-negotiation"
+expected = "reject"
+witness = "decode::tests::rejects_unknown_required_extension_before_document_decode"
+
+[[case]]
+id = "unsupported-sparse-integer-attribute"
+kind = "unsupported"
+feature = "sparse integer attribute"
+stage = "accessor-decode"
+expected = "reject"
+witness = "decode::tests::sparse_integer_joint_attribute_stops_at_accessor_decode"
+
+[[case]]
+id = "unsupported-sparse-index-accessor"
+kind = "unsupported"
+feature = "sparse primitive index accessor"
+stage = "accessor-decode"
+expected = "reject"
+witness = "decode::tests::sparse_index_accessor_stops_at_accessor_decode"
+
+[[case]]
+id = "differential-box-interleaved"
+kind = "differential"
+feature = "interleaved versus tightly packed accessor decoding"
+stage = "accessor-decode"
+expected = "equal"
+witness = "khronos_selection::box_interleaved_glb_decodes_strided_positions_normals_and_indices"

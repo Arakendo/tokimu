@@ -1,5 +1,18 @@
 use std::path::PathBuf;
 
+/// The importer-owned boundary at which a corpus operation stopped.
+///
+/// These stages classify diagnostics for corpus evidence. They do not admit a
+/// general Tokimu asset-pipeline stage model.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CorpusDiagnosticStage {
+    Container,
+    SourceDocument,
+    ExtensionNegotiation,
+    ExternalBuffer,
+    AccessorDecode,
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum CorpusError {
     #[error("failed to read {path}: {source}")]
@@ -35,4 +48,63 @@ pub enum CorpusError {
     },
 }
 
+impl CorpusError {
+    #[must_use]
+    pub const fn diagnostic_stage(&self) -> CorpusDiagnosticStage {
+        match self {
+            Self::InvalidGlb(_) => CorpusDiagnosticStage::Container,
+            Self::Json(_) | Self::InvalidDocument(_) | Self::UnsupportedVersion(_) => {
+                CorpusDiagnosticStage::SourceDocument
+            }
+            Self::UnsupportedRequiredExtension(_) => CorpusDiagnosticStage::ExtensionNegotiation,
+            Self::Read { .. }
+            | Self::UnsupportedBufferUri(_)
+            | Self::MissingBuffer(_)
+            | Self::ShortBuffer { .. } => CorpusDiagnosticStage::ExternalBuffer,
+            Self::UnsupportedAccessor(_) | Self::AccessorRange(_) => {
+                CorpusDiagnosticStage::AccessorDecode
+            }
+        }
+    }
+}
+
 pub type CorpusResult<T> = Result<T, CorpusError>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_error_family_has_an_importer_owned_diagnostic_stage() {
+        let cases = [
+            (
+                CorpusError::InvalidGlb(String::new()),
+                CorpusDiagnosticStage::Container,
+            ),
+            (
+                CorpusError::InvalidDocument(String::new()),
+                CorpusDiagnosticStage::SourceDocument,
+            ),
+            (
+                CorpusError::UnsupportedRequiredExtension(String::new()),
+                CorpusDiagnosticStage::ExtensionNegotiation,
+            ),
+            (
+                CorpusError::MissingBuffer(PathBuf::new()),
+                CorpusDiagnosticStage::ExternalBuffer,
+            ),
+            (
+                CorpusError::UnsupportedAccessor(String::new()),
+                CorpusDiagnosticStage::AccessorDecode,
+            ),
+            (
+                CorpusError::AccessorRange(String::new()),
+                CorpusDiagnosticStage::AccessorDecode,
+            ),
+        ];
+
+        for (error, expected) in cases {
+            assert_eq!(error.diagnostic_stage(), expected);
+        }
+    }
+}

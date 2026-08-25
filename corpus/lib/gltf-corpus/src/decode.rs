@@ -2594,4 +2594,62 @@ mod tests {
         assert!(matches!(error, CorpusError::InvalidDocument(_)));
         assert!(error.to_string().contains("index 2 exceeds base count 2"));
     }
+
+    #[test]
+    fn sparse_integer_joint_attribute_stops_at_accessor_decode() {
+        let root = serde_json::json!({
+            "accessors": [{
+                "bufferView": 0,
+                "componentType": COMPONENT_U8,
+                "count": 1,
+                "type": "VEC4",
+                "sparse": {
+                    "count": 1,
+                    "indices": { "bufferView": 1, "componentType": COMPONENT_U8 },
+                    "values": { "bufferView": 2 }
+                }
+            }],
+            "bufferViews": [
+                { "buffer": 0, "byteLength": 4 },
+                { "buffer": 0, "byteOffset": 4, "byteLength": 1 },
+                { "buffer": 0, "byteOffset": 5, "byteLength": 4 }
+            ]
+        });
+        let buffers = vec![vec![0_u8; 9]];
+
+        let error = read_joints_0(&root, &buffers, 0)
+            .expect_err("sparse integer attributes remain outside the bounded profile");
+        assert!(
+            matches!(error, CorpusError::UnsupportedAccessor(message) if message.contains("accessor 0 is sparse"))
+        );
+    }
+
+    #[test]
+    fn sparse_index_accessor_stops_at_accessor_decode() {
+        let root = serde_json::json!({
+            "accessors": [{
+                "bufferView": 0,
+                "componentType": COMPONENT_U16,
+                "count": 3,
+                "type": "SCALAR",
+                "sparse": {
+                    "count": 1,
+                    "indices": { "bufferView": 1, "componentType": COMPONENT_U8 },
+                    "values": { "bufferView": 2 }
+                }
+            }],
+            "bufferViews": [
+                { "buffer": 0, "byteLength": 6 },
+                { "buffer": 0, "byteOffset": 6, "byteLength": 1 },
+                { "buffer": 0, "byteOffset": 7, "byteLength": 2 }
+            ]
+        });
+        let buffers = vec![vec![0_u8; 9]];
+
+        let error = read_indices(&root, &buffers, 0)
+            .expect_err("sparse primitive indices remain outside the bounded profile");
+        assert!(
+            matches!(error, CorpusError::UnsupportedAccessor(message) if message.contains("accessor 0 is sparse"))
+        );
+    }
 }

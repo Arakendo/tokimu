@@ -79,6 +79,13 @@ unsigned-short, and unsigned-int sparse indices over both implicit-zero and
 explicit base storage. Sparse integer attributes and sparse index accessors
 remain unsupported.
 
+`diagnostic-v1.toml` separately registers seven reduced or test-correlated
+diagnostic witnesses: three malformed-input rejections, three unsupported
+boundaries, and one exact differential comparison. Each record is filterable
+by evidence kind, importer-owned stop stage, and expected outcome. These test
+witnesses are not upstream source variants and do not enter either coverage
+denominator.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |

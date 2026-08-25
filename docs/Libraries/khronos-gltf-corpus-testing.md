@@ -467,13 +467,19 @@ Deliverables:
       `MorphPrimitivesTest.glb` preserves POSITION deltas independently for
       two primitives and validates their shared mesh-level default weight
       arity without admitting deformation execution.
-- [ ] Add malformed, unsupported, and differential cases.
+- [x] Add the first explicitly registered malformed, unsupported, and
+      differential batch. `diagnostic-v1.toml` keeps reduced test witnesses
+      separate from pinned upstream coverage, assigns every case an
+      importer-owned diagnostic stage, and records expected rejection or exact
+      equality.
 - [ ] Record runtime, allocation, and artifact-size budgets.
 
 Acceptance criteria:
 
-- [ ] Every batch has a named feature and owning diagnostic stage.
-- [ ] Unsupported cases remain visible and filterable.
+- [x] Every admitted and reduced diagnostic batch has a named feature and
+      owning importer stage.
+- [x] Unsupported cases remain visible and filterable by `kind`, `stage`, and
+      `expected` in `diagnostic-v1.toml`.
 - [ ] Passing counts are not substituted for pinned-revision coverage.
 - [ ] Structural validation remains headless and deterministic.
 
@@ -504,6 +510,15 @@ The following are currently unimplemented or explicitly deferred:
 
 Unsupported features should stop at a structured diagnostic boundary. They
 must not silently disappear while the case is reported as passing.
+
+`CorpusDiagnosticStage` names the corpus-owned stop boundaries: container,
+source document, extension negotiation, external buffer acquisition, and
+accessor decode. This is diagnostic classification for this importer study,
+not a shared Tokimu asset-pipeline stage contract. The reduced diagnostic
+manifest registers malformed GLB framing and accessor ranges, unsupported
+required extensions and sparse integer/index accessors, and the exact
+Box/BoxInterleaved differential witness. Reduced cases do not change the
+pinned Khronos variant or logical-model denominators.
 
 ## How To Expand The Corpus
 

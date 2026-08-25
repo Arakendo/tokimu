@@ -11,10 +11,46 @@ $manifestPaths = @(
     (Join-Path $fixtureRoot "selected\selection-v1.toml"),
     (Join-Path $fixtureRoot "selected\expansion-v1.toml")
 )
+$diagnosticManifestPath = Join-Path $fixtureRoot "selected\diagnostic-v1.toml"
 
-foreach ($required in @($provenancePath) + $manifestPaths) {
+foreach ($required in @($provenancePath) + $manifestPaths + @($diagnosticManifestPath)) {
     if (-not (Test-Path -LiteralPath $required)) {
         throw "Missing Khronos glTF corpus input: $required"
+    }
+}
+
+$diagnosticManifest = Get-Content -LiteralPath $diagnosticManifestPath -Raw
+$diagnosticCases = [regex]::Matches(
+    $diagnosticManifest,
+    '(?ms)^\[\[case\]\]\s*(.*?)(?=^\[\[case\]\]|\z)'
+)
+if ($diagnosticCases.Count -eq 0) {
+    throw "Diagnostic manifest contains no cases: $diagnosticManifestPath"
+}
+$diagnosticIds = @{}
+foreach ($diagnosticCase in $diagnosticCases) {
+    $caseText = $diagnosticCase.Groups[1].Value
+    $id = [regex]::Match($caseText, '(?m)^id\s*=\s*"([^"]+)"').Groups[1].Value
+    $kind = [regex]::Match($caseText, '(?m)^kind\s*=\s*"([^"]+)"').Groups[1].Value
+    $feature = [regex]::Match($caseText, '(?m)^feature\s*=\s*"([^"]+)"').Groups[1].Value
+    $stage = [regex]::Match($caseText, '(?m)^stage\s*=\s*"([^"]+)"').Groups[1].Value
+    $expected = [regex]::Match($caseText, '(?m)^expected\s*=\s*"([^"]+)"').Groups[1].Value
+    $witness = [regex]::Match($caseText, '(?m)^witness\s*=\s*"([^"]+)"').Groups[1].Value
+    if (-not $id -or -not $kind -or -not $feature -or -not $stage -or -not $expected -or -not $witness) {
+        throw "Diagnostic case is missing required metadata: $caseText"
+    }
+    if ($diagnosticIds.ContainsKey($id)) {
+        throw "Duplicate diagnostic case id: $id"
+    }
+    $diagnosticIds[$id] = $true
+    if ($kind -notin @("malformed", "unsupported", "differential")) {
+        throw "Diagnostic case $id has unknown kind: $kind"
+    }
+    if ($stage -notin @("container", "source-document", "extension-negotiation", "external-buffer", "accessor-decode")) {
+        throw "Diagnostic case $id has unknown stage: $stage"
+    }
+    if ($expected -notin @("reject", "equal")) {
+        throw "Diagnostic case $id has unknown expected result: $expected"
     }
 }
 
@@ -113,3 +149,4 @@ Write-Host "  revision: $revision"
 Write-Host "  manifests: $($manifestPaths.Count)"
 Write-Host "  selected cases: $($caseMatches.Count)"
 Write-Host "  logical models: $($logicalModels.Count)"
+Write-Host "  reduced diagnostic cases: $($diagnosticCases.Count)"

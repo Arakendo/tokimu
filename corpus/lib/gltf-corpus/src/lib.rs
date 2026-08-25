@@ -20,7 +20,7 @@ pub use decode::{
     DecodedModel, DecodedMorphTarget, DecodedPrimitive, DecodedRotationChannel, DecodedSampler,
     DecodedScaleChannel, DecodedSkin, DecodedTexture, DecodedTranslationChannel, PrimitiveLocation,
 };
-pub use error::{CorpusError, CorpusResult};
+pub use error::{CorpusDiagnosticStage, CorpusError, CorpusResult};
 pub use glb::{inspect_glb, inspect_glb_file, GlbChunk, GlbChunkKind, GlbInspection};
 pub use gltf::{
     inspect_gltf, inspect_gltf_file, BufferReference, GltfInspection, ImageReference,
