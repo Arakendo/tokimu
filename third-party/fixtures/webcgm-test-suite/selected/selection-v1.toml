@@ -380,6 +380,18 @@ reason = "Default-value control: retain the initial untouched polyline, polymark
 expected = "source-only-default-values-boundary"
 
 [[case]]
+id = "MDRTST01"
+source = "static10/MDRTST01.cgm"
+source_sha256 = "5f39ba4967a1638482b1175babfc74bfcda5b7318b6648819f2508155fe51ed8"
+reference_image = "static10/images/MDRTST01.png"
+reference_sha256 = "51d0afc58b7d5f4327be0fca1986000a7c41bea10db83b3fd8c6f6b6eec4ff24"
+encoding = "binary"
+profile = "WebCGM 1.0"
+capability = ["metafile-defaults-replacement", "default-state", "source-boundary"]
+reason = "Metafile defaults-replacement control: preserve the source element as a deferred diagnostic and do not apply inherited style behavior until an importer-owned default-replacement policy is deliberately admitted."
+expected = "source-only-metafile-defaults-replacement-boundary"
+
+[[case]]
 id = "LINCAP01"
 source = "static10/LINCAP01.cgm"
 source_sha256 = "dbd3339b48fb6d73b5819a2fd0d653a05d222794c2c7350ef337334c0a9494b8"

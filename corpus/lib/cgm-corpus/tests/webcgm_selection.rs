@@ -57,6 +57,7 @@ const SELECTED_CASES: &[&str] = &[
     "COLTAB01.cgm",
     "SCLMOD01.cgm",
     "DEFVAL01.cgm",
+    "MDRTST01.cgm",
     "LINCAP01.cgm",
     "LNJOIN01.cgm",
     "CLIPNG01.cgm",
@@ -1733,6 +1734,23 @@ fn default_values_control_preserves_raw_absence_without_device_default_realizati
     assert!(picture.primitives[3..]
         .iter()
         .all(|primitive| primitive.attribute_count >= 3));
+}
+
+#[test]
+fn metafile_defaults_replacement_control_remains_a_deferred_source_boundary() {
+    let inspection = inspect_binary_cgm_file(fixture("MDRTST01.cgm"), DecodeLimits::default())
+        .expect("MDRTST01 should inspect without applying defaults replacement");
+    assert!(inspection.elements.iter().any(|element| {
+        element.class == 1 && element.id == 12 && element.support == ElementSupport::Unsupported
+    }));
+    assert!(inspection
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.class == 1 && diagnostic.id == 12));
+    assert!(inspection.pictures[0]
+        .primitives
+        .iter()
+        .any(|primitive| matches!(primitive.kind, CgmPrimitiveKind::Polymarker { .. })));
 }
 
 #[test]

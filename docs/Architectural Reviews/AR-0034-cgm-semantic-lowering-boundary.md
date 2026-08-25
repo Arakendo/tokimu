@@ -482,6 +482,19 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
 
+### Cycle 17 -- 2026-08-24
+
+- Status entering review: Closed -- No Change.
+- New evidence: `MDRTST01` contains a real CGM `METAFILE DEFAULTS
+  REPLACEMENT` element followed by a polymarker witness.
+- Findings: the element is retained as an explicit deferred importer diagnostic;
+  applying inherited source defaults would require a deliberately selected
+  CGM importer policy and is not made generic presentation meaning.
+- Disposition: Closed -- No Change. No default-replacement execution is
+  admitted.
+- Resulting ADR or documentation change:
+  `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
