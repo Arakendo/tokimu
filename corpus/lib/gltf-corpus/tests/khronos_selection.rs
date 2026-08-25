@@ -1,8 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use gltf_corpus::{
-    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, CorpusError,
-    GlbChunkKind,
+    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, GlbChunkKind,
 };
 
 #[test]
@@ -108,7 +107,7 @@ fn box_positions_normals_and_indices_decode() {
 }
 
 #[test]
-fn box_animated_glb_preserves_animation_inventory_and_rejects_rotation() {
+fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb");
     let inspection = inspect_glb_file(&path).expect("BoxAnimated should inspect");
@@ -126,12 +125,33 @@ fn box_animated_glb_preserves_animation_inventory_and_rejects_rotation() {
     assert_eq!(inspection.summary.accessors, 10);
     assert_eq!(inspection.summary.buffer_views, 5);
 
-    let error = decode_glb_file(path)
-        .expect_err("rotation must not silently disappear from a translation-only decoder");
-    assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
-    assert!(error.to_string().contains("animation 0 channel 0"));
-    assert!(error.to_string().contains("targets `rotation`"));
-    assert!(error.to_string().contains("only translation is admitted"));
+    let model = decode_glb_file(path).expect("BoxAnimated should decode");
+    assert_eq!(model.primitives.len(), 2);
+    assert_eq!(model.primitives[0].positions.len(), 96);
+    assert_eq!(model.primitives[0].indices.len(), 186);
+    assert_eq!(model.primitives[1].positions.len(), 224);
+    assert_eq!(model.primitives[1].indices.len(), 576);
+    assert_eq!(model.animations.len(), 1);
+    let animation = &model.animations[0];
+    assert_eq!(animation.rotation_channels.len(), 1);
+    assert_eq!(animation.channels.len(), 1);
+
+    let rotation = &animation.rotation_channels[0];
+    assert_eq!(rotation.node, 2);
+    assert_eq!(rotation.times, [1.25, 2.5]);
+    assert_eq!(rotation.rotations.len(), 2);
+    assert!(rotation.rotations.iter().all(|quaternion| {
+        let length_squared = quaternion
+            .iter()
+            .map(|component| component * component)
+            .sum::<f32>();
+        (length_squared - 1.0).abs() <= 1.0e-4
+    }));
+
+    let translation = &animation.channels[0];
+    assert_eq!(translation.node, 0);
+    assert_eq!(translation.times, [0.0, 1.25, 2.5, 3.70833]);
+    assert_eq!(translation.translations.len(), 4);
 }
 
 #[test]

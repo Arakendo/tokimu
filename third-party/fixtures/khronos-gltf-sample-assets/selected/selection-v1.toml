@@ -36,10 +36,10 @@ capability = [
     "animation-inventory",
     "linear-rotation-channel",
     "linear-translation-channel",
-    "unsupported-animation-path-diagnostic",
+    "unit-quaternion-validation",
 ]
-reason = "Exercises an independently authored ordered rotation-plus-translation animation and proves that the translation-only decoder rejects the first unsupported rotation channel explicitly."
-expected = "source-structural-pass; translation-only-decode-rejects-first-unsupported-rotation"
+reason = "Exercises independently authored LINEAR rotation and translation channels, including nonnegative ordered times and unit-quaternion validation, without promoting importer evidence into runtime sampling semantics."
+expected = "source-structural-pass; bounded-linear-rotation-and-translation-decode-pass"
 source_sha256 = "ad0d18d9a21df0d7c2bd3890e60ce69d60d39a55d9b82bacea7e77ac9e583839"
 
 [[case]]

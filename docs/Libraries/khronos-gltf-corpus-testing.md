@@ -51,17 +51,17 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
 | Logical upstream models represented | 10 | Denominator inventory pending | `Triangle`, `Box`, `BoxAnimated`, `BoxInterleaved`, `BoxVertexColors`, `BoxTextured`, `MeshPrimitiveModes`, `MultipleScenes`, `SimpleMeshes`, and `SimpleSparseAccessor` are registered |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
-| Variants with geometry accessors decoded | 9 / 10 selected | **90% of v1 selection** | Nine cases decode; BoxAnimated stops at a verified unsupported rotation-animation boundary rather than silently dropping source meaning |
+| Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Focused `gltf-corpus` tests | 28 / 28 | **100% of current tests** | 16 unit tests and 12 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 30 / 30 | **100% of current tests** | 18 unit tests and 12 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
 ```text
 10 source variants structurally inspected
-9 source variants decoded into corpus-owned primitive evidence
-1 source variant stops at an explicit unsupported rotation-animation boundary
+10 source variants decoded into corpus-owned primitive evidence
+0 selected source variants stop before bounded decode
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
@@ -395,12 +395,12 @@ Deliverables:
       primitives.
 - [x] Decode roots, child links, TRS or matrix transforms, and world traversal.
 - [x] Validate finite values, counts, bounds, strides, and index ranges.
-- [x] Decode nine selected variants and preserve all core primitive modes;
-      reject unsupported animation target paths.
+- [x] Decode all ten selected variants, preserve all core primitive modes, and
+      retain bounded LINEAR translation and rotation channels.
 
 Acceptance criteria:
 
-- [x] Nine selected cases produce deterministic corpus-owned model evidence.
+- [x] All ten selected cases produce deterministic corpus-owned model evidence.
 - [x] Scene cycles and invalid references fail before lowering.
 - [x] glTF-native objects do not enter renderer contracts.
 
@@ -464,8 +464,8 @@ The following are currently unimplemented or explicitly deferred:
   path;
 - canonical scene and node hierarchy import;
 - material, texture, sampler, and image import;
-- rotation, scale, weights, cubic interpolation, skeleton, skinning, and
-  morph-target import beyond the admitted linear translation-track evidence;
+- scale, weights, step/cubic interpolation, skeleton, skinning, and
+  morph-target import beyond the admitted linear translation/rotation evidence;
 - cameras and lights from glTF;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;

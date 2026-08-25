@@ -44,9 +44,9 @@ pub struct DecodedPrimitive {
 
 /// A bounded glTF animation profile retained as importer evidence.
 ///
-/// The current corpus admits finite, monotonically ordered translation keys.
-/// Rotation, scale, weights, and interpolation modes beyond linear remain
-/// explicit future work.
+/// The current corpus admits finite, monotonically ordered translation and
+/// unit-quaternion rotation keys with LINEAR source interpolation. Sampling,
+/// scale, weights, and other interpolation modes remain explicit future work.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DecodedTranslationChannel {
     pub node: usize,
@@ -55,9 +55,18 @@ pub struct DecodedTranslationChannel {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedRotationChannel {
+    pub node: usize,
+    pub times: Vec<f32>,
+    /// Source XYZW unit quaternions. Sampling remains outside the importer.
+    pub rotations: Vec<[f32; 4]>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DecodedAnimation {
     pub name: Option<String>,
     pub channels: Vec<DecodedTranslationChannel>,
+    pub rotation_channels: Vec<DecodedRotationChannel>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -245,7 +254,7 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         }
     }
 
-    let animations = decode_translation_animations(root, buffers, nodes.len())?;
+    let animations = decode_animations(root, buffers, nodes.len())?;
 
     Ok(DecodedModel {
         summary,
@@ -274,7 +283,7 @@ fn validate_primitive_element_count(mode: u32, count: usize) -> CorpusResult<()>
     }
 }
 
-fn decode_translation_animations(
+fn decode_animations(
     root: &Value,
     buffers: &[Vec<u8>],
     node_count: usize,
@@ -288,67 +297,136 @@ fn decode_translation_animations(
         .enumerate()
         .map(|(animation_index, animation)| {
             let samplers = array(animation, "samplers")?;
-            let channels = array(animation, "channels")?
-                .iter()
-                .enumerate()
-                .map(|(channel_index, channel)| {
-                    let target = channel.get("target").and_then(Value::as_object).ok_or_else(|| {
-                        invalid(format!("animation {animation_index} channel {channel_index} has no target"))
+            let mut channels = Vec::new();
+            let mut rotation_channels = Vec::new();
+            for (channel_index, channel) in array(animation, "channels")?.iter().enumerate() {
+                let target = channel
+                    .get("target")
+                    .and_then(Value::as_object)
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "animation {animation_index} channel {channel_index} has no target"
+                        ))
                     })?;
-                    let path = target.get("path").and_then(Value::as_str).unwrap_or_default();
-                    if path != "translation" {
+                let path = target
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                let node = index_value(target.get("node"), "animation target node")?;
+                if node >= node_count {
+                    return Err(invalid(format!(
+                        "animation {animation_index} channel {channel_index} references missing node {node}"
+                    )));
+                }
+                let sampler_index = index_value(channel.get("sampler"), "animation sampler")?;
+                let sampler = samplers.get(sampler_index).ok_or_else(|| {
+                    invalid(format!(
+                        "animation {animation_index} channel {channel_index} references missing sampler {sampler_index}"
+                    ))
+                })?;
+                let interpolation = sampler
+                    .get("interpolation")
+                    .and_then(Value::as_str)
+                    .unwrap_or("LINEAR");
+                if interpolation != "LINEAR" {
+                    return Err(CorpusError::UnsupportedAccessor(format!(
+                        "animation {animation_index} sampler {sampler_index} uses `{interpolation}` interpolation; only LINEAR is admitted"
+                    )));
+                }
+                let times = read_scalar_f32(
+                    root,
+                    buffers,
+                    index_value(sampler.get("input"), "animation input accessor")?,
+                    "animation input",
+                )?;
+                validate_animation_times(animation_index, channel_index, &times)?;
+                let output_accessor =
+                    index_value(sampler.get("output"), "animation output accessor")?;
+                match path {
+                    "translation" => {
+                        let translations = read_vec3_f32(
+                            root,
+                            buffers,
+                            output_accessor,
+                            "animation translation output",
+                        )?;
+                        validate_animation_output_count(
+                            animation_index,
+                            channel_index,
+                            &times,
+                            translations.len(),
+                            "translations",
+                        )?;
+                        channels.push(DecodedTranslationChannel {
+                            node,
+                            times,
+                            translations,
+                        });
+                    }
+                    "rotation" => {
+                        let rotations = read_rotation_quaternions(root, buffers, output_accessor)?;
+                        validate_animation_output_count(
+                            animation_index,
+                            channel_index,
+                            &times,
+                            rotations.len(),
+                            "rotations",
+                        )?;
+                        rotation_channels.push(DecodedRotationChannel {
+                            node,
+                            times,
+                            rotations,
+                        });
+                    }
+                    _ => {
                         return Err(CorpusError::UnsupportedAccessor(format!(
-                            "animation {animation_index} channel {channel_index} targets `{path}`; only translation is admitted"
+                            "animation {animation_index} channel {channel_index} targets `{path}`; only translation and rotation are admitted"
                         )));
                     }
-                    let node = index_value(target.get("node"), "animation target node")?;
-                    if node >= node_count {
-                        return Err(invalid(format!(
-                            "animation {animation_index} channel {channel_index} references missing node {node}"
-                        )));
-                    }
-                    let sampler_index = index_value(channel.get("sampler"), "animation sampler")?;
-                    let sampler = samplers.get(sampler_index).ok_or_else(|| {
-                        invalid(format!("animation {animation_index} channel {channel_index} references missing sampler {sampler_index}"))
-                    })?;
-                    let interpolation = sampler.get("interpolation").and_then(Value::as_str).unwrap_or("LINEAR");
-                    if interpolation != "LINEAR" {
-                        return Err(CorpusError::UnsupportedAccessor(format!(
-                            "animation {animation_index} sampler {sampler_index} uses `{interpolation}` interpolation; only LINEAR is admitted"
-                        )));
-                    }
-                    let times = read_scalar_f32(
-                        root,
-                        buffers,
-                        index_value(sampler.get("input"), "animation input accessor")?,
-                        "animation input",
-                    )?;
-                    let translations = read_vec3_f32(
-                        root,
-                        buffers,
-                        index_value(sampler.get("output"), "animation output accessor")?,
-                        "animation translation output",
-                    )?;
-                    if times.is_empty() || times.len() != translations.len() {
-                        return Err(invalid(format!(
-                            "animation {animation_index} channel {channel_index} has {} times and {} translations",
-                            times.len(), translations.len()
-                        )));
-                    }
-                    if times.windows(2).any(|pair| pair[1] <= pair[0]) {
-                        return Err(invalid(format!(
-                            "animation {animation_index} channel {channel_index} key times are not strictly increasing"
-                        )));
-                    }
-                    Ok(DecodedTranslationChannel { node, times, translations })
-                })
-                .collect::<CorpusResult<Vec<_>>>()?;
+                }
+            }
             Ok(DecodedAnimation {
                 name: animation.get("name").and_then(Value::as_str).map(str::to_owned),
                 channels,
+                rotation_channels,
             })
         })
         .collect()
+}
+
+fn validate_animation_times(
+    animation_index: usize,
+    channel_index: usize,
+    times: &[f32],
+) -> CorpusResult<()> {
+    if times.is_empty() || times[0] < 0.0 {
+        return Err(invalid(format!(
+            "animation {animation_index} channel {channel_index} has no nonnegative first key time"
+        )));
+    }
+    if times.windows(2).any(|pair| pair[1] <= pair[0]) {
+        return Err(invalid(format!(
+            "animation {animation_index} channel {channel_index} key times are not strictly increasing"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_animation_output_count(
+    animation_index: usize,
+    channel_index: usize,
+    times: &[f32],
+    output_count: usize,
+    output_label: &str,
+) -> CorpusResult<()> {
+    if times.len() == output_count {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "animation {animation_index} channel {channel_index} has {} times and {output_count} {output_label}",
+            times.len()
+        )))
+    }
 }
 
 fn load_gltf_buffers(root: &Value, base_path: &Path) -> CorpusResult<Vec<Vec<u8>>> {
@@ -855,6 +933,48 @@ fn read_vec2_f32(
     values
 }
 
+fn read_rotation_quaternions(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+) -> CorpusResult<Vec<[f32; 4]>> {
+    let view = AccessorView::new(root, buffers, accessor_index)?;
+    if view.component_type != COMPONENT_F32 || view.accessor_type != "VEC4" {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "animation rotation output accessor {accessor_index} must be FLOAT VEC4, got component {} {}",
+            view.component_type, view.accessor_type
+        )));
+    }
+    let rotations = view
+        .elements(16)?
+        .map(|element| {
+            let element = element?;
+            let rotation = [
+                read_f32(element, 0)?,
+                read_f32(element, 4)?,
+                read_f32(element, 8)?,
+                read_f32(element, 12)?,
+            ];
+            if rotation.iter().any(|component| !component.is_finite()) {
+                return Err(invalid(format!(
+                    "animation rotation output accessor {accessor_index} contains a non-finite value"
+                )));
+            }
+            let length_squared = rotation
+                .iter()
+                .map(|component| component * component)
+                .sum::<f32>();
+            if (length_squared - 1.0).abs() > 1.0e-4 {
+                return Err(invalid(format!(
+                    "animation rotation output accessor {accessor_index} contains a non-unit quaternion"
+                )));
+            }
+            Ok(rotation)
+        })
+        .collect();
+    rotations
+}
+
 fn read_color_0(
     root: &Value,
     buffers: &[Vec<u8>],
@@ -1289,6 +1409,35 @@ mod tests {
                 .expect_err("invalid topology count must reject");
             assert!(error.to_string().contains("invalid element count"));
         }
+    }
+
+    #[test]
+    fn animation_times_reject_negative_first_key() {
+        let error = validate_animation_times(0, 0, &[-0.25, 0.5])
+            .expect_err("negative animation time must reject");
+        assert!(error.to_string().contains("nonnegative first key time"));
+    }
+
+    #[test]
+    fn rotation_output_rejects_non_unit_quaternion() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":16}],
+                "accessors":[
+                    {"bufferView":0,"componentType":5126,"count":1,"type":"VEC4"}
+                ]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let rotation = [0.0_f32, 0.0, 0.0, 0.5];
+        let bytes = rotation
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        let error = read_rotation_quaternions(&root, &[bytes], 0)
+            .expect_err("non-unit quaternion must reject");
+        assert!(error.to_string().contains("non-unit quaternion"));
     }
 
     #[test]
