@@ -1742,9 +1742,13 @@ fn metafile_defaults_replacement_control_remains_a_deferred_source_boundary() {
     let inspection = inspect_binary_cgm_file(fixture("MDRTST01.cgm"), DecodeLimits::default())
         .expect("MDRTST01 should inspect without applying defaults replacement");
     assert_eq!(inspection.metafile_defaults_replacements.len(), 1);
-    assert!(!inspection.metafile_defaults_replacements[0]
-        .parameters
-        .is_empty());
+    let replacement = &inspection.metafile_defaults_replacements[0];
+    assert!(!replacement.parameters.is_empty());
+    assert_eq!(replacement.embedded_elements.len(), 1);
+    assert_eq!(replacement.embedded_elements[0].payload_offset, 0);
+    assert_eq!(replacement.embedded_elements[0].class, 5);
+    assert_eq!(replacement.embedded_elements[0].id, 6);
+    assert_eq!(replacement.embedded_elements[0].parameter_length, 2);
     assert!(inspection.elements.iter().any(|element| {
         element.class == 1 && element.id == 12 && element.support == ElementSupport::Descriptor
     }));
@@ -1771,10 +1775,25 @@ fn multiple_metafile_defaults_replacements_remain_deferred_source_boundaries() {
         2
     );
     assert_eq!(inspection.metafile_defaults_replacements.len(), 2);
-    assert!(inspection
-        .metafile_defaults_replacements
+    let replacements = &inspection.metafile_defaults_replacements;
+    assert!(replacements
         .iter()
         .all(|replacement| !replacement.parameters.is_empty()));
+    assert_eq!(
+        replacements
+            .iter()
+            .map(|replacement| replacement.embedded_elements.len())
+            .collect::<Vec<_>>(),
+        vec![17, 16]
+    );
+    assert_eq!(replacements[0].embedded_elements[16].payload_offset, 144);
+    assert_eq!(replacements[0].embedded_elements[16].class, 5);
+    assert_eq!(replacements[0].embedded_elements[16].id, 29);
+    assert_eq!(replacements[0].embedded_elements[16].parameter_length, 1);
+    assert_eq!(replacements[1].embedded_elements[15].payload_offset, 82);
+    assert_eq!(replacements[1].embedded_elements[15].class, 5);
+    assert_eq!(replacements[1].embedded_elements[15].id, 23);
+    assert_eq!(replacements[1].embedded_elements[15].parameter_length, 1);
     assert!(inspection
         .diagnostics
         .iter()
