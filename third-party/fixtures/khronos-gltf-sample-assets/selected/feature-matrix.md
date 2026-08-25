@@ -64,6 +64,13 @@ including the 3,750 encoded PNG bytes. Fixed PBR factors and explicit sampler
 values remain importer-owned source evidence. The PNG is not decoded and no
 renderer material, texture, sampler, or upload contract is claimed.
 
+Required-extension negotiation is now a deterministic decode boundary:
+required names must also be listed in `extensionsUsed`; unknown required
+extensions reject before buffers or accessors are interpreted; unknown
+optional names remain inspectable. Required `EXT_meshopt_compression` is
+accepted only when the existing optional decoder feature is present. This is
+extension-policy evidence, not admission of additional extension semantics.
+
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |

@@ -55,7 +55,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 4 / 4 selected | **100% of expansion-v1** | Animation, skin, morph, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 40 / 40 | **100% of current tests** | 24 unit tests and 16 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 44 / 44 | **100% of current tests** | 28 unit tests and 16 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
 
@@ -444,8 +444,11 @@ Acceptance criteria:
 
 Deliverables:
 
-- [ ] Add small batches for additional sparse accessor forms and selected
-      extensions.
+- [ ] Add small batches for additional sparse accessor forms.
+- [x] Add the first selected-extension policy batch: required extensions must
+      also appear in `extensionsUsed`, unknown required extensions reject
+      before document decoding, unknown optional extensions remain inspectable,
+      and required `EXT_meshopt_compression` tracks the decode feature.
 - [x] Add the first texture/material source-evidence batch:
       `BoxTextured.glb` retains fixed PBR factors, material/texture/sampler/image
       references, and the encoded PNG buffer-view payload without decoding the
@@ -489,7 +492,9 @@ The following are currently unimplemented or explicitly deferred:
 - cameras and lights from glTF;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;
-- extension negotiation and required-extension policy;
+- extension execution beyond the admitted `EXT_meshopt_compression` profile;
+  optional unknown extensions remain source inventory rather than executable
+  semantics;
 - reference-viewer image comparison;
 - complete glTF conformance.
 

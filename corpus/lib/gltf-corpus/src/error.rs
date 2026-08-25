@@ -15,6 +15,8 @@ pub enum CorpusError {
     InvalidDocument(String),
     #[error("unsupported glTF accessor: {0}")]
     UnsupportedAccessor(String),
+    #[error("unsupported required glTF extension `{0}`")]
+    UnsupportedRequiredExtension(String),
     #[error("accessor data exceeds its buffer or buffer view: {0}")]
     AccessorRange(String),
     #[error("unsupported glTF version `{0}`")]

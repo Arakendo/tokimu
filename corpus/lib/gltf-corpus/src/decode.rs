@@ -182,6 +182,7 @@ pub fn decode_gltf(bytes: &[u8], base_path: impl AsRef<Path>) -> CorpusResult<De
     let root: Value = serde_json::from_slice(bytes)?;
     let summary = GltfSummary::from_root(&root);
     ensure_version_2(&summary.asset_version)?;
+    validate_required_extensions(&root)?;
     let buffers = load_gltf_buffers(&root, base_path.as_ref())?;
     decode_document(&root, &buffers)
 }
@@ -198,6 +199,7 @@ pub fn decode_gltf_with_buffers(
     let root: Value = serde_json::from_slice(bytes)?;
     let summary = GltfSummary::from_root(&root);
     ensure_version_2(&summary.asset_version)?;
+    validate_required_extensions(&root)?;
     validate_supplied_gltf_buffers(&root, &external_buffers)?;
     decode_document(&root, &external_buffers)
 }
@@ -213,8 +215,47 @@ pub fn decode_gltf_file(path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
 
 pub fn decode_glb(bytes: &[u8]) -> CorpusResult<DecodedModel> {
     let parsed = parse_glb(bytes)?;
+    validate_required_extensions(&parsed.root)?;
     let buffers = load_glb_buffers(&parsed.root, parsed.binary_chunk)?;
     decode_document(&parsed.root, &buffers)
+}
+
+fn validate_required_extensions(root: &Value) -> CorpusResult<()> {
+    let used = extension_names(root, "extensionsUsed")?;
+    let required = extension_names(root, "extensionsRequired")?;
+    for extension in required {
+        if !used.contains(&extension) {
+            return Err(invalid(format!(
+                "required extension `{extension}` is absent from extensionsUsed"
+            )));
+        }
+        if !supported_required_extension(extension) {
+            return Err(CorpusError::UnsupportedRequiredExtension(
+                extension.to_owned(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn extension_names<'a>(root: &'a Value, key: &str) -> CorpusResult<Vec<&'a str>> {
+    root.get(key).map_or(Ok(Vec::new()), |value| {
+        value
+            .as_array()
+            .ok_or_else(|| invalid(format!("`{key}` is not an array")))?
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                value
+                    .as_str()
+                    .ok_or_else(|| invalid(format!("`{key}` entry {index} is not a string")))
+            })
+            .collect()
+    })
+}
+
+fn supported_required_extension(extension: &str) -> bool {
+    extension == "EXT_meshopt_compression" && cfg!(feature = "meshopt")
 }
 
 pub fn decode_glb_file(path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
@@ -2079,6 +2120,64 @@ fn range(message: impl Into<String>) -> CorpusError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_required_extension_absent_from_used_inventory() {
+        let root: Value =
+            serde_json::from_str(r#"{"extensionsRequired":["VENDOR_required_but_unlisted"]}"#)
+                .expect("fixture JSON");
+        let error = validate_required_extensions(&root)
+            .expect_err("required extension must also be listed as used");
+        assert!(error.to_string().contains("absent from extensionsUsed"));
+    }
+
+    #[test]
+    fn rejects_unknown_required_extension_before_document_decode() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "extensionsUsed":["VENDOR_unknown"],
+                "extensionsRequired":["VENDOR_unknown"]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let error = validate_required_extensions(&root)
+            .expect_err("unknown required extension must reject");
+        assert!(matches!(
+            error,
+            CorpusError::UnsupportedRequiredExtension(extension)
+                if extension == "VENDOR_unknown"
+        ));
+    }
+
+    #[test]
+    fn permits_unknown_used_extension_when_it_is_not_required() {
+        let root: Value =
+            serde_json::from_str(r#"{"extensionsUsed":["VENDOR_optional_and_unknown"]}"#)
+                .expect("fixture JSON");
+        validate_required_extensions(&root)
+            .expect("unknown optional extension remains inspectable");
+    }
+
+    #[test]
+    fn meshopt_required_support_tracks_decode_feature() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "extensionsUsed":["EXT_meshopt_compression"],
+                "extensionsRequired":["EXT_meshopt_compression"]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let result = validate_required_extensions(&root);
+        if cfg!(feature = "meshopt") {
+            result.expect("meshopt feature admits its required extension");
+        } else {
+            assert!(matches!(
+                result,
+                Err(CorpusError::UnsupportedRequiredExtension(extension))
+                    if extension == "EXT_meshopt_compression"
+            ));
+        }
+    }
 
     #[test]
     fn buffer_view_image_requires_mime_type() {
