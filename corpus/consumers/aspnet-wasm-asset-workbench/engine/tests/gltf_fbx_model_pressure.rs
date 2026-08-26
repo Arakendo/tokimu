@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use fbx_corpus::{
-    decode_binary_fbx_file, lower_static_geometry, resolve_morphs, resolve_skeletons,
-    resolve_skins, resolve_source_scene, resolve_transforms, FbxLimits,
+    decode_binary_fbx_file, lower_static_geometry, resolve_animations, resolve_morphs,
+    resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms, FbxLimits,
 };
 use gltf_corpus::decode_glb_file;
 
@@ -265,6 +265,107 @@ fn morph_sources_expose_target_pressure_without_proving_one_morph_shape() {
         fbx_morphs.targets.len(),
         fbx_target_values,
     );
+}
+
+/// Animation records are compared as ordered source keys only. This does not
+/// group FBX scalar curves into Tokimu tracks or reinterpret either provider's
+/// interpolation, timebase, target, or evaluation semantics.
+#[test]
+fn animated_sources_expose_keyed_change_pressure_without_proving_one_clip_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/InterpolationTest/glTF-Binary/InterpolationTest.glb",
+    ))
+    .expect("pinned Khronos InterpolationTest GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/blender440_shape_weight_anim_7400_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned animated blend-shape FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_animations =
+        resolve_animations(&fbx_document, &fbx_scene).expect("FBX animations should resolve");
+
+    assert_eq!(gltf.animations.len(), 9);
+    let gltf_channel_count = gltf
+        .animations
+        .iter()
+        .map(|animation| {
+            animation.channels.len()
+                + animation.rotation_channels.len()
+                + animation.scale_channels.len()
+        })
+        .sum::<usize>();
+    let gltf_key_count = gltf
+        .animations
+        .iter()
+        .flat_map(|animation| {
+            animation
+                .channels
+                .iter()
+                .map(|channel| channel.times.len())
+                .chain(
+                    animation
+                        .rotation_channels
+                        .iter()
+                        .map(|channel| channel.times.len()),
+                )
+                .chain(
+                    animation
+                        .scale_channels
+                        .iter()
+                        .map(|channel| channel.times.len()),
+                )
+        })
+        .sum::<usize>();
+    assert!(gltf.animations.iter().all(|animation| {
+        animation
+            .channels
+            .iter()
+            .all(|channel| finite_strict_f32_times(&channel.times))
+            && animation
+                .rotation_channels
+                .iter()
+                .all(|channel| finite_strict_f32_times(&channel.times))
+            && animation
+                .scale_channels
+                .iter()
+                .all(|channel| finite_strict_f32_times(&channel.times))
+    }));
+
+    assert!(!fbx_animations.stacks.is_empty());
+    assert!(!fbx_animations.layers.is_empty());
+    assert!(!fbx_animations.channels.is_empty());
+    assert!(fbx_animations.channels.iter().all(|channel| {
+        channel.key_times.len() == channel.key_values.len()
+            && channel.key_times.windows(2).all(|pair| pair[0] < pair[1])
+            && channel.key_values.iter().all(|value| value.is_finite())
+    }));
+    assert!(fbx_animations
+        .channels
+        .iter()
+        .any(|channel| channel.key_attr_flags.is_some()));
+
+    println!(
+        "cross-importer animation pressure: gltf=[animations:{},typed-channels:{},keys:{},time-domain:f32-seconds,interpolation:typed]; fbx=[stacks:{},layers:{},scalar-channels:{},keys:{},time-domain:i64-ticks,interpolation:raw-flags]; shared=[ordered-time-keyed-target-change,finite-values]; unresolved=[clip-identity,channel-grouping,timebase,target-identity,property-meaning,interpolation,evaluation,blending,precision]; authority=corpus-private-comparison-not-canonical-animation-contract",
+        gltf.animations.len(),
+        gltf_channel_count,
+        gltf_key_count,
+        fbx_animations.stacks.len(),
+        fbx_animations.layers.len(),
+        fbx_animations.channels.len(),
+        fbx_animations
+            .channels
+            .iter()
+            .map(|channel| channel.key_times.len())
+            .sum::<usize>(),
+    );
+}
+
+fn finite_strict_f32_times(times: &[f32]) -> bool {
+    times.iter().all(|time| time.is_finite()) && times.windows(2).all(|pair| pair[0] < pair[1])
 }
 
 fn repository_root() -> PathBuf {

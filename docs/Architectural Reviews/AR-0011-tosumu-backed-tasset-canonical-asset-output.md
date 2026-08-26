@@ -420,6 +420,17 @@ base geometry and position targets, not a canonical morph record or evaluator.
 Vertex identity, absolute-versus-delta interpretation, default/channel weights,
 target composition, evaluation, and precision remain unresolved.
 
+A fourth comparison uses Khronos `InterpolationTest.glb` and the selected FBX
+`blender440_shape_weight_anim_7400_binary.fbx` fixture. glTF retains 9 typed
+channels with 45 `f32`-second keys and explicit step, linear, or cubic-spline
+interpolation. FBX retains 13 scalar curves with 390 native-tick keys, stack and
+layer relationships, target property/component strings, and raw key attribute
+flags. Both sources prove ordered, time-keyed change with finite values. They do
+not prove shared clip identity, scalar-to-vector channel grouping, timebase,
+target/property meaning, interpolation, blending, evaluation, or precision.
+Grouping the FBX curves into glTF-shaped channels would therefore be a semantic
+decision rather than an importer-neutral observation.
+
 This comparison establishes three reusable pressures only:
 
 1. finite indexed triangle presentation can be derived from both sources;
@@ -611,19 +622,22 @@ Reopen or advance this review when one or more of these occurs:
   malformed/unsupported/differential classification, a pinned 148-model / 333-
   variant repository inventory, and corpus-owned resource ceilings. A new
   Asset Workbench integration test then compared real glTF and FBX cube,
-  rigged, and morph outputs without constructing a shared type.
+  rigged, morph, and animation outputs without constructing a shared type.
 - Participants or reviewers: project maintainer and Codex implementation
   assistant.
 - Findings: finite indexed triangles, acyclic hierarchy, and finite local/world
   transforms provide shared pressure. Vertex/control-point identity, polygon
   retention, attribute binding, coordinate normalization, numeric precision,
-  material meaning and animation remain unresolved. The
+  material meaning remains unresolved. The
   rigged comparison adds shared geometry-to-joint pressure while showing that
   vertex/control-point influence domains, joint identity, fixed-width versus
   sparse weights, link modes, bind derivation, evaluation order, and precision
   remain unresolved. The morph comparison adds base-geometry-to-position-target
   pressure while retaining absolute-versus-delta, weights, composition, and
-  evaluation as unresolved. Equal triangle counts and finite skin or morph
+  evaluation as unresolved. The animation comparison establishes only ordered
+  time-keyed change; clip identity, channel grouping, timebase, target/property
+  meaning, interpolation, blending, evaluation, and precision remain
+  unresolved. Equal triangle counts and finite skin, morph, or animation
   records do not prove one canonical mesh or deformation representation.
 - Disposition: Remain Incubating. Preserve the comparison as a falsifier for a
   premature monolithic `CanonicalModel`; do not add a provider-neutral model API
