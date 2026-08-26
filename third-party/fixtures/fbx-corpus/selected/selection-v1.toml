@@ -117,6 +117,20 @@ reason = "Exercises multiple source nodes connected to shared geometry."
 expected = "valid-source"
 
 [[case]]
+id = "maya-camera-light-axes-y-up-7700-binary"
+logical_scene = "maya-camera-light-axes-y-up"
+source = "data/maya_camera_light_axes_y_up_7700_binary.fbx"
+source_sha256 = "8c0ad6276b64497594d8603d332740768e895142dee5b112797c79d6972cf267"
+dependencies = []
+dependency_sha256 = []
+exporter = "maya"
+encoding = "binary"
+fbx_version = 7700
+capability = ["binary", "hierarchy", "camera-source", "light-source", "axis-metadata"]
+reason = "Preserves camera and light node-attribute identities and source connections without defining projection, illumination, or renderer semantics."
+expected = "valid-source"
+
+[[case]]
 id = "blender-embedded-textures-7400-binary"
 logical_scene = "blender-embedded-textures"
 source = "data/blender_293_embedded_textures_7400_binary.fbx"

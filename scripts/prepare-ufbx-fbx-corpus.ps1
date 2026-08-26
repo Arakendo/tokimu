@@ -26,6 +26,7 @@ $files = @(
     "data/maya_anim_interpolation_7700_ascii.fbx",
     "data/maya_anim_interpolation_7700_binary.fbx",
     "data/maya_ngon_maze_7700_binary.fbx",
+    "data/maya_camera_light_axes_y_up_7700_binary.fbx",
     "data/blender_279_uv_sets_6100_ascii.fbx",
     "data/blender_279_uv_sets_7400_binary.fbx",
     "data/blender_293_instancing_7400_binary.fbx",

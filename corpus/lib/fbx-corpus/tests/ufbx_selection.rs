@@ -642,6 +642,41 @@ fn preserves_selected_blender_embedded_media_without_decoding_images() {
 }
 
 #[test]
+fn preserves_selected_maya_camera_and_light_source_connections_without_evaluation() {
+    let document = decode_binary_fbx_file(
+        fixture("maya_camera_light_axes_y_up_7700_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let first = resolve_source_scene(&document).unwrap();
+    let second = resolve_source_scene(&document).unwrap();
+
+    assert_eq!(first, second);
+    let camera_ids = first
+        .objects
+        .iter()
+        .filter(|object| object.kind == "NodeAttribute" && object.class == "Camera")
+        .map(|object| object.source_id)
+        .collect::<Vec<_>>();
+    let light_ids = first
+        .objects
+        .iter()
+        .filter(|object| object.kind == "NodeAttribute" && object.class == "Light")
+        .map(|object| object.source_id)
+        .collect::<Vec<_>>();
+    assert!(!camera_ids.is_empty());
+    assert!(!light_ids.is_empty());
+    assert!(camera_ids.iter().chain(light_ids.iter()).all(|source_id| {
+        first.connections.iter().any(|connection| {
+            connection.child_id == *source_id
+                && first.objects.iter().any(|object| {
+                    object.source_id == connection.parent_id && object.kind == "Model"
+                })
+        })
+    }));
+}
+
+#[test]
 fn preserves_selected_maya_animation_layer_membership_without_evaluation() {
     let document = decode_binary_fbx_file(
         fixture("maya_anim_layers_7500_binary.fbx"),

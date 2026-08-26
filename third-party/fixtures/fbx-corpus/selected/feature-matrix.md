@@ -6,13 +6,14 @@ currently implements or passes the capability.
 | Capability pressure | Cases | Current status |
 | --- | ---: | --- |
 | ASCII source encoding | 12 | Modern source graph, static geometry, source transforms, material, Unicode, animation interpolation, and one transformed-skin profile agree with binary; legacy name-based exports remain explicit record-level evidence; malformed inputs reject at syntax or skinning boundaries |
-| Binary source encoding | 18 | Fixture available |
+| Binary source encoding | 19 | Fixture available |
 | Big-endian binary arrays | 1 | Source and static-geometry evidence decoded |
 | FBX version pairs | 4 logical scenes | Fixture available |
 | Static mesh and hierarchy | 5 cube encodings | Fixture available |
 | UV mapping and reference modes | 2 | Binary source layer preserved; legacy ASCII UV arrays decode structurally while name-based Connect graph interpretation remains deferred |
 | Shared geometry instances | 1 | Fixture available |
 | Y-up and Z-up source axes | 2 | Distinct source axes and finite unit metadata preserved |
+| Camera and light source graph | 1 | Camera/light node-attribute identities and source connections preserved without projection, illumination, or renderer claims |
 | Material interpretation and texture references | 2 | ASCII/binary source property, texture path, and binding counts agree; no Tokimu material semantics admitted |
 | Multi-material polygon slots | 1 | Seven source material bindings and nontrivial polygon-slot first-use order preserved |
 | Layered texture source graph | 1 | Shading label, multi-layer flag, layered-texture identity, and connections preserved without blend evaluation |
@@ -31,7 +32,7 @@ currently implements or passes the capability.
 
 ## Deferred
 
-- embedded textures and external media resolution;
+- embedded image decoding and external media resolution;
 - layered materials and legacy shading models;
 - animation layers and constraints;
 - NURBS, subdivision surfaces, and geometry caches;
