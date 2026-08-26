@@ -6,7 +6,7 @@ currently implements or passes the capability.
 | Capability pressure | Cases | Current status |
 | --- | ---: | --- |
 | ASCII source encoding | 12 | Modern source graph, static geometry, source transforms, material, Unicode, animation interpolation, and one transformed-skin profile agree with binary; legacy name-based exports remain explicit record-level evidence; malformed inputs reject at syntax or skinning boundaries |
-| Binary source encoding | 16 | Fixture available |
+| Binary source encoding | 17 | Fixture available |
 | Big-endian binary arrays | 1 | Source and static-geometry evidence decoded |
 | FBX version pairs | 4 logical scenes | Fixture available |
 | Static mesh and hierarchy | 5 cube encodings | Fixture available |
@@ -20,6 +20,7 @@ currently implements or passes the capability.
 | Animation stack and curves | 2 | Modern binary source stacks, layers, curves, keys, and raw attributes preserved; legacy 5.8 ASCII animation records decode while its binary peer remains unsupported-source evidence |
 | Multiple animation layers | 1 | Three layers and their source channel membership preserved without evaluation or playback claims |
 | Held-position interpolation source intent | 2 | ASCII/binary peers agree on ordered native ticks, values, and raw cubic/linear/constant key-attribute flags without sampling or defining playback |
+| Larger n-gon topology input | 1 | 549,456-byte source decodes under ordinary limits and preserves finite source polygons in automated tests |
 | Skeleton and skin clusters | 2 | Binary source clusters and `LimbNode` parent links preserved; one paired ASCII/binary transformed-skin profile agrees on influence, hierarchy, and `Link_Mode` presence/value observations without evaluating deformation |
 | Static blend shape | 1 | Binary source blend-shape channel and target evidence preserved |
 | Animated blend-shape weight | 1 | Binary morph and animation evidence preserved separately |

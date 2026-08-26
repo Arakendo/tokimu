@@ -3,7 +3,7 @@
 ## Status
 
 As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
-contains 28 checksum-pinned FBX cases representing 18 logical scenes from the
+contains 29 checksum-pinned FBX cases representing 19 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,8 +310,8 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 28 FBX cases and 13 OBJ reference artifacts totaling
-approximately 1.31 MB with the retained license. The complete clone remains an
+Selection v1 commits 29 FBX cases and 13 OBJ reference artifacts totaling
+approximately 1.86 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
 The separate public `ufbx` dataset described upstream was not admitted because
@@ -893,7 +893,10 @@ Status: in progress. A native headless budget observation now decodes every
 selected v1 source at the bounded record layer, including expected rejection
 cases, under corpus-owned artifact, allocation-request, requested-byte, and
 elapsed-time ceilings. Semantic-stage expectations remain covered by their
-focused tests rather than being flattened into decoder acceptance.
+focused tests rather than being flattened into decoder acceptance. A selected
+549,456-byte Maya n-gon witness also reaches source-scene and finite
+source-polygon preservation in ordinary automation; this is not a claim that
+Tokimu's current fan triangulation evaluates arbitrary concave n-gons.
 
 Deliverables:
 
@@ -917,29 +920,30 @@ Acceptance criteria:
       stage.
 - [x] Unsupported selected cases remain useful record- or semantic-stage
       evidence rather than silent exclusions.
-- [ ] Large-file validation remains bounded and suitable for automation.
+- [x] A substantially larger selected topology witness remains bounded and
+      suitable for ordinary headless automation.
 - [x] Passing case count is not substituted for compatibility coverage.
 
 The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 28 | manifest-owned |
-| Record-decode accepted / rejected | 25 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 829,264 | 1,048,576 |
-| Decode allocation requests | 67,443 | 75,000 |
-| Decode requested bytes | 12,417,067 | 16,777,216 |
-| Decode elapsed time | 38.116 ms | 30 seconds |
+| Selected sources | 29 | manifest-owned |
+| Record-decode accepted / rejected | 26 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 1,378,720 | 2,097,152 |
+| Decode allocation requests | 69,873 | 75,000 |
+| Decode requested bytes | 20,622,575 | 33,554,432 |
+| Decode elapsed time | 111.311 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 28 of 1,456 FBX files (1.92%) in the pinned repository
+The selected set is 29 of 1,456 FBX files (1.99%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 21
+The verifier records the manifest's four outcome classes independently: 22
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.

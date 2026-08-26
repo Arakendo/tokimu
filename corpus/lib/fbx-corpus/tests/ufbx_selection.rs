@@ -263,6 +263,30 @@ fn lowers_selected_big_endian_array_cube_into_finite_geometry_evidence() {
 }
 
 #[test]
+fn decodes_selected_larger_ngon_topology_with_bounded_source_polygons() {
+    let document = decode_binary_fbx_file(
+        fixture("maya_ngon_maze_7700_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let geometry = lower_static_geometry(&document, &scene).unwrap();
+
+    assert_eq!(document.source_bytes, 549_456);
+    assert!(!geometry.meshes.is_empty());
+    assert!(geometry
+        .meshes
+        .iter()
+        .flat_map(|mesh| &mesh.polygons)
+        .all(|polygon| polygon.control_point_indices.len() >= 3));
+    assert!(geometry.meshes.iter().all(|mesh| mesh
+        .control_points
+        .iter()
+        .flatten()
+        .all(|value| value.is_finite())));
+}
+
+#[test]
 fn resolves_selected_cube_source_graph_deterministically() {
     let document =
         decode_binary_fbx_file(fixture("maya_cube_7500_binary.fbx"), FbxLimits::default()).unwrap();

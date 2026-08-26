@@ -16,7 +16,7 @@ Measured on 2026-07-30:
 | Khronos glTF Sample Assets | complete and revision-pinned | 6 logical models / 6 selected source variants | bounded inspector and decoder; 5 selected variants decode, 1 stops explicitly | full pinned-revision model inventory remains open |
 | W3C XML 2013-09-23 | complete and checksum-pinned | 4 profile cases | active bounded parser/document smoke corpus | 3,078 upstream XML files |
 | WebCGM 2.1 | complete and checksum-pinned | 15 cases | acquisition and classification only | 353 CGM files, 232 static case IDs |
-| ufbx FBX data | complete and revision-pinned | 28 files / 18 logical scenes; 1,456-file pinned-repository denominator | acquisition and classification only | selected ufbx dataset; no universal FBX-format denominator |
+| ufbx FBX data | complete and revision-pinned | 29 files / 19 logical scenes; 1,456-file pinned-repository denominator | acquisition and classification only | selected ufbx dataset; no universal FBX-format denominator |
 | Raster images (PNG/JPEG/BMP) | PngSuite source fixtures admitted under its preserved permissive license; libjpeg-turbo snapshot pinned | 18 PNG, 4 JPEG, and 3 BMP checksum-pinned external cases plus synthetic boundary cases | bounded headless PNG, JPEG, and BMP decoders; asset/texture-preparation evidence active | 157 PNG Suite files; JPEG and BMP source inventories remain intentionally bounded |
 
 These counts measure different things. A passing-case percentage must not be
