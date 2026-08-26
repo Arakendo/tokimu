@@ -14,6 +14,7 @@ pub struct FbxMaterialEvidence {
     pub materials: Vec<FbxSourceMaterial>,
     pub textures: Vec<FbxSourceTexture>,
     pub layered_textures: Vec<FbxSourceLayeredTexture>,
+    pub embedded_media: Vec<FbxEmbeddedMedia>,
     pub bindings: Vec<FbxMaterialBinding>,
 }
 
@@ -49,6 +50,36 @@ pub struct FbxSourceTexture {
     pub file_name: Option<String>,
     pub relative_file_name: Option<String>,
     pub source_offset: usize,
+}
+
+/// Source observation for an FBX `Video` object carrying embedded media.
+///
+/// The raw bytes remain owned by the decoded source document. This record
+/// retains bounded identity and content evidence without defining image
+/// decoding, color interpretation, or renderer texture semantics.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FbxEmbeddedMedia {
+    pub source_id: i64,
+    pub name: String,
+    pub class: String,
+    pub file_name: Option<String>,
+    pub relative_file_name: Option<String>,
+    pub content_encoding: Option<FbxEmbeddedMediaContentEncoding>,
+    pub content_bytes: Option<usize>,
+    pub content_fingerprint: Option<String>,
+    pub source_offset: usize,
+}
+
+/// The source representation used by an FBX `Video.Content` record.
+///
+/// `Text` is intentionally not named `Base64`: recognizing or decoding an
+/// image transport encoding is a separate importer capability that this
+/// source-evidence boundary does not currently claim.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum FbxEmbeddedMediaContentEncoding {
+    RawBytes,
+    Text,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -151,11 +182,37 @@ pub fn resolve_materials(
             source_offset: object.source_offset,
         })
         .collect::<Vec<_>>();
+    let embedded_media = scene
+        .objects
+        .iter()
+        .filter(|object| object.kind == "Video")
+        .map(|object| {
+            let record = records.get(&object.source_id).ok_or_else(|| {
+                material_error(
+                    object.source_offset,
+                    format!("missing video record for source ID {}", object.source_id),
+                )
+            })?;
+            let content = child_content(record, "Content")?;
+            Ok(FbxEmbeddedMedia {
+                source_id: object.source_id,
+                name: object.name.clone(),
+                class: object.class.clone(),
+                file_name: child_string(record, "FileName")?,
+                relative_file_name: child_string(record, "RelativeFilename")?,
+                content_encoding: content.map(|content| content.encoding),
+                content_bytes: content.map(|content| content.bytes.len()),
+                content_fingerprint: content.map(|content| content_fingerprint(content.bytes)),
+                source_offset: object.source_offset,
+            })
+        })
+        .collect::<FbxResult<Vec<_>>>()?;
     let source_ids = materials
         .iter()
         .map(|material| material.source_id)
         .chain(textures.iter().map(|texture| texture.source_id))
         .chain(layered_textures.iter().map(|texture| texture.source_id))
+        .chain(embedded_media.iter().map(|media| media.source_id))
         .collect::<std::collections::BTreeSet<_>>();
     let bindings = scene
         .connections
@@ -169,6 +226,7 @@ pub fn resolve_materials(
         materials,
         textures,
         layered_textures,
+        embedded_media,
         bindings,
     })
 }
@@ -179,11 +237,13 @@ pub fn material_objects_json(evidence: &FbxMaterialEvidence) -> FbxResult<String
         materials: &'a [FbxSourceMaterial],
         textures: &'a [FbxSourceTexture],
         layered_textures: &'a [FbxSourceLayeredTexture],
+        embedded_media: &'a [FbxEmbeddedMedia],
     }
     Ok(serde_json::to_string_pretty(&Objects {
         materials: &evidence.materials,
         textures: &evidence.textures,
         layered_textures: &evidence.layered_textures,
+        embedded_media: &evidence.embedded_media,
     })?)
 }
 
@@ -404,6 +464,70 @@ fn child_bool(record: &FbxRecord, name: &str) -> FbxResult<Option<bool>> {
             format!("`{name}` is not Boolean-compatible"),
         )),
     }
+}
+
+#[derive(Clone, Copy)]
+struct FbxContentObservation<'a> {
+    encoding: FbxEmbeddedMediaContentEncoding,
+    bytes: &'a [u8],
+}
+
+fn child_content<'a>(
+    record: &'a FbxRecord,
+    name: &str,
+) -> FbxResult<Option<FbxContentObservation<'a>>> {
+    let Some(child) = record.children.iter().find(|child| child.name == name) else {
+        return Ok(None);
+    };
+
+    let mut raw = None;
+    let mut text = None;
+    for property in &child.properties {
+        match property {
+            FbxProperty::Bytes(value) | FbxProperty::ByteArray(value) => {
+                if raw.replace(value.as_slice()).is_some() || text.is_some() {
+                    return Err(material_error(
+                        child.source_offset,
+                        format!("`{name}` has multiple or mixed payload properties"),
+                    ));
+                }
+            }
+            FbxProperty::String(value) if value.is_empty() => {}
+            FbxProperty::String(value) => {
+                if text.replace(value.as_bytes()).is_some() || raw.is_some() {
+                    return Err(material_error(
+                        child.source_offset,
+                        format!("`{name}` has multiple or mixed payload properties"),
+                    ));
+                }
+            }
+            _ => {
+                return Err(material_error(
+                    child.source_offset,
+                    format!("`{name}` has an unsupported payload property"),
+                ));
+            }
+        }
+    }
+
+    Ok(raw
+        .map(|bytes| FbxContentObservation {
+            encoding: FbxEmbeddedMediaContentEncoding::RawBytes,
+            bytes,
+        })
+        .or_else(|| {
+            text.map(|bytes| FbxContentObservation {
+                encoding: FbxEmbeddedMediaContentEncoding::Text,
+                bytes,
+            })
+        }))
+}
+
+fn content_fingerprint(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0xcbf29ce484222325_u64, |hash, byte| {
+        (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3)
+    });
+    format!("fnv1a64:{hash:016x}")
 }
 
 fn binding(connection: &FbxConnection) -> FbxMaterialBinding {

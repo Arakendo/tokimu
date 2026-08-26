@@ -610,6 +610,38 @@ fn preserves_selected_maya_layered_texture_as_unsupported_source_graph() {
 }
 
 #[test]
+fn preserves_selected_blender_embedded_media_without_decoding_images() {
+    let document = decode_binary_fbx_file(
+        fixture("blender_293_embedded_textures_7400_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let first = resolve_materials(&document, &scene).unwrap();
+    let second = resolve_materials(&document, &scene).unwrap();
+
+    assert_eq!(first, second);
+    assert_eq!(first.embedded_media.len(), 5);
+    assert!(first.embedded_media.iter().all(|media| {
+        media.content_encoding == Some(fbx_corpus::FbxEmbeddedMediaContentEncoding::RawBytes)
+            && media.content_bytes.is_some_and(|bytes| bytes > 0)
+            && media
+                .content_fingerprint
+                .as_deref()
+                .is_some_and(|fingerprint| fingerprint.starts_with("fnv1a64:"))
+    }));
+    assert!(first.embedded_media.iter().all(|media| {
+        first.bindings.iter().any(|binding| {
+            binding.child_id == media.source_id
+                && first
+                    .textures
+                    .iter()
+                    .any(|texture| texture.source_id == binding.parent_id)
+        })
+    }));
+}
+
+#[test]
 fn preserves_selected_maya_animation_layer_membership_without_evaluation() {
     let document = decode_binary_fbx_file(
         fixture("maya_anim_layers_7500_binary.fbx"),
@@ -736,6 +768,7 @@ fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
 
     assert_eq!(ascii.materials.len(), binary.materials.len());
     assert_eq!(ascii.textures.len(), binary.textures.len());
+    assert_eq!(ascii.embedded_media.len(), binary.embedded_media.len());
     assert_eq!(ascii.bindings.len(), binary.bindings.len());
     assert!(!ascii.materials.is_empty());
     assert!(ascii.textures.iter().any(|texture| {
@@ -745,6 +778,29 @@ fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
             .or(texture.relative_file_name.as_deref())
             .is_some_and(|path| path.contains("checkerboard"))
     }));
+    let ascii_content = ascii
+        .embedded_media
+        .iter()
+        .filter(|media| media.content_encoding.is_some())
+        .collect::<Vec<_>>();
+    let binary_content = binary
+        .embedded_media
+        .iter()
+        .filter(|media| media.content_encoding.is_some())
+        .collect::<Vec<_>>();
+    assert!(!ascii_content.is_empty());
+    assert_eq!(ascii_content.len(), binary_content.len());
+    assert!(ascii_content
+        .iter()
+        .chain(binary_content.iter())
+        .all(|media| media.content_bytes.is_some_and(|bytes| bytes > 0)
+            && media.content_fingerprint.is_some()));
+    assert!(ascii_content
+        .iter()
+        .any(|media| media.content_encoding
+            == Some(fbx_corpus::FbxEmbeddedMediaContentEncoding::Text)));
+    assert!(binary_content.iter().any(|media| media.content_encoding
+        == Some(fbx_corpus::FbxEmbeddedMediaContentEncoding::RawBytes)));
 }
 
 #[test]

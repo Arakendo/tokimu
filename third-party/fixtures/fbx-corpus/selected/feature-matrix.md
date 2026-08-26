@@ -6,7 +6,7 @@ currently implements or passes the capability.
 | Capability pressure | Cases | Current status |
 | --- | ---: | --- |
 | ASCII source encoding | 12 | Modern source graph, static geometry, source transforms, material, Unicode, animation interpolation, and one transformed-skin profile agree with binary; legacy name-based exports remain explicit record-level evidence; malformed inputs reject at syntax or skinning boundaries |
-| Binary source encoding | 17 | Fixture available |
+| Binary source encoding | 18 | Fixture available |
 | Big-endian binary arrays | 1 | Source and static-geometry evidence decoded |
 | FBX version pairs | 4 logical scenes | Fixture available |
 | Static mesh and hierarchy | 5 cube encodings | Fixture available |
@@ -16,6 +16,7 @@ currently implements or passes the capability.
 | Material interpretation and texture references | 2 | ASCII/binary source property, texture path, and binding counts agree; no Tokimu material semantics admitted |
 | Multi-material polygon slots | 1 | Seven source material bindings and nontrivial polygon-slot first-use order preserved |
 | Layered texture source graph | 1 | Shading label, multi-layer flag, layered-texture identity, and connections preserved without blend evaluation |
+| Embedded texture media | 1 | Five media identities, non-empty content observations, and texture connections preserved without image decode or shading evaluation |
 | Unicode object names | 2 | Binary and ASCII source identity preserved through provider-local source evidence |
 | Animation stack and curves | 2 | Modern binary source stacks, layers, curves, keys, and raw attributes preserved; legacy 5.8 ASCII animation records decode while its binary peer remains unsupported-source evidence |
 | Multiple animation layers | 1 | Three layers and their source channel membership preserved without evaluation or playback claims |

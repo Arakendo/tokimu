@@ -3,7 +3,7 @@
 ## Status
 
 As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
-contains 29 checksum-pinned FBX cases representing 19 logical scenes from the
+contains 30 checksum-pinned FBX cases representing 20 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,8 +310,8 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 29 FBX cases and 13 OBJ reference artifacts totaling
-approximately 1.86 MB with the retained license. The complete clone remains an
+Selection v1 commits 30 FBX cases and 13 OBJ reference artifacts totaling
+approximately 1.89 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
 The separate public `ufbx` dataset described upstream was not admitted because
@@ -660,7 +660,10 @@ deferred. The selected Maya layered-texture fixture preserves its `lambert`
 source label, multi-layer flag, layered-texture identity, and connection graph
 without evaluating blend behavior. A corpus-private bridge resolves FBX
 relative texture paths through Resource Space and then allocates immutable
-bytes through ordinary Tokimu asset identity.
+bytes through ordinary Tokimu asset identity. The selected Blender embedded
+texture fixture separately preserves five `Video` media identities, source
+paths, non-empty payload sizes and fingerprints, and their texture connections
+without decoding images or assigning shading meaning.
 
 Deliverables:
 
@@ -698,6 +701,13 @@ Current evidence:
 - The selected Maya fixture retains `lambert` as a source shading label and
   records ordinary-texture to layered-texture to material connections. It does
   not evaluate layer blend modes or promote Lambert into Tokimu semantics.
+- The selected Blender embedded-media fixture retains five distinct source
+  payload observations and media-to-texture connections. Raw payloads remain
+  owned by the decoded document; the material summary records bounded size and
+  fingerprint evidence rather than duplicating bytes or claiming image decode.
+- `Video.Content` may instead carry one non-empty text property after an empty
+  separator property. That representation is retained separately as text size
+  and fingerprint evidence; it is not assumed to be Base64 or decoded.
 - The evidence deliberately does not assign Tokimu PBR meanings to FBX
   property names or create renderer resources.
 - The corpus-private Resource Space bridge uses only `RelativeFilename` as
@@ -835,8 +845,9 @@ The selected 3ds Max Unicode ASCII fixture also preserves UTF-8 quoted source
 names through the same source-scene boundary as its binary peer. The paired
 3ds Max 7700 material fixtures likewise agree on provider-local material,
 texture, and binding counts while preserving the checkerboard texture
-reference; `Content: , "..."` remains an explicit empty source field rather
-than a material interpretation rule.
+reference; `Content: , "..."` is retained as text-encoded source payload
+evidence rather than being decoded or promoted into a material interpretation
+rule.
 The selected 3ds Max 5.8 legacy animation pair is intentionally split by its
 actual source boundary: the bounded binary reader rejects its legacy header,
 while the ASCII reader preserves legacy animation records but stops before the
@@ -929,22 +940,22 @@ The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 29 | manifest-owned |
-| Record-decode accepted / rejected | 26 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 1,378,720 | 2,097,152 |
-| Decode allocation requests | 69,873 | 75,000 |
-| Decode requested bytes | 20,622,575 | 33,554,432 |
-| Decode elapsed time | 111.311 ms | 30 seconds |
+| Selected sources | 30 | manifest-owned |
+| Record-decode accepted / rejected | 27 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 1,411,932 | 2,097,152 |
+| Decode allocation requests | 71,992 | 75,000 |
+| Decode requested bytes | 21,044,033 | 33,554,432 |
+| Decode elapsed time | 110.591 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 29 of 1,456 FBX files (1.99%) in the pinned repository
+The selected set is 30 of 1,456 FBX files (2.06%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 22
+The verifier records the manifest's four outcome classes independently: 23
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.

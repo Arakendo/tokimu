@@ -117,6 +117,20 @@ reason = "Exercises multiple source nodes connected to shared geometry."
 expected = "valid-source"
 
 [[case]]
+id = "blender-embedded-textures-7400-binary"
+logical_scene = "blender-embedded-textures"
+source = "data/blender_293_embedded_textures_7400_binary.fbx"
+source_sha256 = "0747b141c0ea4467574719bbebe855ef2a0f25c9bf51792439a6bf1d2f380944"
+dependencies = []
+dependency_sha256 = []
+exporter = "blender"
+encoding = "binary"
+fbx_version = 7400
+capability = ["binary", "materials", "embedded-media", "texture-content"]
+reason = "Preserves embedded media identity, content observations, and texture connections without defining image decode or material semantics."
+expected = "valid-source"
+
+[[case]]
 id = "blender-suzanne-multimaterial-7400-binary"
 logical_scene = "blender-suzanne-multimaterial"
 source = "data/blender_suzanne_multimaterial_7400_binary.fbx"
