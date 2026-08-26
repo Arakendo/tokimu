@@ -201,6 +201,20 @@ reason = "Preserves three source animation layers and their channel membership w
 expected = "valid-source"
 
 [[case]]
+id = "maya-animation-interpolation-7700-binary"
+logical_scene = "maya-animation-interpolation"
+source = "data/maya_anim_interpolation_7700_binary.fbx"
+source_sha256 = "a305345a9ec3986890ab2e990286b1309eda4c962c5ec9d2c0350da5cad26630"
+dependencies = []
+dependency_sha256 = []
+exporter = "maya"
+encoding = "binary"
+fbx_version = 7700
+capability = ["binary", "animation", "source-interpolation-flags", "held-position"]
+reason = "Preserves raw source flags for cubic, linear, constant-previous, and constant-next keys without defining Tokimu playback semantics."
+expected = "valid-source"
+
+[[case]]
 id = "max-gltf-material-7700-binary"
 logical_scene = "max-gltf-material"
 source = "data/max_gltf_material_7700_binary.fbx"

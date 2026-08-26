@@ -621,6 +621,49 @@ fn preserves_selected_maya_animation_layer_membership_without_evaluation() {
 }
 
 #[test]
+fn preserves_selected_maya_held_interpolation_source_flags_without_evaluation() {
+    let document = decode_binary_fbx_file(
+        fixture("maya_anim_interpolation_7700_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let first = resolve_animations(&document, &scene).unwrap();
+    let second = resolve_animations(&document, &scene).unwrap();
+
+    assert_eq!(first, second);
+    let channel = first
+        .channels
+        .iter()
+        .find(|channel| {
+            channel.key_attr_flags.as_deref()
+                == Some(&[50_332_680, 1_028, 2, 258, 2, 1_028, 258, 2, 258, 1_032])
+        })
+        .expect("source channel with mixed cubic, linear, and constant flags");
+    assert_eq!(
+        channel.key_times,
+        [
+            0,
+            15_395_386_000,
+            30_790_772_000,
+            38_488_465_000,
+            46_186_158_000,
+            53_883_851_000,
+            61_581_544_000,
+            69_279_237_000,
+            76_976_930_000,
+            84_674_623_000,
+        ]
+    );
+    assert_eq!(
+        channel.key_values,
+        [0.0, -2.0, -4.0, -6.0, -8.0, -10.0, -12.0, -14.0, -16.0, -14.0]
+    );
+    assert_eq!(channel.target_property.as_deref(), Some("Lcl Translation"));
+    assert_eq!(channel.component.as_deref(), Some("d|X"));
+}
+
+#[test]
 fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
     let ascii_document = decode_ascii_fbx_file(
         fixture("max_gltf_material_7700_ascii.fbx"),
