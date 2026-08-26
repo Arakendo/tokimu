@@ -67,6 +67,20 @@ Ordinary tests and verification never access the network:
 pwsh -NoProfile -File .\scripts\verify-ufbx-fbx-corpus.ps1
 ```
 
+Filtered diagnostic runs use exact reviewed-manifest metadata. Filters may be
+combined; omit them to run the full selection at the requested stage:
+
+```powershell
+cargo run -p fbx-corpus --bin selection_runner -- `
+  --exporter maya --version 7700 --encoding binary `
+  --feature camera-source --stage source
+```
+
+Supported stages are `records`, `source`, `geometry`, `transforms`,
+`materials`, `animation`, `skinning`, and `morph`. Rejection is reported as a
+diagnostic stage observation because expected-invalid and intentionally
+unsupported cases are useful corpus results rather than runner failures.
+
 ## Boundary
 
 These fixtures may shape an FBX importer and provider-neutral imported-model

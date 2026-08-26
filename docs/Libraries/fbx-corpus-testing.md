@@ -925,13 +925,15 @@ Deliverables:
       unmeasured.
 - [x] Recalculate the selected-v1 denominator and retain its relation to the
       pinned upstream inventory.
+- [x] Add diagnostic broad-run filtering by exact manifest case, exporter,
+      version, encoding, and feature, with an explicit interpretation stage.
 
 Acceptance criteria:
 
 - [x] Every selected case has named capability targets and its expected outcome
       identifies the importer boundary being exercised; later semantic-stage
       failures remain attributed by focused tests.
-- [ ] Broad runs filter by case, exporter, version, encoding, feature, and
+- [x] Broad runs filter by case, exporter, version, encoding, feature, and
       stage.
 - [x] Unsupported selected cases remain useful record- or semantic-stage
       evidence rather than silent exclusions.
@@ -962,6 +964,21 @@ The verifier records the manifest's four outcome classes independently: 24
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.
+
+The corpus-private selection runner executes the requested first boundary and
+reports accepted/rejected stage observations without converting expected
+rejections into process failures. For example:
+
+```powershell
+cargo run -p fbx-corpus --bin selection_runner -- `
+  --exporter maya --version 7700 --encoding binary `
+  --feature camera-source --stage source
+```
+
+The exact filters can be combined or omitted. `--stage` accepts `records`,
+`source`, `geometry`, `transforms`, `materials`, `animation`, `skinning`, or
+`morph`. The runner does not replace focused conformance tests and its totals
+remain explicitly non-compatibility evidence.
 
 ### Slice 12: Architectural Review
 

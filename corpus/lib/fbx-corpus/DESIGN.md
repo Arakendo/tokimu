@@ -32,6 +32,11 @@ runtime clips, skeleton semantics, runtime deformation beyond static mesh
 lowering, and renderer submission remain separate corpus slices so a failure
 can be assigned to the first boundary whose evidence diverges.
 
+The `selection_runner` binary provides diagnostic broad runs over the reviewed
+manifest. Exact filters select case, exporter, version, encoding, and feature;
+the requested stage identifies the first interpretation boundary to execute.
+Accepted/rejected totals are stage observations, not compatibility scores.
+
 ## Ownership
 
 - This crate owns corpus-only FBX syntax, source interpretation, and
