@@ -529,6 +529,28 @@ fn numeric_array(name: &str, properties: &[FbxProperty], offset: usize) -> FbxRe
             .collect::<FbxResult<Vec<_>>>()
             .map(FbxProperty::I64Array);
     }
+    if name == "KeyAttrDataFloat" {
+        // ASCII FBX stores this field as signed decimal spellings of the raw
+        // IEEE-754 bits used by the binary F32 array. Decode that source
+        // convention explicitly instead of treating the integers as numeric
+        // floating-point values.
+        return properties
+            .iter()
+            .map(|property| match property {
+                FbxProperty::I64(value) => i32::try_from(*value)
+                    .map(|bits| f32::from_bits(bits as u32))
+                    .map_err(|_| FbxError::AsciiSyntax {
+                        offset,
+                        reason: format!("`{name}` array value {value} is outside I32 range"),
+                    }),
+                _ => Err(FbxError::AsciiSyntax {
+                    offset,
+                    reason: format!("`{name}` array contains a non-integer bit pattern"),
+                }),
+            })
+            .collect::<FbxResult<Vec<_>>>()
+            .map(FbxProperty::F32Array);
+    }
     if matches!(
         name,
         "PolygonVertexIndex"
@@ -538,6 +560,7 @@ fn numeric_array(name: &str, properties: &[FbxProperty], offset: usize) -> FbxRe
             | "Materials"
             | "Indexes"
             | "KeyAttrFlags"
+            | "KeyAttrRefCount"
     ) {
         return properties
             .iter()
@@ -753,6 +776,26 @@ Objects: { Content: , "payload" }"#,
         assert!(matches!(
             document.records[1].children[0].properties.as_slice(),
             [FbxProperty::F64Array(values)] if values == &[0.0, 1.0, 2.0]
+        ));
+    }
+
+    #[test]
+    fn decodes_ascii_key_attribute_float_bit_patterns() {
+        let document = decode_ascii_fbx(
+            b"FBXHeaderExtension: { FBXVersion: 7700 }\nObjects: { KeyAttrDataFloat: *2 { a: -1036970907, 0 } KeyAttrRefCount: *2 { a: 1, 2 } }",
+            FbxLimits::default(),
+        )
+        .unwrap();
+
+        let objects = &document.records[1];
+        assert!(matches!(
+            objects.children[0].properties.as_slice(),
+            [FbxProperty::F32Array(values)]
+                if values.len() == 2 && (values[0] - -44.269_9).abs() < 0.000_1 && values[1] == 0.0
+        ));
+        assert!(matches!(
+            objects.children[1].properties.as_slice(),
+            [FbxProperty::I32Array(values)] if values == &[1, 2]
         ));
     }
 

@@ -719,7 +719,8 @@ three source layers, and channel membership in two of those layers. The empty
 or non-channel-bearing layer remains inspectable rather than being synthesized
 away.
 The selected Maya interpolation ASCII/binary pair separately preserves one
-translation channel's ten ordered ticks, values, and raw source flag sequence.
+translation channel's ten ordered ticks, values, raw source flag sequence,
+tangent-attribute payload, and attribute-reference counts.
 Upstream attributes that sequence to cubic, linear, constant-previous, and
 constant-next keys; Tokimu retains the numeric FBX flags as provider-local
 evidence and does not sample or reinterpret them as playback behavior. The

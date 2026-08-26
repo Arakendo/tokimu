@@ -44,6 +44,11 @@ pub struct FbxAnimationChannel {
     /// The flags retain provider-local interpolation intent for corpus
     /// inspection. This evidence does not define Tokimu playback behavior.
     pub key_attr_flags: Option<Vec<i32>>,
+    /// Raw FBX tangent attribute payload, when present in the source record.
+    /// Its exporter-specific packing remains uninterpreted.
+    pub key_attr_data: Option<Vec<f64>>,
+    /// Raw FBX attribute reference counts, when present in the source record.
+    pub key_attr_ref_counts: Option<Vec<i32>>,
     pub source_offset: usize,
 }
 
@@ -190,6 +195,8 @@ pub fn resolve_animations(
         // FBX exporters do not consistently encode one attribute flag per
         // key. Preserve the raw array without assigning it per-key meaning.
         let key_attr_flags = optional_i32_array(record, "KeyAttrFlags")?;
+        let key_attr_data = optional_float_array(record, "KeyAttrDataFloat")?;
+        let key_attr_ref_counts = optional_i32_array(record, "KeyAttrRefCount")?;
         let layer_id = node_to_layer.get(&node_id).copied();
         let stack_id = layer_id.and_then(|layer| layer_to_stack.get(&layer).copied());
         let (target_id, target_property) = node_targets
@@ -207,6 +214,8 @@ pub fn resolve_animations(
             key_times,
             key_values,
             key_attr_flags,
+            key_attr_data,
+            key_attr_ref_counts,
             source_offset: record.source_offset,
         });
     }
@@ -261,6 +270,22 @@ fn optional_i32_array(record: &FbxRecord, name: &str) -> FbxResult<Option<Vec<i3
         _ => Err(animation_error(
             child.source_offset,
             format!("`{name}` is not an I32 array"),
+        )),
+    }
+}
+
+fn optional_float_array(record: &FbxRecord, name: &str) -> FbxResult<Option<Vec<f64>>> {
+    let Some(child) = record.children.iter().find(|child| child.name == name) else {
+        return Ok(None);
+    };
+    match child.properties.first() {
+        Some(FbxProperty::F32Array(values)) => {
+            Ok(Some(values.iter().map(|value| *value as f64).collect()))
+        }
+        Some(FbxProperty::F64Array(values)) => Ok(Some(values.clone())),
+        _ => Err(animation_error(
+            child.source_offset,
+            format!("`{name}` is not a floating-point array"),
         )),
     }
 }

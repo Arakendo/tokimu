@@ -676,6 +676,11 @@ fn preserves_selected_maya_held_interpolation_source_flags_without_evaluation() 
     assert_eq!(binary_channel.key_times, ascii_channel.key_times);
     assert_eq!(binary_channel.key_values, ascii_channel.key_values);
     assert_eq!(binary_channel.key_attr_flags, ascii_channel.key_attr_flags);
+    assert_eq!(binary_channel.key_attr_data, ascii_channel.key_attr_data);
+    assert_eq!(
+        binary_channel.key_attr_ref_counts,
+        ascii_channel.key_attr_ref_counts
+    );
     let channel = first
         .channels
         .iter()
@@ -705,6 +710,11 @@ fn preserves_selected_maya_held_interpolation_source_flags_without_evaluation() 
     );
     assert_eq!(channel.target_property.as_deref(), Some("Lcl Translation"));
     assert_eq!(channel.component.as_deref(), Some("d|X"));
+    assert_eq!(channel.key_attr_data.as_ref().map(Vec::len), Some(40));
+    assert_eq!(
+        channel.key_attr_ref_counts.as_deref(),
+        Some(&[1, 1, 1, 1, 1, 1, 1, 1, 1, 1][..])
+    );
 }
 
 #[test]
