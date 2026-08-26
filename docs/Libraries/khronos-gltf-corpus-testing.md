@@ -429,19 +429,27 @@ Acceptance criteria:
 
 ### Slice 4: Establish Canonical Model Evidence
 
+Status: parked at the AR-0011 independent-caller gate on 2026-08-26. Five real
+glTF/FBX comparisons establish recurring geometry/hierarchy, deformation,
+morph, animation, and material relationship pressure while falsifying a
+premature monolithic canonical model. A corpus-private linked source/prepared
+shadow proves mechanical viability but does not admit shared vocabulary.
+
 Deliverables:
 
 - [ ] Define provider-neutral model, node, mesh-reference, material-reference,
       and animation artifacts shared by more than one importer.
 - [ ] Lower selected glTF cases into those artifacts.
-- [ ] Compare equivalent glTF and FBX cases without source-format fields.
-- [ ] Emit deterministic stage reports and fingerprints.
+- [x] Compare selected glTF and FBX cases through shared relationship
+      observations while retaining source-format differences explicitly.
+- [x] Emit deterministic corpus-private stage reports and a source-observation
+      fingerprint without admitting either as a stable contract.
 
 Acceptance criteria:
 
 - [ ] At least two independent importers pressure every proposed shared field.
-- [ ] Source transforms and extensions remain inspectable before normalization.
-- [ ] No first-party model capability is admitted solely from glTF evidence.
+- [x] Source transforms and extensions remain inspectable before normalization.
+- [x] No first-party model capability is admitted solely from glTF evidence.
 
 ### Slice 5: Expand And Harden
 

@@ -851,12 +851,20 @@ Acceptance criteria:
 
 ### Slice 11: Expand And Harden
 
+Status: in progress. A native headless budget observation now decodes every
+selected v1 source at the bounded record layer, including expected rejection
+cases, under corpus-owned artifact, allocation-request, requested-byte, and
+elapsed-time ceilings. Semantic-stage expectations remain covered by their
+focused tests rather than being flattened into decoder acceptance.
+
 Deliverables:
 
 - [ ] Add exporter, version, and feature batches in small increments.
 - [ ] Add expected-invalid and expected-unsupported cases.
 - [ ] Fuzz bounded decoding surfaces.
-- [ ] Track runtime, allocations, recursion depth, and artifact size.
+- [x] Track native decode runtime, allocation requests, requested bytes, and
+      selected artifact size. Live-set memory and recursion depth remain
+      unmeasured.
 - [ ] Recalculate all denominators after each admitted batch.
 
 Acceptance criteria:
@@ -864,17 +872,35 @@ Acceptance criteria:
 - [ ] Every batch has a named capability target and likely owning stage.
 - [ ] Broad runs filter by case, exporter, version, encoding, feature, and
       stage.
-- [ ] Unsupported cases remain useful evidence rather than silent exclusions.
+- [x] Unsupported selected cases remain useful record- or semantic-stage
+      evidence rather than silent exclusions.
 - [ ] Large-file validation remains bounded and suitable for automation.
-- [ ] Passing case count is not substituted for compatibility coverage.
+- [x] Passing case count is not substituted for compatibility coverage.
+
+The initial debug observation on 2026-08-26 was:
+
+| Metric | Observation | Corpus-local ceiling |
+| --- | ---: | ---: |
+| Selected sources | 23 | manifest-owned |
+| Record-decode accepted / rejected | 20 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 674,759 | 1,048,576 |
+| Decode allocation requests | 54,735 | 75,000 |
+| Decode requested bytes | 10,331,028 | 16,777,216 |
+| Decode elapsed time | 132.192 ms | 30 seconds |
+
+These are coarse regression ceilings for the selected corpus under ADR-0007,
+not portable performance guarantees, allocator live-set measurements, or
+engine defaults. The three record-decode rejections are the two malformed ASCII
+sources and the unsupported legacy binary header. The broken-cluster source is
+valid record evidence and still fails later at its intended skinning boundary.
 
 ### Slice 12: Architectural Review
 
 Deliverables:
 
-- [ ] Record which model, mesh, transform, animation, skeleton, and morph
-      concepts survived both FBX and glTF pressure.
-- [ ] Record which concepts remain source-format-specific.
+- [x] Record which model, mesh, transform, animation, skeleton, morph, and
+      material relationship pressures survived both FBX and glTF evidence.
+- [x] Record which concepts remain source-format-specific.
 - [ ] Decide whether `fbx-corpus` remains example support or has a real
       non-example consumer.
 - [ ] Evaluate provider use, a native Rust importer, or a staged replacement
@@ -884,11 +910,11 @@ Deliverables:
 
 Acceptance criteria:
 
-- [ ] The review distinguishes importer compatibility from engine capability
+- [x] The review distinguishes importer compatibility from engine capability
       admission.
 - [ ] At least two independent producers share every proposed promoted
       contract.
-- [ ] No crate is promoted solely because a large corpus exists.
+- [x] No crate is promoted solely because a large corpus exists.
 - [ ] Deferred versions, exporters, encodings, and advanced features remain
       documented.
 
