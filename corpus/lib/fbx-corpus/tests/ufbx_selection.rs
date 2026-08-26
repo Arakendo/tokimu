@@ -7,8 +7,9 @@ use fbx_corpus::{
     animation_json, compare_static_observations, decode_ascii_fbx_file, decode_binary_fbx_file,
     lower_static_geometry, morph_json, resolve_animations, resolve_material_slots,
     resolve_materials, resolve_morphs, resolve_skeletons, resolve_skins, resolve_source_scene,
-    resolve_transforms, skeleton_json, skinning_json, source_records_json, FbxLimits, FbxProperty,
-    FbxRecord, STATIC_OBSERVATION_COMPARISON_ALGORITHM, STATIC_OBSERVATION_COMPARISON_SCHEMA,
+    resolve_transforms, skeleton_json, skinning_json, source_records_json, FbxError, FbxLimits,
+    FbxProperty, FbxRecord, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
+    STATIC_OBSERVATION_COMPARISON_SCHEMA,
 };
 
 #[test]
@@ -446,6 +447,42 @@ fn records_distinct_blender_y_up_and_z_up_axis_metadata() {
             .is_some_and(|value| value.is_finite() && value > 0.0));
     }
     assert_ne!(y_up.axes, z_up.axes);
+}
+
+#[test]
+fn rejects_selected_non_default_geometric_transform_before_world_transform_output() {
+    let document = decode_ascii_fbx_file(
+        fixture("max_transformed_skin_7500_ascii.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+
+    let error = resolve_transforms(&document, &scene).unwrap_err();
+    assert!(matches!(
+        error,
+        FbxError::Transform { ref reason, .. }
+            if reason == "non-default `GeometricTranslation` is outside the v1 TRS profile"
+    ));
+    assert!(!scene.nodes.is_empty(), "source evidence remains available");
+}
+
+#[test]
+fn rejects_selected_non_default_pre_rotation_before_world_transform_output() {
+    let document = decode_ascii_fbx_file(
+        fixture("synthetic_broken_cluster_7500_ascii.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+
+    let error = resolve_transforms(&document, &scene).unwrap_err();
+    assert!(matches!(
+        error,
+        FbxError::Transform { ref reason, .. }
+            if reason == "non-default `PreRotation` is outside the v1 TRS profile"
+    ));
+    assert!(!scene.nodes.is_empty(), "source evidence remains available");
 }
 
 #[test]

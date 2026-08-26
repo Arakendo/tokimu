@@ -612,17 +612,20 @@ Evidence:
 
 ### Slice 5: Resolve Hierarchy And Transforms
 
-Status: in progress on 2026-07-29. The selected Maya 7500 cube proves
+Status: in progress on 2026-08-26. The selected Maya 7500 cube proves
 deterministic local TRS and parent-world composition, while selected Blender
 Y-up and Z-up fixtures preserve their distinct source axes and unit metadata.
-Axis normalization and extended transform semantics remain open.
+The selected transformed-skin and broken-cluster ASCII fixtures now prove that
+non-default geometric translation and pre-rotation stop at the transform
+boundary before the narrow XYZ-TRS resolver emits misleading world matrices.
+Axis normalization and evaluation of extended transform semantics remain open.
 
 Deliverables:
 
 - [x] Decode local translation, XYZ Euler rotation, and scale.
 - [x] Compose parent-child world transforms.
 - [x] Record source-axis and unit metadata without silently normalizing it.
-- [ ] Add pivot, pre/post rotation, and geometric-transform cases
+- [x] Add pivot, pre/post rotation, and geometric-transform cases
       incrementally.
 - [ ] Compare a shared hierarchy case with glTF canonical evidence.
 
@@ -632,7 +635,7 @@ Acceptance criteria:
       Maya 7500 cube.
 - [ ] Axis and unit conversion is explicit and testable.
 - [ ] Source transform details do not leak into renderer contracts.
-- [ ] Unsupported transform semantics stop before producing misleading world
+- [x] Unsupported transform semantics stop before producing misleading world
       transforms.
 - [ ] Equivalent FBX and glTF cases can be compared without format-native
       fields.
@@ -640,7 +643,11 @@ Acceptance criteria:
 Evidence: selected Blender Y-up and Z-up binary fixtures preserve distinct,
 complete finite source-axis tuples and positive unit-scale metadata. This is
 evidence for recording source convention, not for silently converting either
-fixture into a Tokimu coordinate convention.
+fixture into a Tokimu coordinate convention. The v1 resolver accepts default
+pivot, pre/post-rotation, offset, and geometric-transform properties but
+rejects the selected non-default `GeometricTranslation` and `PreRotation`
+witnesses with transform-stage diagnostics. Their decoded source scenes remain
+available, so unsupported evaluation does not erase source truth.
 
 ### Slice 6: Add Materials And Textures
 
@@ -865,7 +872,8 @@ Deliverables:
 - [x] Track native decode runtime, allocation requests, requested bytes, and
       selected artifact size. Live-set memory and recursion depth remain
       unmeasured.
-- [ ] Recalculate all denominators after each admitted batch.
+- [x] Recalculate the selected-v1 denominator and retain its relation to the
+      pinned upstream inventory.
 
 Acceptance criteria:
 
@@ -893,6 +901,13 @@ not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
+The selected set is 23 of 1,456 FBX files (1.58%) in the pinned repository
+inventory. Only the selected files are vendored, so the full count remains
+pinned acquisition evidence rather than an ordinary-test filesystem recount.
+The verifier records the manifest's four outcome classes independently: 16
+`valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
+`invalid-source`. These categories are intentionally not collapsed into a
+misleading valid/invalid total.
 
 ### Slice 12: Architectural Review
 

@@ -53,6 +53,7 @@ $exporters = @{}
 $versions = @{}
 $expected = @{}
 $dependencies = @{}
+$selectedSourceBytes = 0
 
 foreach ($caseMatch in $caseMatches) {
     $caseText = $caseMatch.Groups[1].Value
@@ -93,6 +94,7 @@ foreach ($caseMatch in $caseMatches) {
     if ($actualHash -ne $expectedHash) {
         throw "Case $id checksum mismatch. Expected $expectedHash, got $actualHash"
     }
+    $selectedSourceBytes += (Get-Item -LiteralPath $sourcePath).Length
 
     $dependencyLine = [regex]::Match(
         $caseText,
@@ -132,13 +134,16 @@ foreach ($caseMatch in $caseMatches) {
 $selected = $inventory.selection_v1
 $checks = @{
     "fbx_cases" = $caseMatches.Count
+    "fbx_bytes" = $selectedSourceBytes
     "logical_scenes" = $logicalScenes.Count
     "dependency_files" = $dependencies.Count
     "ascii_cases" = ($encodings["ascii"] ?? 0)
     "binary_cases" = ($encodings["binary"] ?? 0)
     "exporter_classes" = $exporters.Count
-    "expected_valid" = ($expected["valid-source"] ?? 0)
-    "expected_invalid" = ($expected["invalid-source"] ?? 0)
+    "expected_valid_source" = ($expected["valid-source"] ?? 0)
+    "expected_valid_records" = ($expected["valid-records"] ?? 0)
+    "expected_unsupported_source" = ($expected["unsupported-source"] ?? 0)
+    "expected_invalid_source" = ($expected["invalid-source"] ?? 0)
 }
 foreach ($entry in $checks.GetEnumerator()) {
     if ([int]$selected.($entry.Key) -ne [int]$entry.Value) {
@@ -148,10 +153,27 @@ foreach ($entry in $checks.GetEnumerator()) {
 if ($selected.fbx_versions.Count -ne $versions.Count) {
     throw "Inventory fbx_versions expected $($selected.fbx_versions.Count), observed $($versions.Count)"
 }
+$repositoryInventory = $inventory.source_repository_inventory
+if ([int]$repositoryInventory.root_data_fbx_files + [int]$repositoryInventory.nested_fbx_files -ne [int]$repositoryInventory.fbx_files) {
+    throw "Source repository root and nested FBX counts do not sum to the inventory denominator"
+}
+$encodingInventory = $repositoryInventory.encoding_filename_inventory
+if ([int]$encodingInventory.ascii + [int]$encodingInventory.binary + [int]$encodingInventory.unclassified_fuzz_or_generated -ne [int]$repositoryInventory.fbx_files) {
+    throw "Source repository encoding filename counts do not sum to the inventory denominator"
+}
+$selectionPercent = 100.0 * [double]$selected.fbx_cases / [double]$repositoryInventory.fbx_files
 
 Write-Host "ufbx FBX corpus verification passed"
 Write-Host "  fixture: $fixtureRoot"
 Write-Host "  revision: $revision"
 Write-Host "  selected cases: $($caseMatches.Count)"
+Write-Host "  selected source bytes: $selectedSourceBytes"
+Write-Host "  pinned repository denominator: $($repositoryInventory.fbx_files) FBX files"
+Write-Host "  selected file coverage: $($selectionPercent.ToString('F2', [Globalization.CultureInfo]::InvariantCulture))%"
 Write-Host "  logical scenes: $($logicalScenes.Count)"
 Write-Host "  dependencies: $($dependencies.Count)"
+$outcomeSummary = $expected.GetEnumerator() |
+    Sort-Object Name |
+    ForEach-Object { "$($_.Name)=$($_.Value)" } |
+    Join-String -Separator ', '
+Write-Host "  expected outcomes: $outcomeSummary"
