@@ -4,7 +4,7 @@
 | --- | --- |
 | Status | Incubating |
 | Opened | 2026-08-03 |
-| Last reviewed | 2026-08-25 |
+| Last reviewed | 2026-08-26 |
 | Scope | Capability / backend / cross-cutting |
 | Trigger | Tokimu needs a canonical editable asset output, and Tosumu needs a demanding embedded-database consumer that can apply real corpus pressure |
 | Related ADRs | ADR-0001, ADR-0003, ADR-0005 |
@@ -454,6 +454,200 @@ coordinate, animation, skin, or morph vocabulary should define Tokimu meaning.
 The evidence therefore favors studying linked semantic artifacts over assuming
 one giant canonical structure, but does not yet admit either representation.
 
+### Linked-Artifact Ownership Study
+
+The five witnesses make the next question smaller than "what fields belong in
+a model?" The review must first decide which kinds of identity and relationship
+Tokimu owns. The following terms are study labels, not proposed public type
+names:
+
+| Question | Boundary under review |
+| --- | --- |
+| What is an artifact? | A bounded unit with independently meaningful identity, lifecycle, provenance, and replacement behavior; not automatically a file, source record, render resource, or storage row |
+| What is identity? | Tokimu asset identity may remain stable while source-resource identity, importer-local IDs, semantic artifact identity, and prepared-resource identity remain distinct |
+| What is a relationship? | A typed, inspectable connection between independently identified artifacts; not an unqualified integer index or provider key |
+| What is source-preserved? | Source bytes, importer version, source-format records needed for fidelity or diagnostics, and unresolved semantics that must not be fabricated |
+| What is prepared or derived? | Geometry, bindings, or other results produced under an explicit policy and reproducible from named inputs; never silently promoted to authored source truth |
+| What is evaluation-time meaning? | Animation sampling, deformation, material realization, and other behavior that requires a selected semantic policy rather than mere decode |
+
+Existing boundaries constrain any answer:
+
+```text
+Resource Space
+    owns source byte/resource identity
+        |
+        v
+format importer
+    owns source grammar and source-local meaning
+        |
+        v
+Tokimu asset lifecycle
+    may own semantic artifact identity and relationships if admitted
+        |
+        v
+preparation capabilities
+    own derived geometry/evaluation under named policy
+        |
+        v
+render/audio/etc. providers
+    own concrete realization resources
+
+storage provider
+    persists selected artifacts and links
+    but does not define their meaning or identity
+```
+
+In particular, an `AssetId` cannot silently become a source-resource key,
+importer-local node index, Tosumu row key, or GPU resource handle. One logical
+asset may contain or reference several semantic artifacts, and one derived
+artifact may depend on several source or semantic artifacts.
+
+#### Alternative A: One Canonical Model Record
+
+- Shape: one root record owns nodes, meshes, materials, skins, morphs, and
+  animations, with nested or indexed child records.
+- Benefit: simple loading, serialization, traversal, and application handoff.
+- Falsifier from current evidence: the root must choose one vertex domain,
+  topology-retention rule, joint/weight representation, morph interpretation,
+  animation grouping, and material vocabulary before Tokimu owns those
+  meanings.
+- Current assessment: rejected as the first experiment. Renaming it `Bundle`,
+  `Graph`, or `SceneAsset` without changing ownership does not answer the
+  objection.
+
+#### Alternative B: Linked Semantic Artifacts
+
+- Shape: independently identified artifacts represent only meanings Tokimu has
+  admitted; typed links express hierarchy, geometry use, deformation,
+  animation targets, material assignment, provenance, and derivation.
+- Benefit: source topology can remain distinguishable from prepared geometry;
+  capabilities can mature independently; diagnostics and replacement can name
+  the affected unit.
+- Cost: identity scope, link validity, traversal, atomic replacement, and
+  package boundaries require explicit rules. Excessively small artifacts could
+  turn the asset system into a generic object database.
+- Current assessment: leading study candidate, not admitted. The five witnesses
+  prove recurring relationships, but do not yet prove the minimum artifact
+  granularity or stable link vocabulary.
+
+#### Alternative C: Source Evidence Plus One Prepared Presentation Artifact
+
+- Shape: preserve importer-owned source evidence and lower it directly into a
+  single prepared geometry/material artifact; omit intermediate canonical
+  semantics.
+- Benefit: smallest route to rendering and easiest deterministic rebuild story.
+- Falsifier from current evidence: editing, provenance, hierarchy inspection,
+  animation, deformation, and source-topology retention cannot all be treated
+  as presentation geometry. Provider-ready output would become accidental
+  authoring truth.
+- Current assessment: useful as a cooked/runtime output path, insufficient as
+  the canonical editable `.tasset` meaning.
+
+#### Alternative D: Generic Untyped Asset Graph
+
+- Shape: generic nodes and edges carry opaque payloads and string relationship
+  names; importers decide the vocabulary.
+- Benefit: storage and traversal can be implemented before semantic decisions.
+- Falsifier from current evidence: provider/source vocabulary would leak into
+  consumers, invalid relationships would be discovered late, and Tosumu-like
+  graph mechanics could become the de facto semantic contract.
+- Current assessment: rejected as a semantic boundary. A storage provider may
+  encode typed Tokimu links generically, but generic storage mechanics do not
+  define their meaning.
+
+#### Alternative E: Keep Importer Outputs Independent
+
+- Shape: GLB and FBX decoded outputs remain the only editable representations;
+  consumers and preparation adapters specialize per importer.
+- Benefit: maximum source fidelity and no premature canonical ontology.
+- Cost: authoring tools, durable edits, cross-format workflows, and shared
+  diagnostics cannot rely on Tokimu-owned semantic identity.
+- Current assessment: valid incubation control, but not a satisfactory final
+  `.tasset` contract if the Asset Workbench needs format-independent editing.
+
+### Candidate Ownership Matrix
+
+This matrix identifies the next questions; it does not admit the candidate
+concepts or their names.
+
+| Candidate concern | Likely owner if earned | Must remain distinct from | Evidence still required |
+| --- | --- | --- | --- |
+| Logical asset identity/lifecycle | `tokimu-assets` | source path, importer ID, storage key, provider handle | replacement and cross-artifact reference behavior |
+| Source provenance link | asset capability or companion metadata contract | source bytes themselves and claims of authorship/trust | round trip retaining resource identity, importer/version, and diagnostics |
+| Source topology artifact | optional model/geometry capability | prepared triangle mesh | one editing or inspection operation that needs authored polygon/control-point identity |
+| Prepared geometry artifact | geometry/presentation preparation capability | source topology and GPU mesh | deterministic derivation fingerprint and rebuild from named inputs/policy |
+| Hierarchy artifact/link | asset/model capability if independently reused | file nesting and provider scene graph | independent consumer requiring stable hierarchy identity |
+| Deformation relationship | dedicated model/deformation capability | importer clusters, render skin buffers | selected bind/weight/evaluation policy plus falsifiers |
+| Animation artifact/target link | animation capability | raw curves and runtime sampled pose | clip identity, timebase, target vocabulary, interpolation, and blending evidence |
+| Material/texture relationship | presentation/material capability | FBX properties, glTF PBR record, GPU material | one Tokimu-owned shading profile with two independent producers |
+| Persistence encoding | `.tasset` provider adapter | all semantic meaning above | identical semantic observation through Tosumu and alternate provider |
+
+### Next Corpus Gate
+
+The next experiment must remain corpus-private and should avoid implementing the
+whole matrix. It should select one relationship already supported by two source
+providers and one actual authoring or inspection action that needs stable
+identity. The preferred first pressure is source topology versus prepared
+geometry because the cube witnesses already falsify their collapse:
+
+1. retain one importer-owned source topology observation;
+2. derive a separately identified finite triangle observation under an explicit
+   preparation policy;
+3. link the derived observation to its named source input and policy;
+4. replace/rebuild the derived observation without changing source identity;
+5. prove that diagnostics can identify whether a failure belongs to source
+   decode, semantic interpretation, or preparation;
+6. serialize the corpus-private observation through an in-memory encoding
+   before involving Tosumu, so storage mechanics cannot shape the semantics.
+
+This gate does not authorize a public `Artifact`, `AssetGraph`, relationship,
+model, geometry, or `.tasset` schema. If the experiment requires selecting
+cross-format polygon identity, coordinate normalization, or editing semantics,
+the review pauses again.
+
+### Linked-Artifact Shadow Result
+
+The first corpus-private shadow now executes against the pinned FBX Maya cube.
+It deliberately uses test-local records and labels rather than a shared engine
+type:
+
+```text
+source observation
+    FBX resource + importer + source mesh ID
+    8 control points + 6 authored polygons
+        |
+        | derivation policy = corpus-fan-triangulation-v1
+        v
+prepared observation
+    12 finite indexed triangles
+```
+
+The inspection can address authored polygon count and derived triangle count
+independently. A second build produces the same triangle sequence while the
+source label and deterministic source fingerprint remain unchanged. The
+observation and its explicit derivation link survive an in-memory JSON
+round-trip. This proves that separation, provenance, deterministic rebuilding,
+and provider-independent encoding are mechanically viable without a monolithic
+model record.
+
+The shadow also exercises three attributed failure stages:
+
+- malformed bytes fail as source decode;
+- lookup of a missing source mesh identity fails as semantic interpretation;
+- an out-of-domain polygon index fails as preparation.
+
+The failed preparation produces no prepared observation and leaves the valid
+source observation independently reconstructible. These stage names and the
+shadow's labels are corpus-local evidence, not stable diagnostic, artifact,
+relationship, fingerprint, or schema contracts.
+
+This result does not yet prove cross-format source-topology identity, editing
+semantics, coordinate normalization, dependency replacement, or minimum
+artifact granularity. It therefore strengthens Alternative B without admitting
+it. The next gate needs an independent producer or consumer to require the same
+source-versus-derived separation; repeating the shadow with renamed local
+records would not add decision value.
+
 ## Disposition
 
 **Incubating.** Open a bounded `.tasset` corpus using Tokimu-owned canonical
@@ -494,8 +688,13 @@ relationships distinguishable. No provider-neutral model API is admitted.
 
 ## Required Follow-Up
 
+- [x] Run the corpus-private source-topology versus prepared-geometry identity
+      experiment without introducing a public artifact or graph type.
+- [x] Require one actual authoring or inspection action before selecting the
+      minimum semantic artifact and relationship vocabulary.
 - [ ] Define a minimal provider-neutral `.tasset` semantic model and schema
-      version independent of Tosumu keys or SQL tables.
+      version only after the linked-artifact experiment, independent of Tosumu
+      keys or SQL tables.
 - [ ] Build one corpus entry that imports a known GLB asset, stores the
       canonical model through Tosumu, closes, reopens, and compares a
       deterministic semantic observation.
@@ -658,6 +857,33 @@ Reopen or advance this review when one or more of these occurs:
   until a consumer demonstrates which linked semantic artifacts it requires.
 - Resulting ADR or documentation change: AR-0011 evidence expanded; no ADR or
   stable contract opened.
+
+### Cycle 5 -- 2026-08-26
+
+- Status entering review: Incubating.
+- New evidence: the completed five-witness cross-importer matrix was reviewed
+  against ADR-0001, ADR-0003, AR-0009, the SDD asset boundary, and the current
+  `tokimu-assets` identity/lifecycle surface. A corpus-private FBX cube shadow
+  then separated source topology from prepared triangles, retained an explicit
+  derivation policy, rebuilt deterministically, round-tripped in memory, and
+  attributed injected decode, interpretation, and preparation failures.
+- Participants or reviewers: project maintainer and Codex implementation
+  assistant.
+- Findings: recurring relationships are more stable than shared source record
+  shapes. Source-resource identity, importer-local identity, logical asset
+  identity, semantic artifact identity, derived/prepared identity, storage
+  keys, and provider handles must not alias implicitly. A monolithic canonical
+  model and an untyped generic graph are both contradicted as first
+  experiments. The shadow proves linked observations are mechanically viable
+  and preserve stage attribution, but linked semantic artifacts remain only the
+  leading study candidate because their cross-format granularity and vocabulary
+  are unproven.
+- Disposition: Remain Incubating. Retain the successful source-topology versus
+  prepared-geometry shadow and require an independent producer or consumer
+  before selecting shared artifact/link semantics. Do not admit public artifact,
+  graph, relationship, model, geometry, fingerprint, or `.tasset` schema types.
+- Resulting ADR or documentation change: AR-0011 now records the alternatives,
+  ownership matrix, falsifiers, and next corpus gate; no ADR opened.
 
 ## References
 
