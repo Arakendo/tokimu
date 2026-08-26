@@ -3378,6 +3378,7 @@ name = "resource-space-assets"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "fbx-corpus",
  "gltf-corpus",
  "resource-space",
  "thiserror 1.0.69",

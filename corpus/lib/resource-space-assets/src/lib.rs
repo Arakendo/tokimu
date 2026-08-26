@@ -4,6 +4,7 @@
 //! `tokimu-assets` owns handle allocation and lifecycle. This adapter makes
 //! those contracts compose without making either one own the other.
 
+use fbx_corpus::FbxMaterialEvidence;
 use gltf_corpus::{decode_gltf_with_buffers, inspect_gltf, CorpusError, DecodedModel};
 use resource_space::{
     FolderId, InMemoryResourceSpace, ResourceEntry, ResourceKey, ResourceName, ResourceSpaceError,
@@ -22,6 +23,26 @@ use tokimu_assets::{
 pub struct ResolvedGltfImage {
     image_index: usize,
     source: ResourceEntry,
+}
+
+/// One FBX texture object paired with its resolved logical source resource.
+///
+/// FBX source IDs and relative-path rules remain adapter evidence. The
+/// resource entry supplies provider-neutral identity and immutable bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ResolvedFbxTexture {
+    source_id: i64,
+    source: ResourceEntry,
+}
+
+impl ResolvedFbxTexture {
+    pub const fn source_id(&self) -> i64 {
+        self.source_id
+    }
+
+    pub fn source(&self) -> &ResourceEntry {
+        &self.source
+    }
 }
 
 impl ResolvedGltfImage {
@@ -122,6 +143,81 @@ pub enum ResourceGltfBridgeError {
         #[source]
         error: CorpusError,
     },
+}
+
+/// Reports an FBX external texture failure at the logical-resource boundary.
+#[derive(Debug, Error)]
+pub enum ResourceFbxBridgeError {
+    #[error("FBX texture {source_id} has no relative file name")]
+    MissingRelativePath { source_id: i64 },
+    #[error("FBX texture {source_id} path `{path}` is not a logical relative resource name")]
+    InvalidRelativePath { source_id: i64, path: String },
+    #[error("resource-space lookup failed while resolving `{name}` for FBX texture {source_id}: {error}")]
+    Lookup {
+        source_id: i64,
+        name: ResourceName,
+        #[source]
+        error: Box<ResourceSpaceError>,
+    },
+    #[error("FBX texture {source_id} references missing sibling resource `{name}`")]
+    MissingResource { source_id: i64, name: ResourceName },
+}
+
+/// Resolves FBX relative texture paths inside one caller-selected folder.
+///
+/// Backslashes are normalized because FBX exporters commonly retain Windows
+/// separators. Absolute paths, parent traversal, and empty components reject;
+/// source-machine `FileName` values never become lookup authority.
+pub fn resolve_fbx_external_textures_from_resource_space(
+    space: &InMemoryResourceSpace,
+    folder: FolderId,
+    materials: &FbxMaterialEvidence,
+) -> Result<Vec<ResolvedFbxTexture>, ResourceFbxBridgeError> {
+    materials
+        .textures
+        .iter()
+        .map(|texture| {
+            let path = texture.relative_file_name.as_deref().ok_or(
+                ResourceFbxBridgeError::MissingRelativePath {
+                    source_id: texture.source_id,
+                },
+            )?;
+            let normalized = path.replace('\\', "/");
+            let invalid = normalized.is_empty()
+                || normalized.starts_with('/')
+                || normalized.as_bytes().get(1) == Some(&b':')
+                || normalized
+                    .split('/')
+                    .any(|component| component.is_empty() || component == "." || component == "..");
+            if invalid {
+                return Err(ResourceFbxBridgeError::InvalidRelativePath {
+                    source_id: texture.source_id,
+                    path: path.to_owned(),
+                });
+            }
+            let name = ResourceName::parse(&normalized, space.case_policy()).map_err(|_| {
+                ResourceFbxBridgeError::InvalidRelativePath {
+                    source_id: texture.source_id,
+                    path: path.to_owned(),
+                }
+            })?;
+            let source = space
+                .resource(folder, &name)
+                .map_err(|error| ResourceFbxBridgeError::Lookup {
+                    source_id: texture.source_id,
+                    name: name.clone(),
+                    error: Box::new(error),
+                })?
+                .ok_or(ResourceFbxBridgeError::MissingResource {
+                    source_id: texture.source_id,
+                    name,
+                })?;
+            Ok(ResolvedFbxTexture {
+                source_id: texture.source_id,
+                source,
+            })
+        })
+        .collect()
 }
 
 /// Decodes a JSON glTF document whose external buffer URIs resolve inside one
@@ -283,6 +379,7 @@ mod tests {
         AddressCasePolicy, FolderId, InMemoryResourceSpace, ResourceMetadata, ResourceName,
         ResourceRootDescriptor, ResourceRootId, StoreId,
     };
+    use std::{collections::BTreeSet, path::PathBuf};
 
     struct ByteCountLoader;
 
@@ -343,6 +440,16 @@ mod tests {
         (space, folder)
     }
 
+    fn selected_fbx_materials() -> FbxMaterialEvidence {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../third-party/fixtures/fbx-corpus/upstream/data/max_gltf_material_7700_ascii.fbx",
+        );
+        let document = fbx_corpus::decode_ascii_fbx_file(path, fbx_corpus::FbxLimits::default())
+            .expect("selected FBX source");
+        let scene = fbx_corpus::resolve_source_scene(&document).expect("selected FBX scene");
+        fbx_corpus::resolve_materials(&document, &scene).expect("selected FBX materials")
+    }
+
     fn triangle_document() -> &'static [u8] {
         br#"{
           "asset":{"version":"2.0"},
@@ -395,6 +502,79 @@ mod tests {
         assert!(loaded.prepared().sequence > loaded.allocated().sequence);
         assert_eq!(assets.inventory().entries.len(), 1);
         assert_eq!(entry.bytes().as_ref(), &[1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn fbx_relative_textures_resolve_then_allocate_through_asset_identity() {
+        let materials = selected_fbx_materials();
+        let (mut space, folder) = fixture_space();
+        let mut inserted = BTreeSet::new();
+        for texture in &materials.textures {
+            let path = texture
+                .relative_file_name
+                .as_deref()
+                .expect("selected texture relative path")
+                .replace('\\', "/");
+            if inserted.insert(path.clone()) {
+                let name = ResourceName::parse(&path, AddressCasePolicy::Sensitive)
+                    .expect("logical FBX texture path");
+                space
+                    .insert_resource(folder, name, path.as_bytes(), ResourceMetadata::default())
+                    .expect("FBX texture resource");
+            }
+        }
+
+        let resolved =
+            resolve_fbx_external_textures_from_resource_space(&space, folder, &materials)
+                .expect("all selected FBX texture references should resolve");
+        assert_eq!(resolved.len(), materials.textures.len());
+
+        let mut assets = AssetStore::default();
+        for texture in &resolved {
+            let loaded = load_resource_asset(&mut assets, texture.source(), &ByteCountLoader)
+                .expect("resolved FBX texture bytes should allocate an asset");
+            assert!(*loaded.value() > 0);
+        }
+        assert_eq!(assets.inventory().entries.len(), materials.textures.len());
+    }
+
+    #[test]
+    fn fbx_missing_texture_rejects_before_asset_allocation() {
+        let materials = selected_fbx_materials();
+        let (space, folder) = fixture_space();
+        let assets = AssetStore::default();
+
+        let error = resolve_fbx_external_textures_from_resource_space(&space, folder, &materials)
+            .expect_err("missing FBX dependency must reject");
+
+        assert!(matches!(
+            error,
+            ResourceFbxBridgeError::MissingResource { .. }
+        ));
+        assert!(assets.inventory().entries.is_empty());
+    }
+
+    #[test]
+    fn fbx_source_machine_path_never_replaces_relative_lookup_authority() {
+        let mut materials = selected_fbx_materials();
+        let texture = materials
+            .textures
+            .first_mut()
+            .expect("selected FBX texture");
+        assert!(texture
+            .file_name
+            .as_deref()
+            .is_some_and(|path| path.contains(':')));
+        texture.relative_file_name = None;
+        let (space, folder) = fixture_space();
+
+        let error = resolve_fbx_external_textures_from_resource_space(&space, folder, &materials)
+            .expect_err("absolute source-machine path must not become authority");
+
+        assert!(matches!(
+            error,
+            ResourceFbxBridgeError::MissingRelativePath { .. }
+        ));
     }
 
     #[test]

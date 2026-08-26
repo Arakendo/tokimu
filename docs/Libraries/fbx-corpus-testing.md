@@ -651,18 +651,19 @@ available, so unsupported evaluation does not erase source truth.
 
 ### Slice 6: Add Materials And Textures
 
-Status: in progress on 2026-07-29. The selected 3ds Max binary material
+Status: in progress on 2026-08-26. The selected 3ds Max material pair
 fixture proves bounded material properties, texture-reference paths,
 connection evidence, and an `AllSame` material slot profile. Multi-material
-selection, texture asset resolution, and shading interpretation remain
-deferred.
+selection and shading interpretation remain deferred. A corpus-private bridge
+now resolves its FBX relative texture paths through Resource Space and then
+allocates the immutable bytes through ordinary Tokimu asset identity.
 
 Deliverables:
 
 - [x] Decode one bounded material and texture-reference source profile.
 - [x] Preserve polygon material assignments for `ByPolygon` and `AllSame`
       `IndexToDirect` source layers.
-- [ ] Resolve external texture dependencies through Tokimu asset identity.
+- [x] Resolve external texture dependencies through Tokimu asset identity.
 - [ ] Record unsupported shading models and layered textures.
 - [x] Emit material, texture-reference, connection, and material-slot
       artifacts.
@@ -670,7 +671,7 @@ Deliverables:
 Acceptance criteria:
 
 - [ ] One multi-material mesh preserves its slot assignments.
-- [ ] Missing textures fail at asset resolution, not rendering.
+- [x] Missing textures fail at asset resolution, not rendering.
 - [x] FBX material classes do not become Tokimu material semantics.
 - [x] Renderer-native resources are absent from importer artifacts.
 
@@ -688,8 +689,13 @@ Current evidence:
   mapping/reference pairs fail at the material-evidence boundary.
 - The evidence deliberately does not assign Tokimu PBR meanings to FBX
   property names or create renderer resources.
-- Texture references remain source evidence. Missing-file behavior belongs to a
-  later Tokimu asset-resolution boundary rather than FBX decoding or rendering.
+- The corpus-private Resource Space bridge uses only `RelativeFilename` as
+  lookup authority, normalizes FBX's common backslash separator, and rejects
+  absolute paths, parent traversal, empty components, and missing resources.
+  Source-machine `FileName` values remain diagnostic evidence and cannot become
+  resource authority. Successful immutable-byte lookup composes with the
+  existing asset loader lifecycle; missing bytes reject before asset allocation
+  or renderer state exists.
 
 ### Slice 7: Add Animation
 

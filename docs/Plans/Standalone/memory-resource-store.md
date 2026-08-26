@@ -165,6 +165,7 @@ Candidate consumers are:
   as a prospective XML-provider consumer, once a bounded integration contract
   is selected;
 - glTF external buffers and images;
+- FBX external texture references;
 - corpus artifact capture and inspection.
 
 Promotion requires an Architectural Review if the implementation becomes a
@@ -180,13 +181,16 @@ The corpus now contains two deliberately one-way bridges:
   decode;
 - its glTF adapter resolves one JSON glTF document's external buffer URIs from
   an explicitly selected resource folder before handing the bytes to the
-  existing glTF decoder.
+  existing glTF decoder;
+- its FBX adapter resolves exporter-relative texture paths from an explicitly
+  selected resource folder while refusing source-machine absolute paths, then
+  composes the resulting immutable entry with ordinary asset loading.
 
 Neither bridge transfers source ownership into the decoder or asset store. A
 missing logical buffer and a rejected asset decode remain explicit failures,
-while the original resource bytes stay inspectable. Image URI resolution,
-cross-folder references, and generic resolver traits remain deferred until
-additional independent consumers require them.
+while the original resource bytes stay inspectable. Cross-folder references
+and generic resolver traits remain deferred until additional independent
+consumers require them.
 
 `AR-0009` is open to determine whether stable resource/store identity and root
 semantics are kernel-native, foundational capability semantics, or remain a
@@ -600,6 +604,8 @@ are present; no hierarchy operation silently deletes descendants.
 - [x] Add a loader bridge into `tokimu-assets` without sharing ownership.
 - [x] Exercise one external-resource SVG/XML case.
 - [x] Exercise external glTF buffer and image-reference resolution cases.
+- [x] Exercise external FBX texture-reference resolution without granting
+      source-machine paths lookup authority.
 
 ### Acceptance Criteria
 
@@ -610,6 +616,8 @@ are present; no hierarchy operation silently deletes descendants.
       filesystem dependency; a missing buffer reports an explicit bridge error.
 - [x] A selected logical folder resolves one external glTF image reference
       without decoding it; a missing image reports an explicit bridge error.
+- [x] A selected logical folder resolves FBX relative texture references;
+      missing textures reject before asset allocation or renderer state.
 - [x] Missing same-folder and unadmitted local/parent XML references produce
       bounded diagnostics. Recursive XML reference graphs remain deferred.
 - [x] A failed decode leaves the original resource available for inspection.
