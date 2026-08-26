@@ -622,16 +622,36 @@ fn preserves_selected_maya_animation_layer_membership_without_evaluation() {
 
 #[test]
 fn preserves_selected_maya_held_interpolation_source_flags_without_evaluation() {
-    let document = decode_binary_fbx_file(
+    let binary_document = decode_binary_fbx_file(
         fixture("maya_anim_interpolation_7700_binary.fbx"),
         FbxLimits::default(),
     )
     .unwrap();
-    let scene = resolve_source_scene(&document).unwrap();
-    let first = resolve_animations(&document, &scene).unwrap();
-    let second = resolve_animations(&document, &scene).unwrap();
+    let ascii_document = decode_ascii_fbx_file(
+        fixture("maya_anim_interpolation_7700_ascii.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let binary_scene = resolve_source_scene(&binary_document).unwrap();
+    let ascii_scene = resolve_source_scene(&ascii_document).unwrap();
+    let first = resolve_animations(&binary_document, &binary_scene).unwrap();
+    let second = resolve_animations(&binary_document, &binary_scene).unwrap();
+    let ascii = resolve_animations(&ascii_document, &ascii_scene).unwrap();
 
     assert_eq!(first, second);
+    assert_eq!(first.stacks.len(), ascii.stacks.len());
+    assert_eq!(first.layers.len(), ascii.layers.len());
+    assert_eq!(first.channels.len(), ascii.channels.len());
+    let binary_channel = first.channels.first().expect("binary source channel");
+    let ascii_channel = ascii.channels.first().expect("ASCII source channel");
+    assert_eq!(
+        binary_channel.target_property,
+        ascii_channel.target_property
+    );
+    assert_eq!(binary_channel.component, ascii_channel.component);
+    assert_eq!(binary_channel.key_times, ascii_channel.key_times);
+    assert_eq!(binary_channel.key_values, ascii_channel.key_values);
+    assert_eq!(binary_channel.key_attr_flags, ascii_channel.key_attr_flags);
     let channel = first
         .channels
         .iter()

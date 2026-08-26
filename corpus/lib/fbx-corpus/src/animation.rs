@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{FbxBinaryDocument, FbxError, FbxProperty, FbxRecord, FbxResult, FbxSourceScene};
+use crate::{FbxError, FbxProperty, FbxRecord, FbxRecordDocument, FbxResult, FbxSourceScene};
 
 /// Provider-local animation evidence. Times are retained as native FBX ticks;
 /// this layer does not define Tokimu playback or interpolation semantics.
@@ -48,7 +48,7 @@ pub struct FbxAnimationChannel {
 }
 
 pub fn resolve_animations(
-    document: &FbxBinaryDocument,
+    document: &impl FbxRecordDocument,
     scene: &FbxSourceScene,
 ) -> FbxResult<FbxAnimationEvidence> {
     let objects = top_level(document, "Objects")?;
@@ -222,9 +222,9 @@ pub fn animation_json(evidence: &FbxAnimationEvidence) -> FbxResult<String> {
     Ok(serde_json::to_string_pretty(evidence)?)
 }
 
-fn top_level<'a>(document: &'a FbxBinaryDocument, name: &str) -> FbxResult<&'a FbxRecord> {
+fn top_level<'a>(document: &'a impl FbxRecordDocument, name: &str) -> FbxResult<&'a FbxRecord> {
     document
-        .records
+        .records()
         .iter()
         .find(|record| record.name == name)
         .ok_or_else(|| animation_error(0, format!("missing top-level `{name}` record")))

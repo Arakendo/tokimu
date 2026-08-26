@@ -3,7 +3,7 @@
 ## Status
 
 As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
-contains 27 checksum-pinned FBX cases representing 18 logical scenes from the
+contains 28 checksum-pinned FBX cases representing 18 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,8 +310,8 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 27 FBX cases and 13 OBJ reference artifacts totaling
-approximately 1.29 MB with the retained license. The complete clone remains an
+Selection v1 commits 28 FBX cases and 13 OBJ reference artifacts totaling
+approximately 1.31 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
 The separate public `ufbx` dataset described upstream was not admitted because
@@ -718,11 +718,13 @@ The selected Maya layered-animation fixture separately preserves one stack,
 three source layers, and channel membership in two of those layers. The empty
 or non-channel-bearing layer remains inspectable rather than being synthesized
 away.
-The selected Maya interpolation fixture separately preserves one translation
-channel's ten ordered ticks, values, and raw source flag sequence. Upstream
-attributes that sequence to cubic, linear, constant-previous, and
+The selected Maya interpolation ASCII/binary pair separately preserves one
+translation channel's ten ordered ticks, values, and raw source flag sequence.
+Upstream attributes that sequence to cubic, linear, constant-previous, and
 constant-next keys; Tokimu retains the numeric FBX flags as provider-local
-evidence and does not sample or reinterpret them as playback behavior.
+evidence and does not sample or reinterpret them as playback behavior. The
+pair agrees on those observations while retaining encoding-local numeric IDs
+and name spellings rather than falsely treating them as portable identity.
 This is source interpretation evidence only; it does not yet define Tokimu
 clip, interpolation, or playback semantics. The selected legacy Max animation
 fixture reports its actual unsupported version-3000 header deterministically
@@ -895,9 +897,11 @@ focused tests rather than being flattened into decoder acceptance.
 
 Deliverables:
 
-- [ ] Add exporter, version, and feature batches in small increments.
-- [ ] Add expected-invalid and expected-unsupported cases.
-- [ ] Fuzz bounded decoding surfaces.
+- [x] Add exporter, version, and feature batches in small increments.
+- [x] Add expected-invalid and expected-unsupported cases.
+- [x] Exercise bounded ASCII and binary decoding surfaces with deterministic
+      truncation and sampled byte-mutation campaigns in ordinary tests.
+      Continuous randomized fuzzing remains deferred.
 - [x] Track native decode runtime, allocation requests, requested bytes, and
       selected artifact size. Live-set memory and recursion depth remain
       unmeasured.
@@ -906,7 +910,9 @@ Deliverables:
 
 Acceptance criteria:
 
-- [ ] Every batch has a named capability target and likely owning stage.
+- [x] Every selected case has named capability targets and its expected outcome
+      identifies the importer boundary being exercised; later semantic-stage
+      failures remain attributed by focused tests.
 - [ ] Broad runs filter by case, exporter, version, encoding, feature, and
       stage.
 - [x] Unsupported selected cases remain useful record- or semantic-stage
@@ -918,22 +924,22 @@ The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 27 | manifest-owned |
-| Record-decode accepted / rejected | 24 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 812,514 | 1,048,576 |
-| Decode allocation requests | 65,248 | 75,000 |
-| Decode requested bytes | 12,127,090 | 16,777,216 |
-| Decode elapsed time | 37.549 ms | 30 seconds |
+| Selected sources | 28 | manifest-owned |
+| Record-decode accepted / rejected | 25 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 829,264 | 1,048,576 |
+| Decode allocation requests | 67,443 | 75,000 |
+| Decode requested bytes | 12,417,067 | 16,777,216 |
+| Decode elapsed time | 38.116 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 27 of 1,456 FBX files (1.85%) in the pinned repository
+The selected set is 28 of 1,456 FBX files (1.92%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 20
+The verifier records the manifest's four outcome classes independently: 21
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.
