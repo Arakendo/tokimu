@@ -3,7 +3,7 @@
 ## Status
 
 As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
-contains 25 checksum-pinned FBX cases representing 16 logical scenes from the
+contains 26 checksum-pinned FBX cases representing 17 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,7 +310,7 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 25 FBX cases and 13 OBJ reference artifacts totaling
+Selection v1 commits 26 FBX cases and 13 OBJ reference artifacts totaling
 approximately 1.26 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
@@ -714,6 +714,10 @@ Status: in progress. The selected Blender 4.4 blend-shape fixture now resolves
 provider-local animation stacks, layers, curve nodes, curves, ordered native
 FBX tick times, finite key values, optional raw per-key attribute flags, and a
 source target/property connection.
+The selected Maya layered-animation fixture separately preserves one stack,
+three source layers, and channel membership in two of those layers. The empty
+or non-channel-bearing layer remains inspectable rather than being synthesized
+away.
 This is source interpretation evidence only; it does not yet define Tokimu
 clip, interpolation, or playback semantics. The selected legacy Max animation
 fixture reports its actual unsupported version-3000 header deterministically
@@ -737,6 +741,8 @@ Acceptance criteria:
 
 - [x] Keys are finite, ordered, and attached to a resolved source target
       property.
+- [x] Multiple source layers and their channel membership remain inspectable
+      without evaluating blend or playback behavior.
 - [x] Clip identity and source layer structure remain inspectable.
 - [ ] Playback does not silently reset state between source clips.
 - [ ] Runtime animation code depends on Tokimu contracts, not FBX objects.
@@ -906,22 +912,22 @@ The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 25 | manifest-owned |
-| Record-decode accepted / rejected | 22 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 744,178 | 1,048,576 |
-| Decode allocation requests | 60,490 | 75,000 |
-| Decode requested bytes | 11,710,640 | 16,777,216 |
-| Decode elapsed time | 41.031 ms | 30 seconds |
+| Selected sources | 26 | manifest-owned |
+| Record-decode accepted / rejected | 23 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 785,490 | 1,048,576 |
+| Decode allocation requests | 63,387 | 75,000 |
+| Decode requested bytes | 11,960,475 | 16,777,216 |
+| Decode elapsed time | 35.612 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 25 of 1,456 FBX files (1.72%) in the pinned repository
+The selected set is 26 of 1,456 FBX files (1.79%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 18
+The verifier records the manifest's four outcome classes independently: 19
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.

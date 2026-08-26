@@ -586,6 +586,41 @@ fn preserves_selected_maya_layered_texture_as_unsupported_source_graph() {
 }
 
 #[test]
+fn preserves_selected_maya_animation_layer_membership_without_evaluation() {
+    let document = decode_binary_fbx_file(
+        fixture("maya_anim_layers_7500_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let first = resolve_animations(&document, &scene).unwrap();
+    let second = resolve_animations(&document, &scene).unwrap();
+
+    assert_eq!(first, second);
+    assert_eq!(first.stacks.len(), 1);
+    assert_eq!(first.layers.len(), 3);
+    assert!(first
+        .layers
+        .iter()
+        .any(|layer| layer.name.starts_with("BaseLayer")));
+    assert!(first.layers.iter().any(|layer| layer.name.starts_with("X")));
+    assert!(first.layers.iter().any(|layer| layer.name.starts_with("Y")));
+    let used_layers = first
+        .channels
+        .iter()
+        .filter_map(|channel| channel.layer_id)
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(used_layers.len(), 2);
+    assert!(used_layers
+        .iter()
+        .all(|id| first.layers.iter().any(|layer| layer.source_id == *id)));
+    assert!(first
+        .channels
+        .iter()
+        .all(|channel| channel.stack_id == Some(first.stacks[0].source_id)));
+}
+
+#[test]
 fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
     let ascii_document = decode_ascii_fbx_file(
         fixture("max_gltf_material_7700_ascii.fbx"),

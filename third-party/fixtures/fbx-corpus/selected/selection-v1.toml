@@ -187,6 +187,20 @@ reason = "Preserves layered-texture identity and connections without evaluating 
 expected = "valid-source"
 
 [[case]]
+id = "maya-animation-layers-7500-binary"
+logical_scene = "maya-animation-layers"
+source = "data/maya_anim_layers_7500_binary.fbx"
+source_sha256 = "4ddaada6ac4075197e448a1d9b5bc5d8d9214fe0d52424656c8221da6603bd70"
+dependencies = []
+dependency_sha256 = []
+exporter = "maya"
+encoding = "binary"
+fbx_version = 7500
+capability = ["binary", "animation", "multiple-animation-layers"]
+reason = "Preserves three source animation layers and their channel membership without playback evaluation."
+expected = "valid-source"
+
+[[case]]
 id = "max-gltf-material-7700-binary"
 logical_scene = "max-gltf-material"
 source = "data/max_gltf_material_7700_binary.fbx"
