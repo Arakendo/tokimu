@@ -525,6 +525,38 @@ fn preserves_selected_max_materials_and_connection_evidence() {
 }
 
 #[test]
+fn preserves_selected_blender_multimaterial_slots_and_first_use_order() {
+    let document = decode_binary_fbx_file(
+        fixture("blender_suzanne_multimaterial_7400_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let geometry = lower_static_geometry(&document, &scene).unwrap();
+    let assignments = resolve_material_slots(&scene, &geometry).unwrap();
+    let assignment = assignments
+        .iter()
+        .find(|assignment| assignment.material_ids.len() == 7)
+        .expect("selected Suzanne mesh should retain seven bound materials");
+
+    let mut first_use = Vec::new();
+    for slot in &assignment.polygon_material_slots {
+        if !first_use.contains(slot) {
+            first_use.push(*slot);
+        }
+    }
+
+    // Pinned ufbx's source-fixture test supplies this independently maintained
+    // expectation. The assertion is about FBX slot order, not Tokimu material
+    // meaning or renderer bindings.
+    assert_eq!(first_use, [0, 4, 6, 1, 5, 2, 3]);
+    assert!(assignment
+        .polygon_material_slots
+        .iter()
+        .all(|slot| (*slot as usize) < assignment.material_ids.len()));
+}
+
+#[test]
 fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
     let ascii_document = decode_ascii_fbx_file(
         fixture("max_gltf_material_7700_ascii.fbx"),

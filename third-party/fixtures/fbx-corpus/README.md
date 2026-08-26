@@ -35,16 +35,16 @@ The selection manifest records every FBX source and dependency checksum.
 
 Selection v1 contains:
 
-- 23 FBX cases;
-- 14 logical scenes;
-- 10 ASCII and 13 binary encodings;
+- 24 FBX cases;
+- 15 logical scenes;
+- 10 ASCII and 14 binary encodings;
 - Blender, Maya, 3ds Max, and synthetic failure cases;
 - FBX versions 5800, 6100, 7400, 7500, and 7700;
 - 13 OBJ reference artifacts used only as optional structural evidence.
 
-The selection is 23 of 1,456 FBX files (1.58%) in the pinned repository
+The selection is 24 of 1,456 FBX files (1.65%) in the pinned repository
 inventory. The full-repository count is acquisition evidence recorded at the
-pinned revision; only the 23 selected files are vendored and locally
+pinned revision; only the 24 selected files are vendored and locally
 recountable. Selection success must not be reported as broad FBX compatibility.
 
 The selection covers minimal cubes, version and encoding pairs, big-endian

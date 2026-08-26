@@ -25,6 +25,7 @@ $files = @(
     "data/blender_279_uv_sets_7400_binary.fbx",
     "data/blender_293_instancing_7400_binary.fbx",
     "data/blender_293_instancing.obj",
+    "data/blender_suzanne_multimaterial_7400_binary.fbx",
     "data/blender_340_y_up_7400_binary.fbx",
     "data/blender_340_y_up.obj",
     "data/blender_340_z_up_7400_binary.fbx",

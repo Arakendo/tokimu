@@ -2,8 +2,8 @@
 
 ## Status
 
-As of 2026-07-29, corpus acquisition and selection v1 are complete. Tokimu now
-contains 23 checksum-pinned FBX cases representing 14 logical scenes from the
+As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
+contains 24 checksum-pinned FBX cases representing 15 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,7 +310,7 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 23 FBX cases and 13 OBJ reference artifacts totaling
+Selection v1 commits 24 FBX cases and 13 OBJ reference artifacts totaling
 approximately 1.26 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
@@ -653,10 +653,12 @@ available, so unsupported evaluation does not erase source truth.
 
 Status: in progress on 2026-08-26. The selected 3ds Max material pair
 fixture proves bounded material properties, texture-reference paths,
-connection evidence, and an `AllSame` material slot profile. Multi-material
-selection and shading interpretation remain deferred. A corpus-private bridge
-now resolves its FBX relative texture paths through Resource Space and then
-allocates the immutable bytes through ordinary Tokimu asset identity.
+connection evidence, and an `AllSame` material slot profile. The selected
+Blender Suzanne fixture independently preserves seven `ByPolygon` material
+slots and their nontrivial first-use order. Shading interpretation remains
+deferred. A corpus-private bridge resolves FBX relative texture paths through
+Resource Space and then allocates immutable bytes through ordinary Tokimu
+asset identity.
 
 Deliverables:
 
@@ -670,7 +672,7 @@ Deliverables:
 
 Acceptance criteria:
 
-- [ ] One multi-material mesh preserves its slot assignments.
+- [x] One multi-material mesh preserves its slot assignments.
 - [x] Missing textures fail at asset resolution, not rendering.
 - [x] FBX material classes do not become Tokimu material semantics.
 - [x] Renderer-native resources are absent from importer artifacts.
@@ -687,6 +689,10 @@ Current evidence:
   across the mesh polygons. The slot table preserves `Connections` source
   order rather than sorting material IDs; duplicate bindings and unsupported
   mapping/reference pairs fail at the material-evidence boundary.
+- The selected Blender Suzanne mesh preserves seven connected material IDs,
+  bounds every polygon slot against that table, and reproduces the pinned
+  upstream fixture's independently maintained first-use order
+  `[0, 4, 6, 1, 5, 2, 3]`.
 - The evidence deliberately does not assign Tokimu PBR meanings to FBX
   property names or create renderer resources.
 - The corpus-private Resource Space bridge uses only `RelativeFilename` as
@@ -895,22 +901,22 @@ The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 23 | manifest-owned |
-| Record-decode accepted / rejected | 20 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 674,759 | 1,048,576 |
-| Decode allocation requests | 54,735 | 75,000 |
-| Decode requested bytes | 10,331,028 | 16,777,216 |
-| Decode elapsed time | 132.192 ms | 30 seconds |
+| Selected sources | 24 | manifest-owned |
+| Record-decode accepted / rejected | 21 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 716,451 | 1,048,576 |
+| Decode allocation requests | 56,918 | 75,000 |
+| Decode requested bytes | 11,228,051 | 16,777,216 |
+| Decode elapsed time | 33.273 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 23 of 1,456 FBX files (1.58%) in the pinned repository
+The selected set is 24 of 1,456 FBX files (1.65%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 16
+The verifier records the manifest's four outcome classes independently: 17
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.

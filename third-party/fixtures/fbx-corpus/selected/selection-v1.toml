@@ -117,6 +117,20 @@ reason = "Exercises multiple source nodes connected to shared geometry."
 expected = "valid-source"
 
 [[case]]
+id = "blender-suzanne-multimaterial-7400-binary"
+logical_scene = "blender-suzanne-multimaterial"
+source = "data/blender_suzanne_multimaterial_7400_binary.fbx"
+source_sha256 = "503bdf6683b7473bbd40e2220c9f7ab91b03598f06bf39692379afe020b1a3c6"
+dependencies = []
+dependency_sha256 = []
+exporter = "blender"
+encoding = "binary"
+fbx_version = 7400
+capability = ["binary", "multi-material", "by-polygon-material-slots"]
+reason = "Exercises seven material bindings and nontrivial first-use slot order on one mesh."
+expected = "valid-source"
+
+[[case]]
 id = "blender-y-up-7400-binary"
 logical_scene = "blender-y-up"
 source = "data/blender_340_y_up_7400_binary.fbx"
