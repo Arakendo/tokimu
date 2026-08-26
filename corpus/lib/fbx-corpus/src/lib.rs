@@ -37,7 +37,7 @@ pub use geometry::{
 pub use material::{
     material_bindings_json, material_objects_json, material_slots_json, resolve_material_slots,
     resolve_materials, FbxMaterialBinding, FbxMaterialEvidence, FbxMaterialProperty,
-    FbxMaterialSlotAssignment, FbxSourceMaterial, FbxSourceTexture,
+    FbxMaterialSlotAssignment, FbxSourceLayeredTexture, FbxSourceMaterial, FbxSourceTexture,
 };
 pub use morph::{
     morph_json, resolve_morphs, FbxBlendShape, FbxBlendShapeChannel, FbxMorphEvidence,

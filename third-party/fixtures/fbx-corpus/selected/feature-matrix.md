@@ -15,6 +15,7 @@ currently implements or passes the capability.
 | Y-up and Z-up source axes | 2 | Distinct source axes and finite unit metadata preserved |
 | Material interpretation and texture references | 2 | ASCII/binary source property, texture path, and binding counts agree; no Tokimu material semantics admitted |
 | Multi-material polygon slots | 1 | Seven source material bindings and nontrivial polygon-slot first-use order preserved |
+| Layered texture source graph | 1 | Shading label, multi-layer flag, layered-texture identity, and connections preserved without blend evaluation |
 | Unicode object names | 2 | Binary and ASCII source identity preserved through provider-local source evidence |
 | Animation stack and curves | 2 | Modern binary source stacks, layers, curves, keys, and raw attributes preserved; legacy 5.8 ASCII animation records decode while its binary peer remains unsupported-source evidence |
 | Skeleton and skin clusters | 2 | Binary source clusters and `LimbNode` parent links preserved; one paired ASCII/binary transformed-skin profile agrees on influence, hierarchy, and `Link_Mode` presence/value observations without evaluating deformation |

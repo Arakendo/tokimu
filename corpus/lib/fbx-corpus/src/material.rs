@@ -13,6 +13,7 @@ use crate::{
 pub struct FbxMaterialEvidence {
     pub materials: Vec<FbxSourceMaterial>,
     pub textures: Vec<FbxSourceTexture>,
+    pub layered_textures: Vec<FbxSourceLayeredTexture>,
     pub bindings: Vec<FbxMaterialBinding>,
 }
 
@@ -21,7 +22,22 @@ pub struct FbxSourceMaterial {
     pub source_id: i64,
     pub name: String,
     pub class: String,
+    pub shading_model: Option<String>,
+    pub multi_layer: Option<bool>,
     pub properties: Vec<FbxMaterialProperty>,
+    pub source_offset: usize,
+}
+
+/// Source identity for an FBX layered-texture object.
+///
+/// Blend modes, ordering evaluation, and shading meaning remain unsupported;
+/// connection records retain which ordinary textures feed this object and
+/// which material property it feeds.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+pub struct FbxSourceLayeredTexture {
+    pub source_id: i64,
+    pub name: String,
+    pub class: String,
     pub source_offset: usize,
 }
 
@@ -96,6 +112,8 @@ pub fn resolve_materials(
                 source_id: object.source_id,
                 name: object.name.clone(),
                 class: object.class.clone(),
+                shading_model: child_string(record, "ShadingModel")?,
+                multi_layer: child_bool(record, "MultiLayer")?,
                 properties: decode_properties(record)?,
                 source_offset: object.source_offset,
             })
@@ -122,10 +140,22 @@ pub fn resolve_materials(
             })
         })
         .collect::<FbxResult<Vec<_>>>()?;
+    let layered_textures = scene
+        .objects
+        .iter()
+        .filter(|object| object.kind == "LayeredTexture")
+        .map(|object| FbxSourceLayeredTexture {
+            source_id: object.source_id,
+            name: object.name.clone(),
+            class: object.class.clone(),
+            source_offset: object.source_offset,
+        })
+        .collect::<Vec<_>>();
     let source_ids = materials
         .iter()
         .map(|material| material.source_id)
         .chain(textures.iter().map(|texture| texture.source_id))
+        .chain(layered_textures.iter().map(|texture| texture.source_id))
         .collect::<std::collections::BTreeSet<_>>();
     let bindings = scene
         .connections
@@ -138,6 +168,7 @@ pub fn resolve_materials(
     Ok(FbxMaterialEvidence {
         materials,
         textures,
+        layered_textures,
         bindings,
     })
 }
@@ -147,10 +178,12 @@ pub fn material_objects_json(evidence: &FbxMaterialEvidence) -> FbxResult<String
     struct Objects<'a> {
         materials: &'a [FbxSourceMaterial],
         textures: &'a [FbxSourceTexture],
+        layered_textures: &'a [FbxSourceLayeredTexture],
     }
     Ok(serde_json::to_string_pretty(&Objects {
         materials: &evidence.materials,
         textures: &evidence.textures,
+        layered_textures: &evidence.layered_textures,
     })?)
 }
 
@@ -353,6 +386,22 @@ fn child_string(record: &FbxRecord, name: &str) -> FbxResult<Option<String>> {
         _ => Err(material_error(
             child.source_offset,
             format!("`{name}` is not a string"),
+        )),
+    }
+}
+
+fn child_bool(record: &FbxRecord, name: &str) -> FbxResult<Option<bool>> {
+    let Some(child) = record.children.iter().find(|child| child.name == name) else {
+        return Ok(None);
+    };
+    match child.properties.first() {
+        Some(FbxProperty::Bool(value)) => Ok(Some(*value)),
+        Some(FbxProperty::I16(value)) => Ok(Some(*value != 0)),
+        Some(FbxProperty::I32(value)) => Ok(Some(*value != 0)),
+        Some(FbxProperty::I64(value)) => Ok(Some(*value != 0)),
+        _ => Err(material_error(
+            child.source_offset,
+            format!("`{name}` is not Boolean-compatible"),
         )),
     }
 }

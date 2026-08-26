@@ -21,6 +21,7 @@ $files = @(
     "data/maya_cube_big_endian_7500_binary.fbx",
     "data/maya_cube.obj",
     "data/maya_cube_big_endian.obj",
+    "data/maya_texture_layers_7500_ascii.fbx",
     "data/blender_279_uv_sets_6100_ascii.fbx",
     "data/blender_279_uv_sets_7400_binary.fbx",
     "data/blender_293_instancing_7400_binary.fbx",

@@ -557,6 +557,35 @@ fn preserves_selected_blender_multimaterial_slots_and_first_use_order() {
 }
 
 #[test]
+fn preserves_selected_maya_layered_texture_as_unsupported_source_graph() {
+    let document = decode_ascii_fbx_file(
+        fixture("maya_texture_layers_7500_ascii.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let evidence = resolve_materials(&document, &scene).unwrap();
+
+    let material = evidence.materials.first().expect("source material");
+    assert_eq!(material.shading_model.as_deref(), Some("lambert"));
+    assert_eq!(material.multi_layer, Some(false));
+    let layered = evidence
+        .layered_textures
+        .first()
+        .expect("source layered texture");
+    assert!(evidence.bindings.iter().any(|binding| {
+        binding.child_id == layered.source_id && binding.parent_id == material.source_id
+    }));
+    assert!(evidence.bindings.iter().any(|binding| {
+        evidence
+            .textures
+            .iter()
+            .any(|texture| texture.source_id == binding.child_id)
+            && binding.parent_id == layered.source_id
+    }));
+}
+
+#[test]
 fn resolves_selected_ascii_material_source_evidence_against_binary_peer() {
     let ascii_document = decode_ascii_fbx_file(
         fixture("max_gltf_material_7700_ascii.fbx"),
