@@ -431,6 +431,16 @@ target/property meaning, interpolation, blending, evaluation, or precision.
 Grouping the FBX curves into glTF-shaped channels would therefore be a semantic
 decision rather than an importer-neutral observation.
 
+A fifth comparison uses Khronos `BoxTextured.glb` and the selected FBX
+`max_gltf_material_7700_binary.fbx` fixture. Both establish geometry-to-material,
+material-to-texture, and source-image relationships. The glTF witness retains
+one typed metallic-roughness material, texture, sampler, and embedded PNG. The
+FBX witness retains one material with 59 named source properties, 16 external
+texture records, 33 source bindings, and polygon material-slot evidence. This
+does not establish a shared material record: shading-model translation, color
+space, sampler meaning, image resolution, UV-set selection, slot domain, alpha,
+and double-sided behavior remain unresolved.
+
 This comparison establishes three reusable pressures only:
 
 1. finite indexed triangle presentation can be derived from both sources;
@@ -622,13 +632,17 @@ Reopen or advance this review when one or more of these occurs:
   malformed/unsupported/differential classification, a pinned 148-model / 333-
   variant repository inventory, and corpus-owned resource ceilings. A new
   Asset Workbench integration test then compared real glTF and FBX cube,
-  rigged, morph, and animation outputs without constructing a shared type.
+  rigged, morph, animation, and material outputs without constructing a shared
+  type.
 - Participants or reviewers: project maintainer and Codex implementation
   assistant.
 - Findings: finite indexed triangles, acyclic hierarchy, and finite local/world
   transforms provide shared pressure. Vertex/control-point identity, polygon
   retention, attribute binding, coordinate normalization, numeric precision,
-  material meaning remains unresolved. The
+  material meaning remains unresolved. The material comparison establishes
+  source relationship pressure while retaining shading translation, color
+  space, sampling, image resolution, UV selection, slot domain, alpha, and
+  sidedness as unresolved. The
   rigged comparison adds shared geometry-to-joint pressure while showing that
   vertex/control-point influence domains, joint identity, fixed-width versus
   sparse weights, link modes, bind derivation, evaluation order, and precision

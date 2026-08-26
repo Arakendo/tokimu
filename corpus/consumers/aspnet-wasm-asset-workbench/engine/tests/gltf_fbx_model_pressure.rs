@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use fbx_corpus::{
-    decode_binary_fbx_file, lower_static_geometry, resolve_animations, resolve_morphs,
-    resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms, FbxLimits,
+    decode_binary_fbx_file, lower_static_geometry, resolve_animations, resolve_material_slots,
+    resolve_materials, resolve_morphs, resolve_skeletons, resolve_skins, resolve_source_scene,
+    resolve_transforms, FbxLimits,
 };
 use gltf_corpus::decode_glb_file;
 
@@ -360,6 +361,90 @@ fn animated_sources_expose_keyed_change_pressure_without_proving_one_clip_shape(
             .channels
             .iter()
             .map(|channel| channel.key_times.len())
+            .sum::<usize>(),
+    );
+}
+
+/// Material records are compared as source relationships only. A typed glTF
+/// metallic-roughness profile and FBX property/connection evidence do not
+/// jointly define a Tokimu shading or texture-sampling contract.
+#[test]
+fn material_sources_expose_binding_pressure_without_proving_one_material_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb",
+    ))
+    .expect("pinned Khronos BoxTextured GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/max_gltf_material_7700_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned material FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_geometry =
+        lower_static_geometry(&fbx_document, &fbx_scene).expect("FBX geometry should lower");
+    let fbx_materials =
+        resolve_materials(&fbx_document, &fbx_scene).expect("FBX materials should resolve");
+    let fbx_slots =
+        resolve_material_slots(&fbx_scene, &fbx_geometry).expect("FBX slots should resolve");
+
+    assert_eq!(gltf.materials.len(), 1);
+    assert_eq!(gltf.textures.len(), 1);
+    assert_eq!(gltf.images.len(), 1);
+    assert_eq!(gltf.primitives[0].material, Some(0));
+    assert_eq!(gltf.materials[0].base_color_texture, Some(0));
+    assert!(!gltf.images[0].encoded_bytes.is_empty());
+    assert!(gltf.materials[0]
+        .base_color_factor
+        .iter()
+        .all(|component| component.is_finite()));
+    assert!(gltf.materials[0].metallic_factor.is_finite());
+    assert!(gltf.materials[0].roughness_factor.is_finite());
+
+    assert!(!fbx_materials.materials.is_empty());
+    assert!(!fbx_materials.textures.is_empty());
+    assert!(!fbx_materials.bindings.is_empty());
+    assert!(!fbx_slots.is_empty());
+    assert!(fbx_materials.materials.iter().all(|material| material
+        .properties
+        .iter()
+        .all(|property| !property.name.is_empty())));
+    assert!(fbx_materials.textures.iter().all(|texture| {
+        texture
+            .file_name
+            .as_deref()
+            .or(texture.relative_file_name.as_deref())
+            .is_some_and(|path| !path.is_empty())
+    }));
+    assert!(fbx_slots.iter().all(|slot| {
+        !slot.material_ids.is_empty()
+            && fbx_geometry
+                .meshes
+                .iter()
+                .find(|mesh| mesh.source_id == slot.geometry_id)
+                .is_some_and(|mesh| slot.polygon_material_slots.len() == mesh.polygons.len())
+    }));
+
+    println!(
+        "cross-importer material pressure: gltf=[materials:{},textures:{},samplers:{},images:{},typed-metallic-roughness:true,embedded-image-bytes:{}]; fbx=[materials:{},textures:{},bindings:{},slot-assignments:{},named-properties:{},external-paths:true]; shared=[geometry-to-material-binding,material-to-texture-relationship,source-image-reference]; unresolved=[shading-model,property-translation,color-space,sampler-meaning,image-resolution,uv-set-selection,slot-domain,alpha,double-sidedness]; authority=corpus-private-comparison-not-canonical-material-contract",
+        gltf.materials.len(),
+        gltf.textures.len(),
+        gltf.samplers.len(),
+        gltf.images.len(),
+        gltf.images
+            .iter()
+            .map(|image| image.encoded_bytes.len())
+            .sum::<usize>(),
+        fbx_materials.materials.len(),
+        fbx_materials.textures.len(),
+        fbx_materials.bindings.len(),
+        fbx_slots.len(),
+        fbx_materials
+            .materials
+            .iter()
+            .map(|material| material.properties.len())
             .sum::<usize>(),
     );
 }
