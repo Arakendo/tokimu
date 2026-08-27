@@ -549,6 +549,50 @@ fn preserves_selected_max_materials_and_connection_evidence() {
 }
 
 #[test]
+fn preserves_selected_max_edge_visibility_as_source_geometry_evidence() {
+    let document = decode_binary_fbx_file(
+        fixture("max_edge_visibility_7500_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let scene = resolve_source_scene(&document).unwrap();
+    let first = lower_static_geometry(&document, &scene).unwrap();
+    let second = lower_static_geometry(&document, &scene).unwrap();
+
+    assert_eq!(first, second);
+    assert_eq!(first.meshes.len(), 2);
+    assert!(first.meshes.iter().all(|mesh| {
+        let polygon_vertex_count = mesh
+            .polygons
+            .iter()
+            .map(|polygon| polygon.control_point_indices.len())
+            .sum::<usize>();
+        mesh.edge_visibility_layer.as_ref().is_some_and(|layer| {
+            layer.mapping == "ByEdge"
+                && layer.reference == "Direct"
+                && !layer.edge_polygon_vertex_indices.is_empty()
+                && layer.edge_polygon_vertex_indices.len() == layer.values.len()
+                && layer.edge_polygon_vertex_indices.iter().all(|index| {
+                    usize::try_from(*index).is_ok_and(|index| index < polygon_vertex_count)
+                })
+                && matches!(
+                    layer.values,
+                    fbx_corpus::FbxEdgeVisibilityValues::Boolean(_)
+                )
+        })
+    }));
+    assert!(first.meshes.iter().any(|mesh| {
+        mesh.edge_visibility_layer.as_ref().is_some_and(|layer| {
+            matches!(
+                &layer.values,
+                fbx_corpus::FbxEdgeVisibilityValues::Boolean(values)
+                    if values.contains(&false) && values.contains(&true)
+            )
+        })
+    }));
+}
+
+#[test]
 fn preserves_selected_blender_multimaterial_slots_and_first_use_order() {
     let document = decode_binary_fbx_file(
         fixture("blender_suzanne_multimaterial_7400_binary.fbx"),

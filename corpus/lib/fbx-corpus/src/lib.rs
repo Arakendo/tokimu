@@ -31,8 +31,9 @@ pub use comparison::{
 };
 pub use error::{FbxError, FbxResult};
 pub use geometry::{
-    bounds_json, lower_static_geometry, meshes_json, topology_json, FbxBounds, FbxGeometryEvidence,
-    FbxMaterialLayer, FbxNormalLayer, FbxPolygon, FbxStaticMesh, FbxUvLayer,
+    bounds_json, lower_static_geometry, meshes_json, topology_json, FbxBounds,
+    FbxEdgeVisibilityLayer, FbxEdgeVisibilityValues, FbxGeometryEvidence, FbxMaterialLayer,
+    FbxNormalLayer, FbxPolygon, FbxStaticMesh, FbxUvLayer,
 };
 pub use material::{
     material_bindings_json, material_objects_json, material_slots_json, resolve_material_slots,

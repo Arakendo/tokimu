@@ -187,6 +187,20 @@ reason = "Records Z-up source-axis pressure as an independent scene."
 expected = "valid-source"
 
 [[case]]
+id = "max-edge-visibility-7500-binary"
+logical_scene = "max-edge-visibility"
+source = "data/max_edge_visibility_7500_binary.fbx"
+source_sha256 = "c1d2bf1ff823aa2a6c8d602cc68b2acb632095932c84ccabdbf37b8f6a362602"
+dependencies = []
+dependency_sha256 = []
+exporter = "3ds-max"
+encoding = "binary"
+fbx_version = 7500
+capability = ["binary", "static-mesh", "edge-source", "edge-visibility-source"]
+reason = "Preserves source edge-list positions and visibility-layer values without defining line topology or renderer edge semantics."
+expected = "valid-source"
+
+[[case]]
 id = "max-gltf-material-7700-ascii"
 logical_scene = "max-gltf-material"
 source = "data/max_gltf_material_7700_ascii.fbx"

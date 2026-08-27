@@ -20,6 +20,7 @@ pub struct FbxStaticMesh {
     pub normal_layer: Option<FbxNormalLayer>,
     pub uv_layer: Option<FbxUvLayer>,
     pub material_layer: Option<FbxMaterialLayer>,
+    pub edge_visibility_layer: Option<FbxEdgeVisibilityLayer>,
     pub bounds: FbxBounds,
 }
 
@@ -52,6 +53,43 @@ pub struct FbxMaterialLayer {
     pub mapping: String,
     pub reference: String,
     pub indices: Vec<i32>,
+}
+
+/// FBX edge-list and `LayerElementVisibility` source evidence.
+///
+/// Edge entries remain source polygon-vertex positions and visibility values
+/// retain their encoding-local array representation. This does not define line
+/// topology, edge rendering, selection, or a provider-neutral visibility
+/// contract.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FbxEdgeVisibilityLayer {
+    pub mapping: String,
+    pub reference: String,
+    pub edge_polygon_vertex_indices: Vec<i32>,
+    pub values: FbxEdgeVisibilityValues,
+}
+
+/// Encoding-local values from an FBX edge visibility layer.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(tag = "encoding", content = "values", rename_all = "kebab-case")]
+pub enum FbxEdgeVisibilityValues {
+    Boolean(Vec<bool>),
+    Integer(Vec<i32>),
+    Number(Vec<f64>),
+}
+
+impl FbxEdgeVisibilityValues {
+    pub fn len(&self) -> usize {
+        match self {
+            Self::Boolean(values) => values.len(),
+            Self::Integer(values) => values.len(),
+            Self::Number(values) => values.len(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -184,6 +222,12 @@ fn decode_mesh(source_id: i64, name: &str, record: &FbxRecord) -> FbxResult<FbxS
         .find(|child| child.name == "LayerElementMaterial")
         .map(decode_material_layer)
         .transpose()?;
+    let edge_visibility_layer = record
+        .children
+        .iter()
+        .find(|child| child.name == "LayerElementVisibility")
+        .map(|layer| decode_edge_visibility_layer(record, layer))
+        .transpose()?;
 
     Ok(FbxStaticMesh {
         source_id,
@@ -195,8 +239,71 @@ fn decode_mesh(source_id: i64, name: &str, record: &FbxRecord) -> FbxResult<FbxS
         normal_layer,
         uv_layer,
         material_layer,
+        edge_visibility_layer,
         bounds: bounds(&control_points),
     })
+}
+
+fn decode_edge_visibility_layer(
+    mesh_record: &FbxRecord,
+    layer_record: &FbxRecord,
+) -> FbxResult<FbxEdgeVisibilityLayer> {
+    let mapping = string_property(layer_record, "MappingInformationType")?;
+    let reference = string_property(layer_record, "ReferenceInformationType")?;
+    let edge_polygon_vertex_indices = i32_array(mesh_record, "Edges")?;
+    let polygon_vertex_count = i32_array(mesh_record, "PolygonVertexIndex")?.len();
+    if edge_polygon_vertex_indices
+        .iter()
+        .any(|index| *index < 0 || (*index as usize) >= polygon_vertex_count)
+    {
+        return Err(geometry_error(
+            layer_record.source_offset,
+            "Edges contains a source polygon-vertex position outside PolygonVertexIndex",
+        ));
+    }
+    let values = visibility_values(layer_record, "Visibility")?;
+    if edge_polygon_vertex_indices.len() != values.len() {
+        return Err(geometry_error(
+            layer_record.source_offset,
+            format!(
+                "Edges has {} entries but Visibility has {} values",
+                edge_polygon_vertex_indices.len(),
+                values.len()
+            ),
+        ));
+    }
+    if matches!(&values, FbxEdgeVisibilityValues::Number(values) if values.iter().any(|value| !value.is_finite()))
+    {
+        return Err(geometry_error(
+            layer_record.source_offset,
+            "Visibility contains a non-finite source value",
+        ));
+    }
+    Ok(FbxEdgeVisibilityLayer {
+        mapping,
+        reference,
+        edge_polygon_vertex_indices,
+        values,
+    })
+}
+
+fn visibility_values(record: &FbxRecord, name: &str) -> FbxResult<FbxEdgeVisibilityValues> {
+    let child = record
+        .children
+        .iter()
+        .find(|child| child.name == name)
+        .ok_or_else(|| geometry_error(record.source_offset, format!("missing `{name}` record")))?;
+    match child.properties.first() {
+        Some(FbxProperty::BoolArray(values)) => {
+            Ok(FbxEdgeVisibilityValues::Boolean(values.clone()))
+        }
+        Some(FbxProperty::I32Array(values)) => Ok(FbxEdgeVisibilityValues::Integer(values.clone())),
+        Some(FbxProperty::F64Array(values)) => Ok(FbxEdgeVisibilityValues::Number(values.clone())),
+        _ => Err(geometry_error(
+            child.source_offset,
+            format!("`{name}` does not contain a supported source array"),
+        )),
+    }
 }
 
 fn decode_material_layer(record: &FbxRecord) -> FbxResult<FbxMaterialLayer> {

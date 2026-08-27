@@ -39,6 +39,7 @@ $files = @(
     "data/blender_340_z_up.obj",
     "data/max_gltf_material_7700_ascii.fbx",
     "data/max_gltf_material_7700_binary.fbx",
+    "data/max_edge_visibility_7500_binary.fbx",
     "data/max_unicode_7500_ascii.fbx",
     "data/max_unicode_7500_binary.fbx",
     "data/max2009_cube_anim_5800_ascii.fbx",
