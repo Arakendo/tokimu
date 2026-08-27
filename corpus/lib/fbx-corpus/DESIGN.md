@@ -6,8 +6,8 @@
 admitting FBX as a Tokimu engine capability.
 
 The current binary profile, plus the bounded ASCII source-graph, static
-geometry, source-transform, and selected skinning bridge, provides deterministic, provider-local
-evidence for:
+geometry, source-transform, and selected skinning bridge, provides
+deterministic, provider-local evidence for:
 
 ```text
 binary FBX bytes
@@ -31,6 +31,11 @@ mesh, material, animation, or renderer contracts. Pivots, interpolation,
 runtime clips, skeleton semantics, runtime deformation beyond static mesh
 lowering, and renderer submission remain separate corpus slices so a failure
 can be assigned to the first boundary whose evidence diverges.
+
+The selected Blender Y-up/Z-up pair may additionally be projected into a named
+corpus-private glTF comparison convention. That operation preserves the raw FBX
+axis/unit evidence and exists only to compare attributed fixture observations;
+it is not a general FBX conversion path or a Tokimu coordinate-system contract.
 
 The `selection_runner` binary provides diagnostic broad runs over the reviewed
 manifest. Exact filters select case, exporter, version, encoding, and feature;

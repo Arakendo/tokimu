@@ -38,6 +38,31 @@ pub struct FbxNodeTransform {
     pub source_offset: usize,
 }
 
+/// Corpus-private normalization evidence for comparing FBX transforms with
+/// glTF's meter-scaled, right-handed, Y-up coordinate convention.
+///
+/// `+Z` names the FBX front-vector convention (toward the viewer), matching a
+/// `-Z` forward view direction. This is an attributed comparison profile, not
+/// a provider-neutral Tokimu model or transform contract.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FbxGltfTransformComparison {
+    pub profile: String,
+    pub source_axes: FbxAxisMetadata,
+    pub source_unit_meters: f64,
+    pub target_unit_meters: f64,
+    pub source_to_target_matrix: [f64; 16],
+    pub nodes: Vec<FbxGltfNodeTransformComparison>,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct FbxGltfNodeTransformComparison {
+    pub source_id: i64,
+    pub normalized_world_matrix: [f64; 16],
+}
+
+pub const GLTF_TRANSFORM_COMPARISON_PROFILE: &str =
+    "corpus-gltf-rh-y-up-positive-z-front-meters-v1";
+
 pub fn resolve_transforms(
     document: &impl FbxRecordDocument,
     scene: &FbxSourceScene,
@@ -91,6 +116,91 @@ pub fn resolve_transforms(
 
 pub fn transforms_json(evidence: &FbxTransformEvidence) -> FbxResult<String> {
     Ok(serde_json::to_string_pretty(evidence)?)
+}
+
+/// Normalizes the already-resolved narrow FBX transform evidence into one
+/// corpus-owned comparison convention. Source evidence is never mutated.
+pub fn compare_transforms_in_gltf_space(
+    evidence: &FbxTransformEvidence,
+) -> FbxResult<FbxGltfTransformComparison> {
+    let source_axes = complete_axes(&evidence.axes)?;
+    let target_axes = [(0, 1), (1, 1), (2, 1)];
+    let source_unit_meters = evidence
+        .axes
+        .unit_scale_factor
+        .ok_or_else(|| transform_error(0, "axis comparison requires `UnitScaleFactor`"))?
+        * 0.01;
+    if !source_unit_meters.is_finite() || source_unit_meters <= 0.0 {
+        return Err(transform_error(
+            0,
+            "axis comparison requires a finite positive source unit",
+        ));
+    }
+    let target_unit_meters = 1.0;
+    let scale = source_unit_meters / target_unit_meters;
+    let mut source_to_target_matrix = [0.0; 16];
+    source_to_target_matrix[15] = 1.0;
+    for ((source_axis, source_sign), (target_axis, target_sign)) in
+        source_axes.into_iter().zip(target_axes)
+    {
+        source_to_target_matrix[source_axis * 4 + target_axis] = if source_sign == target_sign {
+            scale
+        } else {
+            -scale
+        };
+    }
+    let nodes = evidence
+        .nodes
+        .iter()
+        .map(|node| FbxGltfNodeTransformComparison {
+            source_id: node.source_id,
+            normalized_world_matrix: multiply(source_to_target_matrix, node.world_matrix),
+        })
+        .collect();
+    Ok(FbxGltfTransformComparison {
+        profile: GLTF_TRANSFORM_COMPARISON_PROFILE.to_owned(),
+        source_axes: evidence.axes.clone(),
+        source_unit_meters,
+        target_unit_meters,
+        source_to_target_matrix,
+        nodes,
+    })
+}
+
+pub fn gltf_transform_comparison_json(evidence: &FbxGltfTransformComparison) -> FbxResult<String> {
+    Ok(serde_json::to_string_pretty(evidence)?)
+}
+
+fn complete_axes(metadata: &FbxAxisMetadata) -> FbxResult<[(usize, i32); 3]> {
+    let roles = [
+        ("CoordAxis", metadata.coord_axis, metadata.coord_axis_sign),
+        ("UpAxis", metadata.up_axis, metadata.up_axis_sign),
+        ("FrontAxis", metadata.front_axis, metadata.front_axis_sign),
+    ];
+    let mut axes = [(0, 1); 3];
+    let mut used = [false; 3];
+    for (index, (name, axis, sign)) in roles.into_iter().enumerate() {
+        let axis =
+            axis.ok_or_else(|| transform_error(0, format!("axis comparison requires `{name}`")))?;
+        let axis = usize::try_from(axis)
+            .ok()
+            .filter(|axis| *axis < 3)
+            .ok_or_else(|| transform_error(0, format!("`{name}` is outside axis range 0..=2")))?;
+        let sign = sign
+            .ok_or_else(|| transform_error(0, format!("axis comparison requires `{name}Sign`")))?;
+        if !matches!(sign, -1 | 1) {
+            return Err(transform_error(0, format!("`{name}Sign` must be -1 or 1")));
+        }
+        if used[axis] {
+            return Err(transform_error(
+                0,
+                "axis comparison requires three distinct source axes",
+            ));
+        }
+        used[axis] = true;
+        axes[index] = (axis, sign);
+    }
+    Ok(axes)
 }
 
 #[derive(Clone, Copy)]
@@ -442,6 +552,60 @@ mod tests {
         };
         assert!(matches!(
             decode_local_transform(&record, None),
+            Err(FbxError::Transform { .. })
+        ));
+    }
+
+    #[test]
+    fn builds_explicit_z_up_centimeter_to_y_up_meter_comparison() {
+        let evidence = FbxTransformEvidence {
+            axes: FbxAxisMetadata {
+                up_axis: Some(2),
+                up_axis_sign: Some(1),
+                front_axis: Some(1),
+                front_axis_sign: Some(-1),
+                coord_axis: Some(0),
+                coord_axis_sign: Some(1),
+                unit_scale_factor: Some(1.0),
+            },
+            nodes: vec![FbxNodeTransform {
+                source_id: 7,
+                parent_model_id: None,
+                local_translation: [0.0; 3],
+                local_rotation_degrees_xyz: [0.0; 3],
+                local_scale: [1.0; 3],
+                local_matrix: trs_matrix([0.0; 3], [0.0; 3], [1.0; 3]),
+                world_matrix: trs_matrix([0.0, 100.0, 100.0], [0.0; 3], [100.0; 3]),
+                source_offset: 1,
+            }],
+        };
+
+        let comparison = compare_transforms_in_gltf_space(&evidence).unwrap();
+        assert_eq!(comparison.source_unit_meters, 0.01);
+        assert_eq!(
+            comparison.source_to_target_matrix,
+            [0.01, 0.0, 0.0, 0.0, 0.0, 0.0, -0.01, 0.0, 0.0, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,]
+        );
+        let world = comparison.nodes[0].normalized_world_matrix;
+        assert_eq!([world[12], world[13], world[14]], [0.0, 1.0, -1.0]);
+    }
+
+    #[test]
+    fn rejects_incomplete_or_aliased_axis_metadata() {
+        let evidence = FbxTransformEvidence {
+            axes: FbxAxisMetadata {
+                up_axis: Some(1),
+                up_axis_sign: Some(1),
+                front_axis: Some(1),
+                front_axis_sign: Some(1),
+                coord_axis: Some(0),
+                coord_axis_sign: Some(1),
+                unit_scale_factor: Some(1.0),
+            },
+            nodes: vec![],
+        };
+        assert!(matches!(
+            compare_transforms_in_gltf_space(&evidence),
             Err(FbxError::Transform { .. })
         ));
     }

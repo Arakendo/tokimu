@@ -3,7 +3,7 @@ use std::{env, path::PathBuf, process::ExitCode};
 use fbx_corpus::{
     decode_ascii_fbx_file, decode_binary_fbx_file, lower_static_geometry, resolve_animations,
     resolve_materials, resolve_morphs, resolve_skins, resolve_source_scene, resolve_transforms,
-    FbxLimits, FbxRecordDocument,
+    transforms_json, FbxLimits, FbxRecordDocument,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -160,7 +160,8 @@ fn run_document(document: &impl FbxRecordDocument, stage: Stage) -> Result<(), S
             .map(|_| ())
             .map_err(|error| error.to_string()),
         Stage::Transforms => resolve_transforms(document, &scene)
-            .map(|_| ())
+            .and_then(|evidence| transforms_json(&evidence))
+            .map(|artifact| println!("{artifact}"))
             .map_err(|error| error.to_string()),
         Stage::Materials => resolve_materials(document, &scene)
             .map(|_| ())

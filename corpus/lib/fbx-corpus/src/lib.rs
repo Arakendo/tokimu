@@ -55,5 +55,7 @@ pub use source::{
     FbxSourceDiagnostic, FbxSourceObject, FbxSourceScene, FbxSourceSceneNode,
 };
 pub use transform::{
-    resolve_transforms, transforms_json, FbxAxisMetadata, FbxNodeTransform, FbxTransformEvidence,
+    compare_transforms_in_gltf_space, gltf_transform_comparison_json, resolve_transforms,
+    transforms_json, FbxAxisMetadata, FbxGltfNodeTransformComparison, FbxGltfTransformComparison,
+    FbxNodeTransform, FbxTransformEvidence, GLTF_TRANSFORM_COMPARISON_PROFILE,
 };

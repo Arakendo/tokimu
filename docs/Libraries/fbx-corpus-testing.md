@@ -470,7 +470,7 @@ Deliverables:
       result formats.
 - [x] Determine whether selected fixtures may be committed or must remain
       reproducibly downloaded.
-- [ ] Review at least one independent exporter or vendor sample source.
+- [x] Review at least one independent exporter or vendor sample source.
 - [x] Record rejected sources and the reason for rejection.
 
 Acceptance criteria:
@@ -481,6 +481,13 @@ Acceptance criteria:
 - [x] Temporary archives and extraction trees remain outside authoritative
       fixtures.
 - [x] No compatibility or conformance claim is made from source acquisition.
+
+Evidence: Blender's official `blender-test-data` repository was reviewed as an
+independent exporter source and contains FBX importer fixtures. It is not
+admitted into selection v1: the repository is approximately 2.2 GiB, its test
+data moved into Blender's main Git LFS repository in 2025, and fixture-specific
+redistribution terms plus a bounded reproducible acquisition have not yet been
+established. Review does not substitute for provenance or authorize vendoring.
 
 ### Slice 1: Build Inventory And Selection
 
@@ -621,16 +628,22 @@ Evidence:
 Status: in progress on 2026-08-26. The selected Maya 7500 cube proves
 deterministic local TRS and parent-world composition, while selected Blender
 Y-up and Z-up fixtures preserve their distinct source axes and unit metadata.
+Those two Blender fixtures also agree after an explicit corpus-private
+right-handed Y-up, meter-scaled comparison transform attributed to glTF's
+coordinate convention.
 The selected transformed-skin and broken-cluster ASCII fixtures now prove that
 non-default geometric translation and pre-rotation stop at the transform
 boundary before the narrow XYZ-TRS resolver emits misleading world matrices.
-Axis normalization and evaluation of extended transform semantics remain open.
+General FBX normalization and evaluation of extended transform semantics remain
+open.
 
 Deliverables:
 
 - [x] Decode local translation, XYZ Euler rotation, and scale.
 - [x] Compose parent-child world transforms.
 - [x] Record source-axis and unit metadata without silently normalizing it.
+- [x] Normalize the selected Y-up/Z-up pair only under an explicit,
+      corpus-private glTF comparison profile.
 - [x] Add pivot, pre/post rotation, and geometric-transform cases
       incrementally.
 - [ ] Compare a shared hierarchy case with glTF canonical evidence.
@@ -639,7 +652,8 @@ Acceptance criteria:
 
 - [x] Local and world transforms are finite and deterministic for the selected
       Maya 7500 cube.
-- [ ] Axis and unit conversion is explicit and testable.
+- [x] Axis and unit conversion is explicit and testable for the selected
+      comparison profile.
 - [ ] Source transform details do not leak into renderer contracts.
 - [x] Unsupported transform semantics stop before producing misleading world
       transforms.
@@ -647,13 +661,18 @@ Acceptance criteria:
       fields.
 
 Evidence: selected Blender Y-up and Z-up binary fixtures preserve distinct,
-complete finite source-axis tuples and positive unit-scale metadata. This is
-evidence for recording source convention, not for silently converting either
-fixture into a Tokimu coordinate convention. The v1 resolver accepts default
-pivot, pre/post-rotation, offset, and geometric-transform properties but
-rejects the selected non-default `GeometricTranslation` and `PreRotation`
-witnesses with transform-stage diagnostics. Their decoded source scenes remain
-available, so unsupported evaluation does not erase source truth.
+complete finite source-axis tuples and positive unit-scale metadata. A named
+`corpus-gltf-rh-y-up-positive-z-front-meters-v1` comparison maps the two source
+world-matrix sets into matching matrices by stable source ID within `5e-6`.
+The source evidence remains unchanged, and the comparison type remains inside
+`fbx-corpus`; this does not select a Tokimu coordinate or model contract.
+Autodesk's FBX documentation says axis conversion can also affect node
+pre-rotation, animation, cameras, lights, and skin clusters, so the comparison
+is deliberately not installed as general importer conversion. The v1 resolver
+accepts default pivot, pre/post-rotation, offset, and geometric-transform
+properties but rejects the selected non-default `GeometricTranslation` and
+`PreRotation` witnesses with transform-stage diagnostics. Their decoded source
+scenes remain available, so unsupported evaluation does not erase source truth.
 
 ### Slice 6: Add Materials And Textures
 
@@ -1206,3 +1225,8 @@ Until then, FBX remains an evidence-producing external format adapter.
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
 - `corpus/lib/gltf-corpus`
 - `ufbx`: `https://github.com/ufbx/ufbx`
+- Autodesk FBX axis-system reference:
+  `https://help.autodesk.com/cloudhelp/2020/ENU/FBX-API-Reference/cpp_ref/class_fbx_axis_system.html`
+- Autodesk scene axis/unit conversion guidance:
+  `https://help.autodesk.com/cloudhelp/2020/ENU/FBX-Developer-Help/files/nodes_and_scene_graph/fbx_scenes/FBX_Developer_Help_nodes_and_scene_graph_fbx_scenes_scene_axis_and_unit_conversion_html.html`
+- Blender official test data: `https://projects.blender.org/blender/blender-test-data`

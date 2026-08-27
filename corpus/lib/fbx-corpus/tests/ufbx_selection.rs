@@ -4,11 +4,12 @@ use std::{
 };
 
 use fbx_corpus::{
-    animation_json, compare_static_observations, decode_ascii_fbx_file, decode_binary_fbx_file,
-    lower_static_geometry, morph_json, resolve_animations, resolve_material_slots,
-    resolve_materials, resolve_morphs, resolve_skeletons, resolve_skins, resolve_source_scene,
-    resolve_transforms, skeleton_json, skinning_json, source_records_json, FbxError, FbxLimits,
-    FbxProperty, FbxRecord, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
+    animation_json, compare_static_observations, compare_transforms_in_gltf_space,
+    decode_ascii_fbx_file, decode_binary_fbx_file, lower_static_geometry, morph_json,
+    resolve_animations, resolve_material_slots, resolve_materials, resolve_morphs,
+    resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms, skeleton_json,
+    skinning_json, source_records_json, FbxError, FbxLimits, FbxProperty, FbxRecord,
+    GLTF_TRANSFORM_COMPARISON_PROFILE, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
     STATIC_OBSERVATION_COMPARISON_SCHEMA,
 };
 
@@ -471,6 +472,41 @@ fn records_distinct_blender_y_up_and_z_up_axis_metadata() {
             .is_some_and(|value| value.is_finite() && value > 0.0));
     }
     assert_ne!(y_up.axes, z_up.axes);
+}
+
+#[test]
+fn compares_selected_blender_axis_variants_in_explicit_gltf_space() {
+    let y_up_source = transform_fixture("blender_340_y_up_7400_binary.fbx");
+    let z_up_source = transform_fixture("blender_340_z_up_7400_binary.fbx");
+    let y_up = compare_transforms_in_gltf_space(&y_up_source).unwrap();
+    let z_up = compare_transforms_in_gltf_space(&z_up_source).unwrap();
+
+    assert_eq!(y_up.profile, GLTF_TRANSFORM_COMPARISON_PROFILE);
+    assert_eq!(z_up.profile, GLTF_TRANSFORM_COMPARISON_PROFILE);
+    assert_ne!(y_up.source_axes, z_up.source_axes);
+    assert_eq!(y_up.nodes.len(), z_up.nodes.len());
+
+    for y_node in &y_up.nodes {
+        let z_node = z_up
+            .nodes
+            .iter()
+            .find(|node| node.source_id == y_node.source_id)
+            .unwrap_or_else(|| panic!("missing Z-up source node {}", y_node.source_id));
+        for (y_value, z_value) in y_node
+            .normalized_world_matrix
+            .iter()
+            .zip(z_node.normalized_world_matrix.iter())
+        {
+            assert!(
+                (y_value - z_value).abs() <= 5.0e-6,
+                "node {} differs after explicit axis/unit comparison: {y_value} != {z_value}",
+                y_node.source_id
+            );
+        }
+    }
+
+    assert_eq!(y_up_source.axes.up_axis, Some(1));
+    assert_eq!(z_up_source.axes.up_axis, Some(2));
 }
 
 #[test]

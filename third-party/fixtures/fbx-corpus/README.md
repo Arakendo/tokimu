@@ -61,6 +61,12 @@ fresh byte-identical copy of the selected files is needed:
 pwsh -NoProfile -File .\scripts\prepare-ufbx-fbx-corpus.ps1
 ```
 
+Blender's official `blender-test-data` repository was also reviewed as an
+independent exporter source. It is not part of this selection: its current
+multi-gigabyte Git LFS distribution, fixture-specific redistribution terms,
+and bounded pinned acquisition remain unresolved. No Blender test-data bytes
+are copied here.
+
 Ordinary tests and verification never access the network:
 
 ```powershell
