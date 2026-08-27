@@ -14,7 +14,7 @@ which remains under review.
 
 ## Source Request
 
-- [TOKIMU-CR-001: Streaming RGBA8 Texture Updates](../../../.workbench/Change%20Requests/DMX%20Project/tokimu-001-streaming-texture.md)
+- [CR-001: Streaming RGBA8 Texture Updates](../../Change%20Requests/CR-001-streaming-rgba8-texture-updates.md)
 - [Tokimu Grid Output Design](../../../.workbench/Change%20Requests/DMX%20Project/design-document.md)
 - Consumer: `DMX Project/apps/visual-output`
 - Blocked consumer work: native Tokimu preview and Spout2 output from one

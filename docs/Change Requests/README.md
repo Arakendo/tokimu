@@ -14,8 +14,7 @@ ownership boundaries.
 
 ## Index
 
-- `CR-001` — Streaming RGBA8 texture updates. Historical incoming
-  request retained under `.workbench`; the resulting work is tracked by
-  `docs/Plans/Standalone/streaming-rgba8-texture-updates.md`.
+- [CR-001: Streaming RGBA8 Texture Updates](CR-001-streaming-rgba8-texture-updates.md)
+  — Upstream implementation ready; publication and consumer validation pending.
 - [CR-002: Reusable Browser/WASM SVG Presenter](CR-002-anvil-browser-wasm-svg-presenter.md)
   — Open; requested by Anvil Knowledge Base.
