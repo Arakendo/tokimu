@@ -2,9 +2,10 @@
 
 ## Status
 
-Planned as of 2026-08-26. No corpus bytes, importer crate, or provider-neutral
-scene/model contract are admitted by this document. MVP 0 may begin after the
-source, license, and actual `.wrl` inventory gates below are satisfied.
+MVP 0 source audit paused on 2026-08-26 at a provenance decision. No corpus
+bytes, importer crate, or provider-neutral scene/model contract are admitted by
+this document. The maintained Web3D archive is reproducible and permissively
+licensed, but it has not yet supplied authoritative native `.wrl` inputs.
 
 ## Purpose
 
@@ -159,11 +160,39 @@ step would require a new shared ownership decision.
 
 ## MVP 0: Acquisition, Provenance, And Selection
 
+Status: blocked before byte selection by the native-source authority gate.
+Web3D publishes a roughly 380 MB ConformanceNist archive with MD5
+`3a7035c0f3ec306a084dc8de0ff77ab8` and an SVN source tree. The repository root
+reported revision `39871` during the 2026-08-26 audit. Its BSD-style Web3D
+license permits redistribution with notice retention.
+
+The maintained archive is explicitly described as an automatic conversion of
+the NIST VRML Test Suite into X3D. A read-only SVN inventory of
+`GroupingNodes/Transform` found 25 `.x3d` models plus JPEG/MPEG references and
+no `.wrl` model; the expected `test_translationX.wrl` path returns 404. The
+published original NIST URL now redirects to the general NIST Information
+Technology Laboratory page rather than exposing the historical fixture tree.
+This sample does not establish a complete archive denominator, but it is enough
+to falsify the assumption that the maintained tree can simply be counted as
+native VRML97 input.
+
+Continuing requires a deliberate source decision:
+
+1. locate a lawful, immutable archive of the original NIST `.wrl` inputs and
+   retain the Web3D conversions as differential/reference evidence; or
+2. redefine the first corpus as Web3D-generated `.wrl`/ClassicVRML encodings
+   derived from attributed X3D source, with no claim that they are original
+   NIST VRML inputs.
+
+The second option can still test syntax and many scene semantics, but it changes
+the corpus authority and denominator. It must not be adopted silently merely
+to get parser bytes.
+
 ### Start Gate
 
-- [ ] Record the authoritative Web3D archive page, original NIST suite link,
+- [x] Record the authoritative Web3D archive page, original NIST suite link,
       archive URL, revision or retrieval date, and published checksums.
-- [ ] Read and retain the applicable Web3D/NIST license text.
+- [x] Read and retain the applicable Web3D/NIST license text.
 - [ ] Confirm whether original `.wrl` files and their external dependencies are
       present in the downloadable or version-controlled archive.
 - [ ] Decide whether selected bytes may be vendored or must be reproducibly
@@ -427,6 +456,9 @@ Return to architectural review before:
 
 - [Web3D ConformanceNist archive](https://www.web3d.org/x3d/content/examples/Conformance/index.html)
 - [Web3D X3D Resources: VRML Test Suite and preserved archives](https://www.web3d.org/x3d/content/examples/X3dResources.html)
+- [ConformanceNist SVN source](https://svn.code.sf.net/p/x3d/code/www.web3d.org/x3d/content/examples/ConformanceNist/)
+- [ConformanceNist archive checksum](https://www.web3d.org/x3d/content/examples/X3dExamplesConformanceNist.zip.MD5)
+- [Web3D archive license](https://www.web3d.org/x3d/content/examples/ConformanceNist/license.html)
 - [Web3D X3D Examples and open-source use](https://www.web3d.org/examples)
 - [VRML97 specification](https://www.web3d.org/documents/specifications/14772/V2.0/)
 - `docs/Architectural Reviews/AR-0011-tosumu-backed-tasset-canonical-asset-output.md`
