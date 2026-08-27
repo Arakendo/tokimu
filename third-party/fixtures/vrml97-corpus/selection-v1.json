@@ -1,0 +1,367 @@
+{
+  "schema": 1,
+  "authority": "derived-from-pinned-x3d",
+  "admission_status": "candidate-conversion-fidelity-sentinels-pass",
+  "semantic_fidelity": "bounded-by-named-source-to-derived-sentinels",
+  "description": "13 selected derived VRML97 fixtures generated from 13 pinned Web3D ConformanceNist X3D source models",
+  "upstream_catalog_denominator": {
+    "converted_x3d_models": 761,
+    "directories": 66,
+    "authority": "maintained-web3d-catalog-not-original-vrml97-denominator"
+  },
+  "generator": {
+    "profile": "web3d-x3d-to-vrml97-r35289-saxon-he-10.9-v2",
+    "stylesheet_url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/35289/www.web3d.org/x3d/stylesheets/X3dToVrml97.xslt",
+    "stylesheet_revision": "35289",
+    "stylesheet_sha256": "9d1030248eef2e0177c2658c73921e63e435fa1e20fc3315a4e60310a04aaf8c",
+    "processor_url": "https://repo1.maven.org/maven2/net/sf/saxon/Saxon-HE/10.9/Saxon-HE-10.9.jar",
+    "processor_version": "Saxon-HE 10.9",
+    "processor_sha256": "491d8edf4ec811d15c2b2417b007218b9b938f15e4dfbad004025beb4e70e960",
+    "processor_license": "MPL-2.0",
+    "resolver_url": "https://repo1.maven.org/maven2/xml-resolver/xml-resolver/1.2/xml-resolver-1.2.jar",
+    "resolver_version": "XML Resolver 1.2",
+    "resolver_sha256": "47dcde8986019314ef78ae7280a94973a21d2ed95075a40a000b42da956429e1",
+    "resolver_license": "Apache-2.0",
+    "arguments": ["fileEncoding=VRML97", "outputDiagnostics=true"]
+  },
+  "conversion_fidelity_sentinels": [
+    {
+      "fixture": "default-box",
+      "meaning": "the selected Box exists while size remains omitted in both source and derived forms",
+      "source_contains": "<Box/>",
+      "derived_contains": "geometry Box {",
+      "source_pattern": "<Box\\b[^>]*\\bsize\\s*=",
+      "source_pattern_count": 0,
+      "derived_pattern": "(?m)^\\s*size\\s+",
+      "derived_pattern_count": 0
+    },
+    {
+      "fixture": "translation-x",
+      "meaning": "all nine explicit Transform translation values survive conversion",
+      "source_contains": "translation='-4 0 0'",
+      "derived_contains": "translation -4 0 0",
+      "source_pattern": "\\btranslation\\s*=",
+      "source_pattern_count": 9,
+      "derived_pattern": "(?m)^\\s*translation\\s+",
+      "derived_pattern_count": 9
+    },
+    {
+      "fixture": "default-indexed-face-set",
+      "meaning": "explicit IndexedFaceSet topology and coordinates survive conversion",
+      "source_contains": "coordIndex='0 1 2 3 -1",
+      "additional_source_contains": ["point='-3 -2 2 3 -2 2"],
+      "derived_contains": "coordIndex [ 0 1 2 3 -1 7 6 5 4 -1",
+      "additional_derived_contains": ["point [ -3 -2 2 3 -2 2"]
+    },
+    {
+      "fixture": "image-texture-entire-face-set",
+      "meaning": "local and remote ImageTexture URLs and explicit repeat flags survive conversion",
+      "source_contains": "url='\"../../vts.jpg\"",
+      "additional_source_contains": ["repeatS='false'", "repeatT='false'"],
+      "derived_contains": "url [ \"../../vts.jpg\" \"https://www.web3d.org/x3d/content/examples/ConformanceNist/vts.jpg\" ]",
+      "additional_derived_contains": ["repeatS FALSE", "repeatT FALSE"]
+    },
+    {
+      "fixture": "material-def-use",
+      "meaning": "all three selected Material field sets survive conversion",
+      "source_contains": "diffuseColor='0.748016 0 0.0400871'",
+      "additional_source_contains": ["ambientIntensity='0.25'", "shininess='0'", "diffuseColor='0.748016 0.748016 0.748016'", "shininess='1'", "specularColor='0.89697 0.89697 0.89697'", "transparency='0.574468'", "ambientIntensity='0'", "diffuseColor='0 0 0'", "emissiveColor='0.957447 0.916761 0.102624'"],
+      "derived_contains": "diffuseColor 0.748016 0 0.0400871",
+      "additional_derived_contains": ["ambientIntensity 0.25", "shininess 0", "diffuseColor 0.748016 0.748016 0.748016", "shininess 1", "specularColor 0.89697 0.89697 0.89697", "transparency 0.574468", "ambientIntensity 0", "diffuseColor 0 0 0", "emissiveColor 0.957447 0.916761 0.102624"],
+      "source_pattern": "<Material\\b",
+      "source_pattern_count": 3,
+      "derived_pattern": "(?m)^\\s*material Material \\{",
+      "derived_pattern_count": 3
+    },
+    {
+      "fixture": "material-indexed-line-set",
+      "meaning": "the complete selected open-line index and coordinate sequences survive conversion",
+      "source_contains": "<IndexedLineSet coordIndex='0 1 2 -1",
+      "derived_contains": "geometry IndexedLineSet {",
+      "numeric_sequence_pairs": [
+        {
+          "field": "coordIndex",
+          "source_pattern": "<IndexedLineSet\\b[^>]*\\bcoordIndex='([^']*)'",
+          "derived_pattern": "(?s)geometry IndexedLineSet \\{.*?coordIndex \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "Coordinate.point",
+          "source_pattern": "(?s)<IndexedLineSet\\b.*?<Coordinate\\b[^>]*\\bpoint='([^']*)'",
+          "derived_pattern": "(?s)geometry IndexedLineSet \\{.*?point \\[([^\\]]*)\\]"
+        }
+      ]
+    },
+    {
+      "fixture": "material-point-set",
+      "meaning": "the complete selected point coordinate sequence survives conversion",
+      "source_contains": "<PointSet>",
+      "derived_contains": "geometry PointSet {",
+      "numeric_sequence_pairs": [
+        {
+          "field": "Coordinate.point",
+          "source_pattern": "(?s)<PointSet\\b.*?<Coordinate\\b[^>]*\\bpoint='([^']*)'",
+          "derived_pattern": "(?s)geometry PointSet \\{.*?point \\[([^\\]]*)\\]"
+        }
+      ]
+    },
+    {
+      "fixture": "position-interpolator-route",
+      "meaning": "explicit interpolator keys and key values survive conversion",
+      "source_contains": "key='0 0.08 0.16 0.24",
+      "additional_source_contains": ["keyValue='0 0 0 -2 0 0"],
+      "derived_contains": "key [ 0 0.08 0.16 0.24 0.32 0.4 0.48 0.56 0.64 0.72 0.8 0.88 0.96 ]",
+      "additional_derived_contains": ["keyValue [ 0 0 0 -2 0 0"]
+    }
+  ],
+  "dtd_files": [
+    {
+      "path": "x3d-3.0.dtd",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/38046/www.web3d.org/specifications/x3d-3.0.dtd",
+      "revision": "38046",
+      "sha256": "678f1516e9a48f1c3212d5144295ffb853b33e50843e3a22852af6a8b565a1d1"
+    },
+    {
+      "path": "x3d-3.0-InputOutputFields.dtd",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/38010/www.web3d.org/specifications/x3d-3.0-InputOutputFields.dtd",
+      "revision": "38010",
+      "sha256": "0d1b58c6489a12e2194454b70a989f3eb06eb9c478250e5dd074de7ac79d62d6"
+    },
+    {
+      "path": "x3d-3.0-Web3dExtensionsPublic.dtd",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/38010/www.web3d.org/specifications/x3d-3.0-Web3dExtensionsPublic.dtd",
+      "revision": "38010",
+      "sha256": "59ec0e6cf585e678fd37db8f254f60ce011d395831d2cd93262f59267d60afab"
+    },
+    {
+      "path": "x3d-3.0-Web3dExtensionsPrivate.dtd",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/38010/www.web3d.org/specifications/x3d-3.0-Web3dExtensionsPrivate.dtd",
+      "revision": "38010",
+      "sha256": "148b3c2d027ffd76b12470ebc927744e716b535b1b52ef23082dbf7cfa097e76"
+    }
+  ],
+  "evidence_files": [
+    {
+      "path": "README.ConformanceNist.txt",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/37500/www.web3d.org/x3d/content/examples/ConformanceNist/README.ConformanceNist.txt",
+      "revision": "37500",
+      "sha256": "8f2c140387f4ff28d9ef8543f552a69a1ac4420f3d25ac1757fd958123e9ba6e"
+    },
+    {
+      "path": "ContentCatalogConformanceNist.xml",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/37550/www.web3d.org/x3d/content/examples/ConformanceNist/ContentCatalogConformanceNist.xml",
+      "revision": "37550",
+      "sha256": "241ee32a6ffd01acd52bf2672f4872e457d186c51c0664ecd3060d1f385b365b"
+    },
+    {
+      "path": "license.txt",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/38647/www.web3d.org/x3d/content/examples/ConformanceNist/license.txt",
+      "revision": "38647",
+      "sha256": "0c90db51ca37d07075567650ac50d8f338d462c4b0f6ae449b6403b6eb237e4c"
+    }
+  ],
+  "dependencies": [
+    {
+      "path": "vts.jpg",
+      "url": "https://svn.code.sf.net/p/x3d/code/!svn/ver/37538/www.web3d.org/x3d/content/examples/ConformanceNist/vts.jpg",
+      "revision": "37538",
+      "sha256": "7ab4eae38fc8c6ce253a259e560486faaa49f0a15f0ecd1e0b690d1ea4dc74c6"
+    }
+  ],
+  "fixtures": [
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "default-box",
+      "source": "Geometry/Box/default_box.x3d",
+      "source_revision": "37538",
+      "source_sha256": "a79fb609afded369bf1b68f013ba4cb262204e46ca92a4fc561b9ce6709a4bda",
+      "derived": "Geometry/Box/default_box.wrl",
+      "derived_sha256": "6626c7216c02de94f09c6a70f208b0a4aa5cb8572a2bbfaea0a8d32e57b29dd8",
+      "features": ["header", "comments", "shape", "appearance", "material", "box"],
+      "expected_stage": "syntax-and-source-observation",
+      "expected_outcome": "decode",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "translation-x",
+      "source": "GroupingNodes/Transform/test_translationX.x3d",
+      "source_revision": "37538",
+      "source_sha256": "a230cddcb333f377210ba358f7614aaa16cc5676e35f186e8b11aee8685dd172",
+      "derived": "GroupingNodes/Transform/test_translationX.wrl",
+      "derived_sha256": "1f4cee7ca7c2e24b3a3599afa0242d0f9b20f03bef89736fb47e4cee3680a55f",
+      "features": ["group", "nested-transform", "translation", "source-order"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "default-indexed-face-set",
+      "source": "Geometry/IndexedFaceSet/default_faceset.x3d",
+      "source_revision": "37538",
+      "source_sha256": "90119e5f0133b687b62a05f3babb5f97149e2eda1ee76a76a38de0bd2db4477f",
+      "derived": "Geometry/IndexedFaceSet/default_faceset.wrl",
+      "derived_sha256": "90001943da6c58dabff73e3f03435982177aef5fdbc0db23a1486c6285901c49",
+      "features": ["indexed-face-set", "coordinate", "indices"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "material-indexed-line-set",
+      "source": "Appearance/Material/indexedlineset.x3d",
+      "source_revision": "37538",
+      "source_sha256": "41201a1eedc9ee9d660847bfb00c903882b4426e9d47eabdae95af1b6bf41360",
+      "derived": "Appearance/Material/indexedlineset.wrl",
+      "derived_sha256": "95d3fd5c7a5e4b5c20bb0ad9a1a9d8a18fe6d89fc0b04246324c6637296531d7",
+      "features": ["indexed-line-set", "line-topology", "material"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-open-topology",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "material-point-set",
+      "source": "Appearance/Material/pointset.x3d",
+      "source_revision": "37538",
+      "source_sha256": "9128c5ec850688c4a303c32875e79adba4014041df7ad93c50968a65ea855be5",
+      "derived": "Appearance/Material/pointset.wrl",
+      "derived_sha256": "f11cb09825a33dfa95db2c8fb9323633c0b2ad6dbd94830137371418b5c4e2b8",
+      "features": ["point-set", "point-topology", "material"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-point-topology",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "per-vertex-color",
+      "source": "GeometricProperties/Color/multicolor_indexedfaceset_vertices.x3d",
+      "source_revision": "37538",
+      "source_sha256": "13482e4df7f22999a1507f095abc3a904c7d56769e12606bddffec09ffd4d851",
+      "derived": "GeometricProperties/Color/multicolor_indexedfaceset_vertices.wrl",
+      "derived_sha256": "2e5e5b2fe006f941a26fb573083fc533561dec4a2a22652c07b24fbea57ae116",
+      "features": ["indexed-face-set", "color", "per-vertex-binding"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "per-vertex-normal",
+      "source": "GeometricProperties/Normal/single_faceset_vertex_normals.x3d",
+      "source_revision": "37538",
+      "source_sha256": "7331dafe274e75de1c7709aa9198e175f27d0ac2f8b0aced4018cbf6b3163000",
+      "derived": "GeometricProperties/Normal/single_faceset_vertex_normals.wrl",
+      "derived_sha256": "f081d447d271a27960715b1ff443738a6eaec69b33cfd3282119a0679cbd66d5",
+      "features": ["indexed-face-set", "normal", "per-vertex-binding"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "image-texture-entire-face-set",
+      "source": "GeometricProperties/TextureCoordinate/indexedfaceset_imagetexture_entire.x3d",
+      "source_revision": "37538",
+      "source_sha256": "eead22223dbfc347a2cc6a0c2c0ef70564e8082c5776cc96969584f25bfbfdd5",
+      "derived": "GeometricProperties/TextureCoordinate/indexedfaceset_imagetexture_entire.wrl",
+      "derived_sha256": "0296342257052c3ea7e39716be5ff9e5fa819effdbeb19caf3953caebdc74214",
+      "features": ["image-texture", "texture-coordinate", "local-resource-url"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-with-local-dependency",
+      "dependencies": ["vts.jpg"],
+      "historical_reference_declared": false,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "material-def-use",
+      "source": "Appearance/Appearance/material.x3d",
+      "source_revision": "37538",
+      "source_sha256": "f443825a8b649672ffbfc187135bfba0896b68194ba37d10b9b6b25c0d17112d",
+      "derived": "Appearance/Appearance/material.wrl",
+      "derived_sha256": "953ad716e5ba33083baeb4d72b6ce0570954bae7f3587ad3db17523e1992d1e7",
+      "features": ["def", "use", "shared-source-identity", "material"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-sharing",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "proto-internal-route",
+      "source": "Miscellaneous/PROTO/route_inside.x3d",
+      "source_revision": "37538",
+      "source_sha256": "37f23f0389a8a4b932498042a15fb59577745a28929575be43b144f99c46774c",
+      "derived": "Miscellaneous/PROTO/route_inside.wrl",
+      "derived_sha256": "89c0ec9e51b7a15be540812a89082ec5aeef331ba5eed1da2cc1cf5dfa61f468",
+      "features": ["proto", "route", "touch-sensor", "retained-behavior"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-unexecuted",
+      "dependencies": [],
+      "historical_reference_declared": false,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "externproto-renamed",
+      "source": "Miscellaneous/EXTERNPROTO/different_name.x3d",
+      "source_revision": "37538",
+      "source_sha256": "1745383604e304c513efef5f046b4e434e14d7ed2e3b3d59447677657790241e",
+      "derived": "Miscellaneous/EXTERNPROTO/different_name.wrl",
+      "derived_sha256": "41323af7194ac6080fb3b26f6f3b4b16bd2c8f932e101dc1eb69e2aab178de2d",
+      "features": ["externproto", "url-list", "renamed-prototype", "retained-reference"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-unresolved",
+      "dependencies": ["Miscellaneous/EXTERNPROTO/different_name_proto.wrl"],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": ["ExternProtoDeclare url renames prototype"]
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "externproto-target",
+      "source": "Miscellaneous/EXTERNPROTO/different_name_proto.x3d",
+      "source_revision": "37538",
+      "source_sha256": "6573634022be3045d644f46c9c051445596ae3c01c5e252e1628e0a30b8f75ce",
+      "derived": "Miscellaneous/EXTERNPROTO/different_name_proto.wrl",
+      "derived_sha256": "fec8a2c35be0de07ae00763ff649e4b51b207f68010402e36c1e6bc1a6c9f862",
+      "features": ["proto", "externproto-local-target"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-declaration",
+      "dependencies": [],
+      "historical_reference_declared": false,
+      "conversion_diagnostics": []
+    },
+    {
+      "authority": "derived-from-pinned-x3d",
+      "id": "position-interpolator-route",
+      "source": "Interpolators/PositionInterpolator/simple.x3d",
+      "source_revision": "37538",
+      "source_sha256": "2be1211d223679840e87ebc0b98a3a4ab5daa9a10c56e7ac4725f5f06d898b98",
+      "derived": "Interpolators/PositionInterpolator/simple.wrl",
+      "derived_sha256": "32ebac0e33f8dd7c9f5cc11328fb87386ed497d28c15d0a79e7a6b170069b4c6",
+      "features": ["time-sensor", "position-interpolator", "route", "retained-animation"],
+      "expected_stage": "source-observation",
+      "expected_outcome": "decode-retain-unexecuted",
+      "dependencies": [],
+      "historical_reference_declared": true,
+      "conversion_diagnostics": []
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "authority": "tokimu-authored-reduced-diagnostic",
+  "description": "Reduced VRML97 syntax and deferred-stage witnesses authored after parser ceilings were selected; not Web3D or NIST fixtures",
+  "cases": [
+    {
+      "id": "invalid-header",
+      "path": "invalid-header.wrl",
+      "sha256": "f6409e85e2e7cacdc055d03564447305ded889dca0757dbae84e7de962e3c63a",
+      "stage": "header",
+      "expected": "reject-invalid-header"
+    },
+    {
+      "id": "unterminated-string",
+      "path": "unterminated-string.wrl",
+      "sha256": "8d326e89288d1d3c9901e933bb9714ac350d4e44b16cd98cef173f35969e4aee",
+      "stage": "tokenization",
+      "expected": "reject-unterminated-string"
+    },
+    {
+      "id": "mismatched-delimiter",
+      "path": "mismatched-delimiter.wrl",
+      "sha256": "13d12a096f0f66200527b0dbedcd4d0d2823c86b89520dadac933ba3289d3d33",
+      "stage": "structure",
+      "expected": "reject-mismatched-delimiter"
+    },
+    {
+      "id": "invalid-number",
+      "path": "invalid-number.wrl",
+      "sha256": "858137b124bae495e83b177a3aa727f49ba517f55fb57f9c19296ed31f0a3f5d",
+      "stage": "tokenization",
+      "expected": "reject-invalid-number"
+    },
+    {
+      "id": "invalid-escape",
+      "path": "invalid-escape.wrl",
+      "sha256": "923a7681e3709c9d3285213ac797a01ffe791c499741baaa45efd91def3a434c",
+      "stage": "tokenization",
+      "expected": "reject-invalid-escape"
+    },
+    {
+      "id": "depth-limit-seed",
+      "path": "depth-limit-seed.wrl",
+      "sha256": "538786e60c67539a4a1f7db3d9c1cfbd929eb8d23c148bfb28980a8d12170d25",
+      "stage": "structure",
+      "expected": "reject-with-test-depth-limit-4"
+    },
+    {
+      "id": "array-limit-seed",
+      "path": "array-limit-seed.wrl",
+      "sha256": "e492c9f88ee03104a646ed4272ed1a0e38c0540d317af2c916f1a7663c5e26f4",
+      "stage": "structure",
+      "expected": "reject-with-test-array-token-limit-4"
+    },
+    {
+      "id": "missing-local-resource",
+      "path": "missing-local-resource.wrl",
+      "sha256": "f15a08993cea0f66ef0d3a2773427d9a2f6f6762a30b872692f3f3d759ea4781",
+      "stage": "resource-resolution",
+      "expected": "syntax-decodes-resource-resolution-deferred"
+    },
+    {
+      "id": "unsupported-script-retained",
+      "path": "unsupported-script-retained.wrl",
+      "sha256": "f9b87a2be33cf291b77230e41803d169a316d97e339d85acfca019028b6b27ac",
+      "stage": "behavior",
+      "expected": "syntax-decodes-execution-forbidden"
+    }
+  ]
+}

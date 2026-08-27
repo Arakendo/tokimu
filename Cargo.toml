@@ -154,6 +154,7 @@ members = [
     "corpus/lib/diff-tools",
     "corpus/lib/fbx-corpus",
     "corpus/lib/gltf-corpus",
+    "corpus/lib/vrml97-corpus",
     "corpus/lib/presentation-control",
     "corpus/lib/presentation-geometry-corpus",
     "corpus/lib/render-orientation-conformance",

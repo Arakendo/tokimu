@@ -4372,6 +4372,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vrml97-corpus"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "walkdir"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
