@@ -187,6 +187,20 @@ reason = "Records Z-up source-axis pressure as an independent scene."
 expected = "valid-source"
 
 [[case]]
+id = "max-edge-visibility-7500-ascii"
+logical_scene = "max-edge-visibility"
+source = "data/max_edge_visibility_7500_ascii.fbx"
+source_sha256 = "dea9b680a032f1f05476f5eab439a4d9acbbdb62612752af42514948a791cb2a"
+dependencies = []
+dependency_sha256 = []
+exporter = "3ds-max"
+encoding = "ascii"
+fbx_version = 7500
+capability = ["ascii", "static-mesh", "edge-source", "edge-visibility-source"]
+reason = "Pairs numeric ASCII edge-visibility values with the binary Boolean source representation without normalizing either stored record model."
+expected = "valid-source"
+
+[[case]]
 id = "max-edge-visibility-7500-binary"
 logical_scene = "max-edge-visibility"
 source = "data/max_edge_visibility_7500_binary.fbx"

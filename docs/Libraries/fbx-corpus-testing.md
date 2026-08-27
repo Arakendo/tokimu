@@ -3,7 +3,7 @@
 ## Status
 
 As of 2026-08-26, corpus acquisition and selection v1 are complete. Tokimu now
-contains 32 checksum-pinned FBX cases representing 22 logical scenes from the
+contains 33 checksum-pinned FBX cases representing 22 logical scenes from the
 `ufbx` repository at tag `v0.23.0`, with 13 verified external dependencies.
 The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
@@ -310,8 +310,8 @@ license offers MIT or Unlicense terms; Tokimu retains the notice and selects
 the MIT alternative.
 
 The pinned repository contains 1,456 FBX files totaling 45,918,954 bytes.
-Selection v1 commits 32 FBX cases and 13 OBJ reference artifacts totaling
-approximately 1.94 MB with the retained license. The complete clone remains an
+Selection v1 commits 33 FBX cases and 13 OBJ reference artifacts totaling
+approximately 1.96 MB with the retained license. The complete clone remains an
 optional cache under `target/`.
 
 The separate public `ufbx` dataset described upstream was not admitted because
@@ -606,10 +606,12 @@ Evidence:
 - The selected Blender 2.79 binary UV-set fixture preserves finite UV values
   and their FBX mapping/reference labels as source metadata; it does not yet
   define a Tokimu vertex-attribute contract.
-- The selected 3ds Max edge-visibility fixture preserves two meshes' `Edges`
-  arrays, `ByEdge`/`Direct` labels, and Boolean visibility arrays. The edge
-  entries remain source polygon-vertex positions; no line topology, selection,
-  or renderer-edge behavior is inferred.
+- The selected 3ds Max edge-visibility pair preserves two meshes' `Edges`
+  arrays and `ByEdge`/`Direct` labels across ASCII and binary. Binary Boolean
+  arrays and ASCII numeric `0/1` arrays remain distinct source
+  representations; the test-only comparison observes their agreement without
+  normalizing stored evidence. Edge entries remain source polygon-vertex
+  positions, with no line topology, selection, or renderer-edge behavior.
 - This is intentionally not a Tokimu model or renderer mesh contract. Normal
   and UV mapping semantics remain source evidence until a later consumer
   proves a canonical imported-model attribute contract.
@@ -949,22 +951,22 @@ The initial debug observation on 2026-08-26 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Selected sources | 32 | manifest-owned |
-| Record-decode accepted / rejected | 29 / 3 | diagnostic observation, not compatibility score |
-| Selected artifact bytes | 1,463,100 | 2,097,152 |
-| Decode allocation requests | 75,714 | 80,000 |
-| Decode requested bytes | 21,446,475 | 33,554,432 |
-| Decode elapsed time | 119.155 ms | 30 seconds |
+| Selected sources | 33 | manifest-owned |
+| Record-decode accepted / rejected | 30 / 3 | diagnostic observation, not compatibility score |
+| Selected artifact bytes | 1,480,917 | 2,097,152 |
+| Decode allocation requests | 77,633 | 85,000 |
+| Decode requested bytes | 21,802,701 | 33,554,432 |
+| Decode elapsed time | 125.907 ms | 30 seconds |
 
 These are coarse regression ceilings for the selected corpus under ADR-0007,
 not portable performance guarantees, allocator live-set measurements, or
 engine defaults. The three record-decode rejections are the two malformed ASCII
 sources and the unsupported legacy binary header. The broken-cluster source is
 valid record evidence and still fails later at its intended skinning boundary.
-The selected set is 32 of 1,456 FBX files (2.20%) in the pinned repository
+The selected set is 33 of 1,456 FBX files (2.27%) in the pinned repository
 inventory. Only the selected files are vendored, so the full count remains
 pinned acquisition evidence rather than an ordinary-test filesystem recount.
-The verifier records the manifest's four outcome classes independently: 25
+The verifier records the manifest's four outcome classes independently: 26
 `valid-source`, 3 `valid-records`, 1 `unsupported-source`, and 3
 `invalid-source`. These categories are intentionally not collapsed into a
 misleading valid/invalid total.

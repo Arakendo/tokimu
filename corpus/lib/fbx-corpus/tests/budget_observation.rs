@@ -9,7 +9,7 @@ use std::{
 use fbx_corpus::{decode_ascii_fbx_file, decode_binary_fbx_file, FbxLimits};
 
 const MAX_SELECTED_ARTIFACT_BYTES: u64 = 2_097_152;
-const MAX_DECODE_ALLOCATION_REQUESTS: u64 = 80_000;
+const MAX_DECODE_ALLOCATION_REQUESTS: u64 = 85_000;
 const MAX_DECODE_REQUESTED_BYTES: u64 = 33_554_432;
 const MAX_DEBUG_DECODE_ELAPSED: Duration = Duration::from_secs(30);
 

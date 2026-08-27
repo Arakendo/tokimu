@@ -32,11 +32,11 @@
     ]
   },
   "selection_v1": {
-    "fbx_cases": 32,
-    "fbx_bytes": 1463100,
+    "fbx_cases": 33,
+    "fbx_bytes": 1480917,
     "logical_scenes": 22,
     "dependency_files": 13,
-    "ascii_cases": 12,
+    "ascii_cases": 13,
     "binary_cases": 20,
     "exporter_classes": 4,
     "fbx_versions": [
@@ -46,7 +46,7 @@
       7500,
       7700
     ],
-    "expected_valid_source": 25,
+    "expected_valid_source": 26,
     "expected_valid_records": 3,
     "expected_unsupported_source": 1,
     "expected_invalid_source": 3

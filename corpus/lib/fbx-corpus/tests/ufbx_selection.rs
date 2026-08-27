@@ -593,6 +593,54 @@ fn preserves_selected_max_edge_visibility_as_source_geometry_evidence() {
 }
 
 #[test]
+fn compares_selected_ascii_and_binary_edge_visibility_without_erasing_encoding() {
+    let ascii_document = decode_ascii_fbx_file(
+        fixture("max_edge_visibility_7500_ascii.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let binary_document = decode_binary_fbx_file(
+        fixture("max_edge_visibility_7500_binary.fbx"),
+        FbxLimits::default(),
+    )
+    .unwrap();
+    let ascii_scene = resolve_source_scene(&ascii_document).unwrap();
+    let binary_scene = resolve_source_scene(&binary_document).unwrap();
+    let ascii = lower_static_geometry(&ascii_document, &ascii_scene).unwrap();
+    let binary = lower_static_geometry(&binary_document, &binary_scene).unwrap();
+
+    assert_eq!(ascii.meshes.len(), binary.meshes.len());
+    for (ascii_mesh, binary_mesh) in ascii.meshes.iter().zip(&binary.meshes) {
+        let ascii_layer = ascii_mesh
+            .edge_visibility_layer
+            .as_ref()
+            .expect("ASCII edge visibility layer");
+        let binary_layer = binary_mesh
+            .edge_visibility_layer
+            .as_ref()
+            .expect("binary edge visibility layer");
+        assert_eq!(ascii_layer.mapping, binary_layer.mapping);
+        assert_eq!(ascii_layer.reference, binary_layer.reference);
+        assert_eq!(
+            ascii_layer.edge_polygon_vertex_indices,
+            binary_layer.edge_polygon_vertex_indices
+        );
+        let fbx_corpus::FbxEdgeVisibilityValues::Number(ascii_values) = &ascii_layer.values else {
+            panic!("ASCII visibility should retain its numeric representation");
+        };
+        let fbx_corpus::FbxEdgeVisibilityValues::Boolean(binary_values) = &binary_layer.values
+        else {
+            panic!("binary visibility should retain its Boolean representation");
+        };
+        assert_eq!(ascii_values.len(), binary_values.len());
+        assert!(ascii_values
+            .iter()
+            .zip(binary_values)
+            .all(|(number, boolean)| (*number == 0.0 && !boolean) || (*number == 1.0 && *boolean)));
+    }
+}
+
+#[test]
 fn preserves_selected_blender_multimaterial_slots_and_first_use_order() {
     let document = decode_binary_fbx_file(
         fixture("blender_suzanne_multimaterial_7400_binary.fbx"),
