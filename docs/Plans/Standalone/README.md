@@ -20,6 +20,8 @@ document remains authoritative for its exact completed slices and next action.
 | Consumer corpus | [Consumer Corpora](consumer-corpora.md) | Proposed |
 | Consumer corpus | [Particle Simulation And Presentation](particle-simulation-and-presentation.md) | Active |
 | Consumer corpus | [Tokimu Paint](tokimu-paint-consumer-corpus.md) | Active hardening |
+| Import corpus | [STEP Importer Corpus](step-importer-corpus.md) | Planned; MVP 0 source audit ready |
+| Import corpus | [VRML97 Importer Corpus](vrml97-importer-corpus.md) | Planned; MVP 0 source audit ready |
 | Execution | [Native Execution And Multithreading](native-execution-and-multithreading.md) | MVP 0 complete; MVP 1 ready |
 | Execution | [Performance Diagnostics And Runtime Observation](performance-diagnostics-and-runtime-observation.md) | Active |
 | Execution | [Runtime Observation And Command Corpus](runtime-observation-and-command-corpus.md) | Proposed |
