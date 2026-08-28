@@ -6,7 +6,6 @@
 use std::{
     collections::{BTreeMap, BTreeSet, HashSet},
     env, fs, io,
-    process::Command,
     sync::Arc,
     time::Instant,
 };
@@ -53,12 +52,13 @@ use hello_doom_e1m1::collision::{
 };
 use hello_doom_e1m1::debug_console::DoomDebugConsole;
 use hello_doom_e1m1::specials::{
-    resolve_doom_line_activation, resolve_doom_shareware_switch_texture, DoomDownWaitUpStayPhase,
+    is_doom_manual_door_special, is_doom_tagged_door_special, resolve_doom_line_activation,
+    resolve_doom_shareware_switch_texture, DoomDoorKey, DoomDownWaitUpStayPhase,
     DoomDownWaitUpStayPolicy, DoomDownWaitUpStayRuntime, DoomLineActivation,
     DoomLineActivationIntent, DoomLineActivationRequest, DoomLineActivationResolution,
-    DoomLineActivationSource, DoomManualDoorPhase, DoomManualDoorPolicy, DoomManualDoorRuntime,
-    DoomSwitchTextureChange, DoomSwitchTextureSlot, DoomTurboLowerFloorPhase,
-    DoomTurboLowerFloorPolicy, DoomTurboLowerFloorRuntime,
+    DoomLineActivationSource, DoomManualDoorBehavior, DoomManualDoorPhase, DoomManualDoorPolicy,
+    DoomManualDoorRuntime, DoomSwitchTextureChange, DoomSwitchTextureSlot,
+    DoomTurboLowerFloorPhase, DoomTurboLowerFloorPolicy, DoomTurboLowerFloorRuntime,
 };
 pub use hello_doom_e1m1::{
     assemble_experimental_masked_middle_cutouts, assemble_static_opaque_flats,
@@ -98,9 +98,10 @@ use tokimu::{
     ColorWriteMask, CullMode, CutoutComparison, CutoutThreshold, DepthTest, DrawMeshCommand,
     FrameOutcome, Instance2d, Material, MaterialHandle, Mesh, MeshHandle, NativeWindow, Pipeline,
     PipelineHandle, PipelineKind, PipelineRenderState, PlatformEventHandler, PlatformInputEvent,
-    PlatformResult, RenderCommand, Renderer, Rgba8TextureColorSpace, Rgba8TextureDescriptor,
-    StencilMode, Texture, TextureAddressMode, TextureFilter, TextureHandle, TextureSampler,
-    WgpuBackend, WindowConfig,
+    PlatformResult, RenderCommand, RenderMeshContentUpdateLifecycle, RenderResourceSetLifecycle,
+    RenderTextureContentUpdateLifecycle, Rgba8TextureColorSpace, Rgba8TextureDescriptor,
+    StencilMode, TextureAddressMode, TextureFilter, TextureHandle, TextureSampler, WgpuBackend,
+    WgpuBackendError, WgpuResourceSetSession, WgpuResourceSetStage, WindowConfig,
 };
 use tokimu_core::math::{Mat4, Vec3};
 use tokimu_input::{InputState, KeyCode, MouseButton};
@@ -108,6 +109,75 @@ use tokimu_input::{InputState, KeyCode, MouseButton};
 /// Compatibility name retained while E1M1 migrates from its former
 /// executable-local observation to the shared Doom-provider result.
 type DoomSegClassicBspObservation = DoomClassicBspObservation;
+
+trait DoomResourceWriter {
+    fn create_texture_rgba8(
+        &mut self,
+        handle: TextureHandle,
+        descriptor: Rgba8TextureDescriptor,
+        rgba8: &[u8],
+    ) -> Result<(), WgpuBackendError>;
+    fn upload_material(
+        &mut self,
+        handle: MaterialHandle,
+        material: &Material,
+    ) -> Result<(), WgpuBackendError>;
+    fn upload_mesh(&mut self, handle: MeshHandle, mesh: &Mesh);
+    fn register_pipeline(
+        &mut self,
+        pipeline: &Pipeline,
+    ) -> Result<PipelineHandle, WgpuBackendError>;
+    fn upload_camera(&mut self, handle: CameraHandle, camera: Camera);
+    fn backend_api(&self) -> &'static str;
+    fn device_kind(&self) -> &'static str;
+    fn adapter_name(&self) -> &str;
+}
+
+macro_rules! impl_doom_resource_writer {
+    ($type:ty) => {
+        impl DoomResourceWriter for $type {
+            fn create_texture_rgba8(
+                &mut self,
+                handle: TextureHandle,
+                descriptor: Rgba8TextureDescriptor,
+                rgba8: &[u8],
+            ) -> Result<(), WgpuBackendError> {
+                self.create_texture_rgba8(handle, descriptor, rgba8)
+            }
+            fn upload_material(
+                &mut self,
+                handle: MaterialHandle,
+                material: &Material,
+            ) -> Result<(), WgpuBackendError> {
+                self.upload_material(handle, material)
+            }
+            fn upload_mesh(&mut self, handle: MeshHandle, mesh: &Mesh) {
+                self.upload_mesh(handle, mesh);
+            }
+            fn register_pipeline(
+                &mut self,
+                pipeline: &Pipeline,
+            ) -> Result<PipelineHandle, WgpuBackendError> {
+                self.register_pipeline(pipeline)
+            }
+            fn upload_camera(&mut self, handle: CameraHandle, camera: Camera) {
+                self.upload_camera(handle, camera);
+            }
+            fn backend_api(&self) -> &'static str {
+                self.backend_api()
+            }
+            fn device_kind(&self) -> &'static str {
+                self.device_kind()
+            }
+            fn adapter_name(&self) -> &str {
+                self.adapter_name()
+            }
+        }
+    };
+}
+
+impl_doom_resource_writer!(WgpuBackend);
+impl_doom_resource_writer!(WgpuResourceSetStage);
 use ui_tools::provider::{UiFontRasterizer, UiFontSource};
 use winit::window::CursorGrabMode;
 
@@ -196,6 +266,7 @@ const DEBUG_CAMERA: CameraHandle = CameraHandle(2);
 const DEBUG_QUAD: MeshHandle = MeshHandle(9_000_001);
 const DEBUG_TEXTURE: TextureHandle = TextureHandle(9_000_001);
 const DEBUG_MATERIAL: MaterialHandle = MaterialHandle(9_000_001);
+const DEBUG_RASTER_WIDTH: u32 = 1280;
 const DEBUG_CURSOR_MATERIAL: MaterialHandle = MaterialHandle(9_000_002);
 const DIAGNOSTIC_SKY_TEXTURE: TextureHandle = TextureHandle(9_000_010);
 const DIAGNOSTIC_SKY_MATERIAL: MaterialHandle = MaterialHandle(9_000_010);
@@ -232,12 +303,11 @@ struct App {
     last_frame_cpu_us: Option<u128>,
     available_maps: Vec<String>,
     launch_arguments: Vec<String>,
-    map_rotation_exit_requested: bool,
     source_exit_level_requested: bool,
     live_audio: Option<DoomLiveAudio>,
     discovered_secret_sectors: BTreeSet<u32>,
     secret_sector_total: usize,
-    renderer: Option<WgpuBackend>,
+    renderer: Option<WgpuResourceSetSession>,
     render_strategy_name: &'static str,
     render_strategy_stages: &'static str,
     topology_inventory: TopologyContributionInventory,
@@ -324,7 +394,7 @@ struct App {
     wall_material_inverse_widths: BTreeMap<u64, f32>,
     scrolling_wall_tick_accumulator: f64,
     scrolling_wall_total_ticks: u64,
-    consumed_one_shot_cross_lines: BTreeSet<u32>,
+    consumed_one_shot_lines: BTreeSet<u32>,
     moving_floor_tick_accumulator: f64,
     dirty_opaque_meshes: HashSet<usize>,
     door_visual_diagnostic: Option<String>,
@@ -332,6 +402,8 @@ struct App {
     dynamic_door_draws: BTreeSet<usize>,
     dynamic_door_mesh_handles: BTreeMap<usize, MeshHandle>,
     next_dynamic_mesh_handle: u64,
+    dynamic_mesh_handle_limit_exclusive: u64,
+    reserved_dynamic_meshes: usize,
     opaque_draw_enabled: Vec<bool>,
     candidate_selection: CandidateSelection,
     /// Corpus-local Stage 3B source selector. It maps retained Doom SEG
@@ -339,6 +411,9 @@ struct App {
     doom_seg_dynamic_selection: Option<DoomSegDynamicSelectionInput>,
     frame_index: u64,
     exit_after_two_frames: bool,
+    rotate_next_after_first_frame: bool,
+    open_door_after_first_frame: Option<u32>,
+    cross_line_after_first_frame: Option<u32>,
     opaque_selected: Vec<bool>,
     cutout_selected: Vec<bool>,
     commands: Vec<RenderCommand>,
@@ -683,6 +758,13 @@ fn arguments_for_rotated_map(arguments: &[String], map_name: &str) -> Vec<String
     rotated
 }
 
+fn map_requires_source_bounded_surface_preparation(map_name: &str) -> bool {
+    // Canonical E1M2 contains one zero-area BSP-path-derived leaf. The
+    // reviewed source-bounded preparation retains it as an explicit omission
+    // instead of fabricating a plane or rejecting the complete map.
+    map_name == "E1M2"
+}
+
 fn select_masked_middle_owning_sides(
     draws: &[StaticDrawPlanEntry],
     observer_position: Vec3,
@@ -831,7 +913,11 @@ fn prepare_scene(
     let unsupported_linedefs = map
         .linedefs
         .iter()
-        .filter(|linedef| !matches!(linedef.special, 0 | 1 | 11 | 36 | 48 | 88))
+        .filter(|linedef| {
+            !is_doom_manual_door_special(linedef.special)
+                && !is_doom_tagged_door_special(linedef.special)
+                && !matches!(linedef.special, 0 | 11 | 36 | 48 | 88)
+        })
         .map(|linedef| (linedef.source.record_index, linedef.special))
         .collect::<Vec<_>>();
     if let Some(warning) = bounded_source_warning(

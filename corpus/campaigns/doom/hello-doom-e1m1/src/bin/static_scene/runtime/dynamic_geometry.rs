@@ -194,35 +194,77 @@ pub(crate) fn manual_door_dynamic_wall_texture_names(
     let mut open_map = map.clone();
     let mut targets = Vec::new();
     for line in &source.linedefs {
-        let DoomLineActivationResolution::Accepted {
-            intent: DoomLineActivationIntent::RaiseDoor { target_sector },
-            ..
-        } = resolve_doom_line_activation(
+        let mut resolution = resolve_doom_line_activation(
             source,
             DoomLineActivationRequest {
                 source_linedef: line.source,
                 activation: DoomLineActivation::Use,
             },
-        )
-        else {
-            continue;
-        };
-        if targets.contains(&target_sector) {
-            continue;
+        );
+        if matches!(
+            resolution,
+            DoomLineActivationResolution::WrongActivation {
+                required: DoomLineActivation::Cross,
+                ..
+            }
+        ) {
+            resolution = resolve_doom_line_activation(
+                source,
+                DoomLineActivationRequest {
+                    source_linedef: line.source,
+                    activation: DoomLineActivation::Cross,
+                },
+            );
         }
-        let door = DoomManualDoorRuntime::start(
-            source,
-            target_sector,
-            DoomManualDoorPolicy::CLASSIC_NORMAL,
-        )
-        .map_err(|error| io::Error::other(format!("manual-door preparation failed: {error:?}")))?;
-        let sector = open_map
-            .sectors
-            .iter_mut()
-            .find(|sector| sector.source == target_sector)
-            .ok_or_else(|| io::Error::other("manual-door target disappeared from decoded map"))?;
-        sector.ceiling_height = door.open_ceiling_height;
-        targets.push(target_sector);
+        let doors = match resolution {
+            DoomLineActivationResolution::Accepted {
+                intent:
+                    DoomLineActivationIntent::ManualDoor {
+                        target_sector,
+                        behavior,
+                        ..
+                    },
+                ..
+            } => vec![DoomManualDoorRuntime::start(
+                source,
+                target_sector,
+                match behavior {
+                    DoomManualDoorBehavior::Raise => DoomManualDoorPolicy::CLASSIC_NORMAL,
+                    DoomManualDoorBehavior::OpenStay => DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+                },
+            )
+            .map_err(|error| {
+                io::Error::other(format!("manual-door preparation failed: {error:?}"))
+            })?],
+            DoomLineActivationResolution::Accepted {
+                intent: DoomLineActivationIntent::TaggedDoors { tag, behavior, .. },
+                ..
+            } => DoomManualDoorRuntime::start_tagged(
+                source,
+                tag,
+                match behavior {
+                    DoomManualDoorBehavior::Raise => DoomManualDoorPolicy::CLASSIC_NORMAL,
+                    DoomManualDoorBehavior::OpenStay => DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+                },
+            )
+            .map_err(|error| {
+                io::Error::other(format!("tagged-door preparation failed: {error:?}"))
+            })?,
+            _ => continue,
+        };
+        for door in doors {
+            let target_sector = door.target_sector;
+            if targets.contains(&target_sector) {
+                continue;
+            }
+            let sector = open_map
+                .sectors
+                .iter_mut()
+                .find(|sector| sector.source == target_sector)
+                .ok_or_else(|| io::Error::other("door target disappeared from decoded map"))?;
+            sector.ceiling_height = door.open_ceiling_height;
+            targets.push(target_sector);
+        }
     }
 
     let triangles = lower_doom_textured_wall_triangles(&open_map, extents).map_err(|error| {

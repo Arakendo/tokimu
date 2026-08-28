@@ -8,6 +8,8 @@ pub use resource_set_staging::{
 };
 mod scoped_texture_update;
 pub use scoped_texture_update::WgpuTextureContentUpdateCandidate;
+mod scoped_mesh_update;
+pub use scoped_mesh_update::WgpuMeshContentUpdateCandidate;
 #[cfg(feature = "experimental-submission-local-geometry")]
 mod experimental_submission_local_geometry;
 mod material_resources;

@@ -466,10 +466,19 @@ handle lookup.
 The operation deliberately accepts no replacement descriptor. Texture size,
 format, color-space interpretation, sampler, and semantic role remain fixed.
 It does not admit general resource mutation, a dynamic-resource class, texture
-resize, mesh updates, material-semantic rebinding, pipeline mutation, partial
-texture regions, or physical GPU-reclamation guarantees. Applications retain
+resize, material-semantic rebinding, pipeline mutation, partial texture
+regions, or physical GPU-reclamation guarantees. Applications retain
 source-pixel and update-policy ownership; providers retain allocation, upload,
 synchronization, swap, and reclamation mechanics.
+
+ADR-0020 admits the corresponding narrow transaction for a complete mesh
+payload behind one existing mesh identity. `RenderMeshContentUpdateLifecycle`
+uses the same isolated candidate, current-set scope, abandonment preservation,
+atomic commit, and whole-set stale-ordering rules without claiming partial
+vertex writes or a general arena loader. Applications continue to own live
+geometry and simulation policy; the renderer owns only realization authority
+and provider mechanics. Existing scoped commands remain valid because neither
+the logical mesh handle nor resource-set identity changes.
 
 Pipeline choice should remain explicit at draw submission time rather than
 being hidden inside material state. Materials describe bound data, while draw

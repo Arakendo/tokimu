@@ -6,7 +6,26 @@
 use super::*;
 
 pub(crate) fn run() -> PlatformResult<()> {
-    let mut args = env::args().skip(1).collect::<Vec<_>>();
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    compose_interactive(args, run_window_with_app)
+}
+
+pub(crate) fn prepare_interactive(arguments: Vec<String>) -> PlatformResult<(WindowConfig, App)> {
+    let mut prepared = None;
+    compose_interactive(arguments, |config, app| {
+        prepared = Some((config, app));
+        Ok(())
+    })?;
+    prepared.ok_or_else(|| {
+        io::Error::other("map arguments selected a headless report instead of an interactive map")
+            .into()
+    })
+}
+
+fn compose_interactive<F>(mut args: Vec<String>, launch: F) -> PlatformResult<()>
+where
+    F: FnOnce(WindowConfig, App) -> PlatformResult<()>,
+{
     let launch_arguments = args.clone();
     let requested_maps = args
         .iter()
@@ -245,6 +264,21 @@ pub(crate) fn run() -> PlatformResult<()> {
     let measure_two_frames = args
         .iter()
         .any(|argument| argument == "--measure-two-frames");
+    let rotate_next_after_first_frame = args
+        .iter()
+        .any(|argument| argument == "--rotate-next-after-first-frame");
+    let open_door_after_first_frame = args
+        .iter()
+        .find_map(|argument| argument.strip_prefix("--open-door-after-first-frame="))
+        .map(str::parse::<u32>)
+        .transpose()
+        .map_err(|_| "--open-door-after-first-frame requires a source linedef index")?;
+    let cross_line_after_first_frame = args
+        .iter()
+        .find_map(|argument| argument.strip_prefix("--cross-line-after-first-frame="))
+        .map(str::parse::<u32>)
+        .transpose()
+        .map_err(|_| "--cross-line-after-first-frame requires a source linedef index")?;
     let spatial_orientation_report = args
         .iter()
         .any(|argument| argument == "--spatial-orientation-report");
@@ -526,6 +560,9 @@ pub(crate) fn run() -> PlatformResult<()> {
     args.retain(|argument| argument != "--door-resource-replay-report");
     args.retain(|argument| argument != "--gameplay-snapshot-replay-report");
     args.retain(|argument| argument != "--measure-two-frames");
+    args.retain(|argument| argument != "--rotate-next-after-first-frame");
+    args.retain(|argument| !argument.starts_with("--open-door-after-first-frame="));
+    args.retain(|argument| !argument.starts_with("--cross-line-after-first-frame="));
     args.retain(|argument| !argument.starts_with("--map="));
     args.retain(|argument| argument != "--spatial-orientation-report");
     args.retain(|argument| argument != "--spatial-landmark-candidates-report");
@@ -628,12 +665,14 @@ pub(crate) fn run() -> PlatformResult<()> {
                 .into(),
         );
     }
+    let source_boundary_trim =
+        skywall_parity || map_requires_source_bounded_surface_preparation(&map_name);
     let mut scene = prepare_scene(
         package,
         member,
         &map_name,
         doom_bsp_bounds_audit_report,
-        skywall_parity,
+        source_boundary_trim,
         sector_boundary_trim,
         live_audio_requested,
     )?;
@@ -1395,6 +1434,25 @@ pub(crate) fn run() -> PlatformResult<()> {
                     None
                 }
             });
+    let next_dynamic_mesh_handle = if has_ordered_control_source {
+        ORDERED_COVERAGE_DYNAMIC_MESH_BASE
+    } else {
+        cutout_mesh_base + cutout_selected.len() as u64
+    };
+    // A freshly exposed wall band can exist only on a two-sided boundary.
+    // Each boundary has at most two owning sides and three texture roles.
+    // Reserve those logical identities in the map resource set so runtime
+    // movement replaces existing meshes instead of creating unscoped ones.
+    let reserved_dynamic_meshes = scene
+        .door_geometry_source
+        .map
+        .linedefs
+        .iter()
+        .filter(|linedef| linedef.right_sidedef.is_some() && linedef.left_sidedef.is_some())
+        .count()
+        .saturating_mul(6);
+    let dynamic_mesh_handle_limit_exclusive =
+        next_dynamic_mesh_handle.saturating_add(reserved_dynamic_meshes as u64);
     let mut app = App {
         map_name: scene.map_name.clone(),
         import_warnings: scene.import_warnings,
@@ -1404,7 +1462,6 @@ pub(crate) fn run() -> PlatformResult<()> {
         last_frame_cpu_us: None,
         available_maps: scene.available_maps.clone(),
         launch_arguments,
-        map_rotation_exit_requested: false,
         source_exit_level_requested: false,
         live_audio,
         discovered_secret_sectors: BTreeSet::new(),
@@ -1500,18 +1557,16 @@ pub(crate) fn run() -> PlatformResult<()> {
         wall_material_inverse_widths,
         scrolling_wall_tick_accumulator: 0.0,
         scrolling_wall_total_ticks: 0,
-        consumed_one_shot_cross_lines: BTreeSet::new(),
+        consumed_one_shot_lines: BTreeSet::new(),
         moving_floor_tick_accumulator: 0.0,
         dirty_opaque_meshes: HashSet::new(),
         door_visual_diagnostic: None,
         door_geometry_diagnostic: None,
         dynamic_door_draws: BTreeSet::new(),
         dynamic_door_mesh_handles: BTreeMap::new(),
-        next_dynamic_mesh_handle: if has_ordered_control_source {
-            ORDERED_COVERAGE_DYNAMIC_MESH_BASE
-        } else {
-            cutout_mesh_base + cutout_selected.len() as u64
-        },
+        next_dynamic_mesh_handle,
+        dynamic_mesh_handle_limit_exclusive,
+        reserved_dynamic_meshes,
         opaque_draw_enabled: opaque_selected.clone(),
         candidate_selection: if let Some(applied) = applied_trial_strategy {
             applied.candidate_selection
@@ -1531,6 +1586,9 @@ pub(crate) fn run() -> PlatformResult<()> {
         doom_seg_dynamic_selection,
         frame_index: 0,
         exit_after_two_frames: measure_two_frames,
+        rotate_next_after_first_frame,
+        open_door_after_first_frame,
+        cross_line_after_first_frame,
         opaque_selected,
         cutout_selected,
         commands,
@@ -1566,7 +1624,7 @@ pub(crate) fn run() -> PlatformResult<()> {
         report_gameplay_snapshot_replay(&mut app)?;
         return Ok(());
     }
-    run_window_with_app(
+    launch(
         WindowConfig {
             title: format!(
                 "Tokimu DOOM {map_name} | {draw_count} draws | {comparative_embedding:?}{}{}{}",

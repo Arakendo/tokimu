@@ -45,8 +45,15 @@ pub struct DoomLineActivationRequest {
 pub enum DoomLineActivationIntent {
     /// Classic manual doors accept front-side use and target the opposite
     /// sidedef's sector, rather than selecting a sector by their zero tag.
-    RaiseDoor {
+    ManualDoor {
         target_sector: DoomSourceRecord,
+        behavior: DoomManualDoorBehavior,
+        required_key: Option<DoomDoorKey>,
+    },
+    TaggedDoors {
+        tag: u16,
+        behavior: DoomManualDoorBehavior,
+        repeatable: bool,
     },
     ExitLevel {
         tag: u16,
@@ -57,6 +64,58 @@ pub enum DoomLineActivationIntent {
     PlatformDownWaitUpStay {
         tag: u16,
     },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DoomManualDoorBehavior {
+    Raise,
+    OpenStay,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DoomDoorKey {
+    Blue,
+    Yellow,
+    Red,
+}
+
+fn manual_door_semantics(special: u16) -> Option<(DoomManualDoorBehavior, Option<DoomDoorKey>)> {
+    use DoomDoorKey::{Blue, Red, Yellow};
+    use DoomManualDoorBehavior::{OpenStay, Raise};
+    match special {
+        1 => Some((Raise, None)),
+        26 => Some((Raise, Some(Blue))),
+        27 => Some((Raise, Some(Yellow))),
+        28 => Some((Raise, Some(Red))),
+        31 => Some((OpenStay, None)),
+        32 => Some((OpenStay, Some(Blue))),
+        33 => Some((OpenStay, Some(Red))),
+        34 => Some((OpenStay, Some(Yellow))),
+        _ => None,
+    }
+}
+
+pub fn is_doom_manual_door_special(special: u16) -> bool {
+    manual_door_semantics(special).is_some()
+}
+
+fn tagged_door_semantics(
+    special: u16,
+) -> Option<(DoomLineActivation, DoomManualDoorBehavior, bool)> {
+    use DoomLineActivation::{Cross, Use};
+    use DoomManualDoorBehavior::{OpenStay, Raise};
+    match special {
+        2 => Some((Cross, OpenStay, false)),
+        63 => Some((Use, Raise, true)),
+        86 => Some((Cross, OpenStay, true)),
+        90 => Some((Cross, Raise, true)),
+        103 => Some((Use, OpenStay, false)),
+        _ => None,
+    }
+}
+
+pub fn is_doom_tagged_door_special(special: u16) -> bool {
+    tagged_door_semantics(special).is_some()
 }
 
 /// Explicit result of resolving one request against immutable source lines.
@@ -219,6 +278,12 @@ impl DoomManualDoorPolicy {
         wait_ticks: 150,
         top_clearance: 4,
     };
+
+    pub const CLASSIC_OPEN_STAY: Self = Self {
+        speed_per_tick: 2,
+        wait_ticks: 0,
+        top_clearance: 4,
+    };
 }
 
 /// Runtime-owned phase of one selected manual-door sector. The source map is
@@ -227,6 +292,7 @@ impl DoomManualDoorPolicy {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DoomManualDoorPhase {
     Opening,
+    Open,
     Waiting { remaining_ticks: u16 },
     Closing,
     Closed,
@@ -248,6 +314,7 @@ pub struct DoomManualDoorRuntime {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DoomManualDoorStartError {
     TargetSectorUnavailable { target_sector: DoomSourceRecord },
+    NoTaggedSector { tag: u16 },
     NoAdjacentCeiling { target_sector: DoomSourceRecord },
     InvalidPolicy { speed_per_tick: i16 },
 }
@@ -263,6 +330,21 @@ pub struct DoomManualDoorTick {
 }
 
 impl DoomManualDoorRuntime {
+    pub fn start_tagged(
+        source: &DoomLineActivationSource,
+        tag: u16,
+        policy: DoomManualDoorPolicy,
+    ) -> Result<Vec<Self>, DoomManualDoorStartError> {
+        let targets = tagged_sector_indices(source, tag);
+        if targets.is_empty() {
+            return Err(DoomManualDoorStartError::NoTaggedSector { tag });
+        }
+        targets
+            .into_iter()
+            .map(|index| Self::start(source, source.sectors[index].source, policy))
+            .collect()
+    }
+
     /// Starts a selected manual-door sector from immutable source information.
     /// The opening destination is the lowest neighboring ceiling minus the
     /// retained four-unit clearance policy, matching the classic normal-door
@@ -314,11 +396,16 @@ impl DoomManualDoorRuntime {
                     .saturating_add(self.policy.speed_per_tick)
                     .min(self.open_ceiling_height);
                 if self.current_ceiling_height == self.open_ceiling_height {
-                    self.phase = DoomManualDoorPhase::Waiting {
-                        remaining_ticks: self.policy.wait_ticks,
+                    self.phase = if self.policy.wait_ticks == 0 {
+                        DoomManualDoorPhase::Open
+                    } else {
+                        DoomManualDoorPhase::Waiting {
+                            remaining_ticks: self.policy.wait_ticks,
+                        }
                     };
                 }
             }
+            DoomManualDoorPhase::Open => {}
             DoomManualDoorPhase::Waiting { remaining_ticks } if remaining_ticks > 1 => {
                 self.phase = DoomManualDoorPhase::Waiting {
                     remaining_ticks: remaining_ticks - 1,
@@ -358,7 +445,7 @@ impl DoomManualDoorRuntime {
             DoomManualDoorPhase::Opening | DoomManualDoorPhase::Waiting { .. } => {
                 DoomManualDoorPhase::Closing
             }
-            DoomManualDoorPhase::Closed => return None,
+            DoomManualDoorPhase::Open | DoomManualDoorPhase::Closed => return None,
         };
         Some((before, self.phase))
     }
@@ -644,8 +731,8 @@ pub fn resolve_doom_line_activation(
         return DoomLineActivationResolution::NoSpecial { source_linedef };
     }
 
-    let (required, intent) = match special {
-        1 => {
+    let (required, intent) = match manual_door_semantics(special) {
+        Some((behavior, required_key)) => {
             let Some(sidedef_index) = linedef.left_sidedef else {
                 return DoomLineActivationResolution::MissingManualDoorTarget {
                     source_linedef,
@@ -667,24 +754,38 @@ pub fn resolve_doom_line_activation(
             };
             (
                 DoomLineActivation::Use,
-                DoomLineActivationIntent::RaiseDoor {
+                DoomLineActivationIntent::ManualDoor {
                     target_sector: sector.source,
+                    behavior,
+                    required_key,
                 },
             )
         }
-        11 => (
+        None if tagged_door_semantics(special).is_some() => {
+            let (activation, behavior, repeatable) =
+                tagged_door_semantics(special).expect("matched tagged door semantics");
+            (
+                activation,
+                DoomLineActivationIntent::TaggedDoors {
+                    tag: linedef.tag,
+                    behavior,
+                    repeatable,
+                },
+            )
+        }
+        None if special == 11 => (
             DoomLineActivation::Use,
             DoomLineActivationIntent::ExitLevel { tag: linedef.tag },
         ),
-        36 => (
+        None if special == 36 => (
             DoomLineActivation::Cross,
             DoomLineActivationIntent::LowerFloorTurbo { tag: linedef.tag },
         ),
-        88 => (
+        None if special == 88 => (
             DoomLineActivation::Cross,
             DoomLineActivationIntent::PlatformDownWaitUpStay { tag: linedef.tag },
         ),
-        _ => {
+        None => {
             return DoomLineActivationResolution::UnsupportedSpecial {
                 source_linedef,
                 special,
@@ -769,12 +870,125 @@ mod tests {
             DoomLineActivationResolution::Accepted {
                 source_linedef: source(4),
                 special: 1,
-                intent: DoomLineActivationIntent::RaiseDoor {
+                intent: DoomLineActivationIntent::ManualDoor {
                     target_sector: source(12),
+                    behavior: DoomManualDoorBehavior::Raise,
+                    required_key: None,
                 },
             }
         );
         assert_eq!(source_data.linedefs[0].special, 1);
+    }
+
+    #[test]
+    fn special_31_resolves_as_front_side_open_door_stay() {
+        let source_data = source_with(line(4, 31, 0));
+        assert_eq!(
+            resolve_doom_line_activation(
+                &source_data,
+                DoomLineActivationRequest {
+                    source_linedef: source(4),
+                    activation: DoomLineActivation::Use,
+                },
+            ),
+            DoomLineActivationResolution::Accepted {
+                source_linedef: source(4),
+                special: 31,
+                intent: DoomLineActivationIntent::ManualDoor {
+                    target_sector: source(12),
+                    behavior: DoomManualDoorBehavior::OpenStay,
+                    required_key: None,
+                },
+            }
+        );
+    }
+
+    #[test]
+    fn locked_manual_door_family_retains_behavior_key_and_opposite_sector() {
+        for (special, behavior, required_key) in [
+            (26, DoomManualDoorBehavior::Raise, DoomDoorKey::Blue),
+            (27, DoomManualDoorBehavior::Raise, DoomDoorKey::Yellow),
+            (28, DoomManualDoorBehavior::Raise, DoomDoorKey::Red),
+            (32, DoomManualDoorBehavior::OpenStay, DoomDoorKey::Blue),
+            (33, DoomManualDoorBehavior::OpenStay, DoomDoorKey::Red),
+            (34, DoomManualDoorBehavior::OpenStay, DoomDoorKey::Yellow),
+        ] {
+            let source_data = source_with(line(4, special, 0));
+            assert_eq!(
+                resolve_doom_line_activation(
+                    &source_data,
+                    DoomLineActivationRequest {
+                        source_linedef: source(4),
+                        activation: DoomLineActivation::Use,
+                    },
+                ),
+                DoomLineActivationResolution::Accepted {
+                    source_linedef: source(4),
+                    special,
+                    intent: DoomLineActivationIntent::ManualDoor {
+                        target_sector: source(12),
+                        behavior,
+                        required_key: Some(required_key),
+                    },
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn tagged_door_family_retains_activation_behavior_and_lifetime() {
+        for (special, activation, behavior, repeatable) in [
+            (
+                2,
+                DoomLineActivation::Cross,
+                DoomManualDoorBehavior::OpenStay,
+                false,
+            ),
+            (
+                63,
+                DoomLineActivation::Use,
+                DoomManualDoorBehavior::Raise,
+                true,
+            ),
+            (
+                86,
+                DoomLineActivation::Cross,
+                DoomManualDoorBehavior::OpenStay,
+                true,
+            ),
+            (
+                90,
+                DoomLineActivation::Cross,
+                DoomManualDoorBehavior::Raise,
+                true,
+            ),
+            (
+                103,
+                DoomLineActivation::Use,
+                DoomManualDoorBehavior::OpenStay,
+                false,
+            ),
+        ] {
+            let source_data = source_with(line(4, special, 7));
+            assert_eq!(
+                resolve_doom_line_activation(
+                    &source_data,
+                    DoomLineActivationRequest {
+                        source_linedef: source(4),
+                        activation,
+                    },
+                ),
+                DoomLineActivationResolution::Accepted {
+                    source_linedef: source(4),
+                    special,
+                    intent: DoomLineActivationIntent::TaggedDoors {
+                        tag: 7,
+                        behavior,
+                        repeatable,
+                    },
+                }
+            );
+        }
     }
 
     #[test]
@@ -1011,6 +1225,29 @@ mod tests {
     }
 
     #[test]
+    fn tagged_door_runtime_selects_source_sectors_by_tag() {
+        let mut source_data = door_source();
+        source_data.sectors[1].tag = 7;
+        let doors = DoomManualDoorRuntime::start_tagged(
+            &source_data,
+            7,
+            DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+        )
+        .expect("tagged sector has an adjacent ceiling");
+        assert_eq!(doors.len(), 1);
+        assert_eq!(doors[0].target_sector, source(13));
+        assert_eq!(doors[0].open_ceiling_height, 196);
+        assert_eq!(
+            DoomManualDoorRuntime::start_tagged(
+                &source_data,
+                99,
+                DoomManualDoorPolicy::CLASSIC_NORMAL,
+            ),
+            Err(DoomManualDoorStartError::NoTaggedSector { tag: 99 })
+        );
+    }
+
+    #[test]
     fn manual_door_runtime_rejects_missing_adjacency_and_invalid_speed() {
         let source_data = source_with(line(4, 1, 0));
         assert!(matches!(
@@ -1032,6 +1269,23 @@ mod tests {
             ),
             Err(DoomManualDoorStartError::InvalidPolicy { .. })
         ));
+    }
+
+    #[test]
+    fn open_stay_door_reaches_terminal_open_height() {
+        let source_data = door_source();
+        let mut door = DoomManualDoorRuntime::start(
+            &source_data,
+            source(13),
+            DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+        )
+        .expect("target sector has one adjacent ceiling");
+        for _ in 0..64 {
+            door.advance_tick();
+        }
+        assert_eq!(door.current_ceiling_height, door.open_ceiling_height);
+        assert_eq!(door.phase, DoomManualDoorPhase::Open);
+        assert_eq!(door.reuse_by_player(), None);
     }
 
     #[test]

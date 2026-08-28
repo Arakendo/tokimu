@@ -102,9 +102,33 @@ impl WgpuResourceSetSession {
     pub fn upload_camera(&mut self, handle: CameraHandle, camera: Camera) {
         self.backend.upload_camera(handle, camera);
     }
+
+    #[cfg(feature = "experimental-submission-local-geometry")]
+    pub fn submit_experimental_submission_local_geometry(
+        &mut self,
+        submission: &crate::experimental_submission_local_geometry::ExperimentalSubmissionLocalGeometry,
+    ) -> Result<
+        crate::experimental_submission_local_geometry::ExperimentalSubmissionLocalGeometryObservation,
+        crate::experimental_submission_local_geometry::ExperimentalSubmissionLocalGeometryError,
+    >{
+        self.backend
+            .submit_experimental_submission_local_geometry(submission)
+    }
 }
 
 impl WgpuResourceSetStage {
+    pub fn adapter_name(&self) -> &str {
+        self.backend.adapter_name()
+    }
+
+    pub fn backend_api(&self) -> &'static str {
+        self.backend.backend_api()
+    }
+
+    pub fn device_kind(&self) -> &'static str {
+        self.backend.device_kind()
+    }
+
     pub fn scope_render_commands(&self, commands: &[RenderCommand]) -> RenderCommandSet {
         RenderCommandSet::new(
             Arc::clone(&self.backend.resource_set_authority),

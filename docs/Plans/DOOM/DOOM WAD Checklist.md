@@ -1150,6 +1150,31 @@ corpus-local composition under AR-0013.
           reviewed ordered-intercept, closed-line, and front-side rules.
     - [x] Define and prove reusable-door reversal behavior while a door is
           opening, waiting, or closing.
+    - [x] Admit the E1M3 spawn door's code-31 open-and-stay behavior without
+          weakening code-1 reversal semantics. A provider-backed Metal probe
+          resolves linedef 995 from its front side, targets sector 64, and
+          advances its ceiling from closed height `64` toward terminal open
+          height `132` while scoped dynamic-mesh replacement remains live.
+    - [x] Classify the shareware manual-door family from linedef semantics
+          rather than door textures or zero-clearance sector shape. Codes
+          1/26/27/28 use raise-wait-close behavior; codes 31/32/33/34 open and
+          stay. Locked variants retain blue/yellow/red policy and accept the
+          matching card or skull before creating runtime state. The
+          provider-backed E1M3 linedef-467 probe resolves opposite sector 61
+          and explicitly rejects the initial inventory as
+          `locked=missing-Blue-key`.
+    - [x] Apply the WAD's case-insensitive texture-name rule to dynamic door
+          extent and material lookup, matching the existing static path. A
+          provider-backed E1M4 Metal probe opens linedef 648 and rebuilds its
+          lowercase `doorstop` spans from retained `DOORSTOP` resources
+          without a visual-refresh failure.
+    - [x] Keep nonspecial remote-door faces distinct from their tagged
+          controllers. Admit the shareware tagged-door evidence set: code 2
+          cross-open once, 86 cross-open repeatably, 90 cross-raise
+          repeatably, 63 use-raise repeatably, and 103 use-open once. A
+          provider-backed E1M4 Metal probe crosses linedef 348, special 86/tag
+          1, and opens sectors `[10,106,133,138]`; sector 138 is the closed
+          sector behind the observed nonspecial wall 337.
 - [x] Implement lifts and moving floors needed by the selected map.
   - [x] Retain separate corpus-local runtime state for E1M1 code 36 turbo
         lowering and code 88 down/wait/up/stay platforms. Both select immutable
@@ -1202,8 +1227,9 @@ corpus-local composition under AR-0013.
 - [x] Track secrets, exits, and map transitions as application semantics.
   - [x] Correct E1M1 code 11 to a front-side `Use` exit switch and connect an
         accepted physical or console use to the next bounded WAD-catalog map
-        through the corpus application's existing replacement-process
-        lifecycle. Switch texture state remains a separate application-owned
+        through the corpus application's retained-session atomic resource-set
+        lifecycle. The window, device, surface, and process survive the map
+        commit. Switch texture state remains a separate application-owned
         presentation choice.
   - [x] Count the three immutable E1M1 code-9 source sectors and record each
         sector's first grounded player entry in application state. Repeat
@@ -1258,6 +1284,10 @@ Acceptance criteria:
         rule (left child on a partition tie). Do not weaken the existing
         collision/topology locator, which continues to diagnose non-unique
         partition-boundary points.
+  - [x] Treat an exact walk-position BSP partition tie as horizontally
+        traversable while retaining the prior sector and vertical state for
+        that substep. The next substep resolves a unique source owner; genuine
+        wall, step, and zero-clearance checks remain collision barriers.
 - [x] Add deterministic thing state machines.
   - [x] Keep the mutable state index, remaining tics, and elapsed-tic count in
         application-owned runtime records separate from immutable WAD Things.

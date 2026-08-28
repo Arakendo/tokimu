@@ -71,3 +71,5 @@ corpus/lib/diff-tools/fuzz/corpus/unified-parser-apply/*
 !corpus/lib/diff-tools/fuzz/corpus/unified-parser-apply/malformed-count.diff
 !corpus/lib/diff-tools/fuzz/corpus/unified-parser-apply/unicode-edit.diff
 !corpus/lib/diff-tools/fuzz/corpus/unified-parser-apply/missing-final-newline.diff
+
+.fake

@@ -9,8 +9,9 @@ use tokimu_platform::{
 use tokimu_render::{
     Camera, CameraHandle, ClearCommand, Color, DrawMeshCommand, Instance2d, Material,
     MaterialHandle, Mesh, MeshHandle, Pipeline, PipelineKind, RenderCommand, RenderCommandSetError,
-    RenderResourceSetLifecycle, RenderTextureContentUpdateLifecycle, Rgba8TextureColorSpace,
-    Rgba8TextureDescriptor, TextureHandle, WgpuBackend, WgpuBackendError, WgpuResourceSetStage,
+    RenderMeshContentUpdateLifecycle, RenderResourceSetLifecycle,
+    RenderTextureContentUpdateLifecycle, Rgba8TextureColorSpace, Rgba8TextureDescriptor,
+    TextureHandle, WgpuBackend, WgpuBackendError, WgpuResourceSetStage,
 };
 
 const MESH: MeshHandle = MeshHandle(1);
@@ -128,7 +129,22 @@ impl NativeResourceSetProbe {
         }
         let pressure_total_us = pressure_started.elapsed().as_micros();
 
+        let abandoned_mesh = renderer.prepare_mesh_content_update(MESH, &Mesh::triangle())?;
+        drop(abandoned_mesh);
+        renderer.begin_frame();
+        renderer.submit_render_command_set(&scoped_b)?;
+        assert_eq!(renderer.present()?.frame.draw_calls, 1);
+        let mesh_candidate = renderer.prepare_mesh_content_update(MESH, &Mesh::triangle())?;
+        let mesh_commit = renderer.commit_mesh_content_update(mesh_candidate)?;
+        assert_eq!(mesh_commit.resource_set, set_b);
+        assert_eq!(mesh_commit.mesh, MESH);
+        assert_eq!(mesh_commit.vertices, 3);
+        renderer.begin_frame();
+        renderer.submit_render_command_set(&scoped_b)?;
+        let presented_b_after_mesh_update = renderer.present()?;
+
         let stale_update = renderer.prepare_texture_content_update(TEXTURE, &texture_pixels(3))?;
+        let stale_mesh_update = renderer.prepare_mesh_content_update(MESH, &Mesh::quad())?;
         let whole_set_started = Instant::now();
         let mut scoped_c = None;
         let whole_set_commit = renderer.replace_resource_set(|candidate| {
@@ -150,6 +166,16 @@ impl NativeResourceSetProbe {
                 current,
             } if requested == set_b && current == set_c
         ));
+        let stale_mesh_after_whole_set = renderer
+            .commit_mesh_content_update(stale_mesh_update)
+            .expect_err("whole-set commit must make an older mesh candidate stale");
+        assert!(matches!(
+            stale_mesh_after_whole_set,
+            WgpuBackendError::MeshContentUpdateStaleResourceSet {
+                requested,
+                current,
+            } if requested == set_b && current == set_c
+        ));
         let scoped_c = scoped_c.expect("successful whole-set replacement scopes C commands");
         renderer.begin_frame();
         renderer.submit_render_command_set(&scoped_c)?;
@@ -158,6 +184,10 @@ impl NativeResourceSetProbe {
 
         println!(
             "stable-contract=ADR-0019-fixed-descriptor-set-scoped-texture-content-replacement; provider-candidate=WgpuTextureContentUpdateCandidate; descriptor-input=absent; raw-backend-escape=absent"
+        );
+        println!(
+            "stable-contract=ADR-0020-set-scoped-mesh-content-replacement; provider-candidate=WgpuMeshContentUpdateCandidate; mesh-commit={mesh_commit:?}; abandoned-candidate-preserved=true; same-command-presented={}; stale-after-whole-set={stale_mesh_after_whole_set:?}; raw-backend-escape=absent",
+            presented_b_after_mesh_update.frame.draw_calls,
         );
         println!(
             "status=complete; contract=ADR-0018-provider-neutral-resource-set-session+ADR-0019-fixed-descriptor-texture-content-replacement; target=native-wgpu; sequence=populate-A>enter-resource-set-session>present-A>stage-B-all-families>late-failure>present-A>replace-B>reject-scoped-A>present-B>submit-scoped-B>present-B>prepare-texture-update>drop-candidate>present-B>prepare-texture-update>atomic-realization-swap>present-same-B-command>27-repeated-updates>prepare-stale-update>whole-set-commit-C>reject-stale-update>present-C; A-draws={}; A-after-failure-draws={}; B-draws={}; scoped-B-draws={}; B-after-failed-update-draws={}; B-after-update-draws={}; C-draws={}; set-A={}; set-B={}; set-C={}; forced-failure={forced_failure:?}; set-commit={commit:?}; scoped-stale-A={stale_a:?}; update-commit={update_commit:?}; failed-update-preserved={}; command-topology-retained={}; update-prepared-us={update_prepared_us}; update-total-us={update_total_us}; repeated-updates=27; repeated-prepared-drops={pressure_failures}; repeated-total-us={pressure_total_us}; repeated-final-set={}; repeated-logical-counts=[textures:1,materials:1,meshes:1,pipelines:1,cameras:1,commands:2]; alternative-A-whole-set-commit={whole_set_commit:?}; alternative-A-total-us={whole_set_total_us}; stale-update-after-whole-set={stale_update_after_whole_set:?}; stale-rejected-before-resource-lookup=true; unscoped-submit-surface=absent; provider-diagnostics={}; physical-gpu-reclamation=unobserved; backend={}; device={}; adapter={}",

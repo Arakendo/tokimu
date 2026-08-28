@@ -502,7 +502,7 @@ impl App {
             }
             self.thing_sprite_active[index] = false;
             let diagnostic = format!(
-                "{} pickup: thing={} kind={} health={} armor={}/type{} ammo={:?} weapons={:?} item-count={}",
+                "{} pickup: thing={} kind={} health={} armor={}/type{} ammo={:?} weapons={:?} keys={:?} item-count={}",
                 self.map_name,
                 thing.source.record_index,
                 thing.kind,
@@ -511,6 +511,7 @@ impl App {
                 self.player_inventory.armor_type,
                 self.player_inventory.ammo,
                 self.player_inventory.weapons,
+                self.player_inventory.keys,
                 self.player_inventory.item_count,
             );
             eprintln!("{diagnostic}");
@@ -597,9 +598,6 @@ impl App {
     }
 
     fn rotate_map(&mut self, offset: isize, control: &'static str) -> PlatformResult<()> {
-        if self.map_rotation_exit_requested {
-            return Ok(());
-        }
         let Some(current) = self
             .available_maps
             .iter()
@@ -623,13 +621,68 @@ impl App {
         let target_index =
             (current as isize + offset).rem_euclid(self.available_maps.len() as isize) as usize;
         let target = self.available_maps[target_index].clone();
-        let executable = env::current_exe()?;
         let arguments = arguments_for_rotated_map(&self.launch_arguments, &target);
-        Command::new(executable).args(arguments).spawn()?;
-        self.map_rotation_exit_requested = true;
+        let (config, mut candidate) = match startup::prepare_interactive(arguments) {
+            Ok(prepared) => prepared,
+            Err(error) => {
+                let diagnostic = format!(
+                    "DOOM map rotation rejected: {} -> {}; control={control}; preparation-error={error}; current-map-retained=true",
+                    self.map_name, target,
+                );
+                eprintln!("{diagnostic}");
+                self.debug_console.append(diagnostic);
+                return Ok(());
+            }
+        };
+        candidate.size = self.size;
+        candidate.mouse_captured = self.mouse_captured;
+        let mut renderer = self
+            .renderer
+            .take()
+            .ok_or_else(|| io::Error::other("renderer missing during map replacement"))?;
+        let mut stage = match renderer.begin_resource_set_stage() {
+            Ok(stage) => stage,
+            Err(error) => {
+                self.renderer = Some(renderer);
+                return Err(error.into());
+            }
+        };
+        if let Err(error) = candidate.populate_renderer_resources(&mut stage) {
+            self.renderer = Some(renderer);
+            let diagnostic = format!(
+                "DOOM map rotation rejected: {} -> {}; control={control}; provider-staging-error={error}; current-map-retained=true",
+                self.map_name, target,
+            );
+            eprintln!("{diagnostic}");
+            self.debug_console.append(diagnostic);
+            return Ok(());
+        }
+        let commit = match renderer.commit_resource_set_stage(stage) {
+            Ok(commit) => commit,
+            Err(error) => {
+                self.renderer = Some(renderer);
+                return Err(error.into());
+            }
+        };
+        let window = self.window.clone();
+        let size = self.size;
+        candidate.renderer = Some(renderer);
+        candidate.window = window.clone();
+        candidate.size = size;
+        if let Some(window) = window {
+            window.set_title(&config.title);
+        }
+        let previous = self.map_name.clone();
+        *self = candidate;
         eprintln!(
-            "DOOM map rotation: {} -> {}; control={}; replacement-process=spawned",
-            self.map_name, target, control
+            "DOOM map rotation: {previous} -> {target}; control={control}; replacement=in-process-atomic-resource-set; resource-set={}; retired-meshes={}; committed-meshes={}; window-device-surface-retained=true",
+            self.renderer
+                .as_ref()
+                .expect("committed renderer retained")
+                .current_resource_set()
+                .diagnostic_value(),
+            commit.retired_meshes,
+            commit.committed_meshes,
         );
         Ok(())
     }
@@ -778,7 +831,7 @@ impl App {
         self.dirty_opaque_meshes.clear();
         self.commands.clear();
         if let Some(mut renderer) = self.renderer.take() {
-            self.upload_static_meshes(&mut renderer);
+            self.replace_static_meshes(&mut renderer)?;
             self.renderer = Some(renderer);
         }
         self.ordered_preparation_identity = Some(identity);
@@ -961,7 +1014,16 @@ impl App {
                 }
             }
             DoomWalkFloorResolution::PointOutsideUniqueSubsector { point } => {
-                let message = format!("retained-ambiguous-point=({}, {})", point[0], point[1]);
+                // Exact BSP partition points have no unique source owner. Move
+                // onto the boundary while retaining the current vertical
+                // state; the next substep on either side resolves normally.
+                // Rejecting the horizontal move makes an invisible barrier.
+                observer.position.x = candidate_position[0];
+                observer.position.z = candidate_position[1];
+                let message = format!(
+                    "boundary-tie:point=({},{}):retained-sector={}:movement=accepted",
+                    point[0], point[1], observer.sector,
+                );
                 if self.last_floor_transition.as_deref() != Some(&message) {
                     eprintln!("E1M1 walk floor transition: {message}");
                     self.last_floor_transition = Some(message);
@@ -1096,7 +1158,7 @@ impl App {
             + sky_boundary_meshes
             + source_sky_plane_meshes
             + diagnostic_sky_meshes
-            + self.dynamic_door_mesh_handles.len()
+            + self.reserved_dynamic_meshes
             + 1;
         let pipelines = 1 + [
             self.opaque_depth_prepass_pipeline,
@@ -1116,13 +1178,14 @@ impl App {
         .count();
         let known_live_handles = meshes + textures + materials + pipelines + 1;
         format!(
-            "inventory: map={} draws=[opaque:{},cutout:{},active-things:{},commands:{}] resources=[meshes:{meshes},textures:{textures},materials:{materials},pipelines:{pipelines},cameras:1,known-live-handles:{known_live_handles}] dynamic=[door-meshes:{}] authority=app-owned-upload-inventory-not-physical-gpu-allocation",
+            "inventory: map={} draws=[opaque:{},cutout:{},active-things:{},commands:{}] resources=[meshes:{meshes},textures:{textures},materials:{materials},pipelines:{pipelines},cameras:1,known-live-handles:{known_live_handles}] dynamic=[active-door-meshes:{},reserved-mesh-identities:{}] authority=app-owned-upload-inventory-not-physical-gpu-allocation",
             self.map_name,
             self.draws.len(),
             usize::from(self.include_cutouts) * self.cutout_draws.len(),
             active_thing_indices(&self.thing_sprite_active).count(),
             self.commands.len(),
             self.dynamic_door_mesh_handles.len(),
+            self.reserved_dynamic_meshes,
         )
     }
 
@@ -1188,9 +1251,10 @@ impl App {
                     self.player_inventory.health,
                 );
                 format!(
-                    "status: map={} {} frame={} draws={} cutouts={} selection={:?} mouse_capture={} noclip={} monster_chase_live={} awake_monsters={} active_manual_doors={} details={}",
+                    "status: map={} {} keys={:?} frame={} draws={} cutouts={} selection={:?} mouse_capture={} noclip={} monster_chase_live={} awake_monsters={} active_manual_doors={} details={}",
                     self.map_name,
                     player,
+                    self.player_inventory.keys,
                     self.frame_index,
                     self.draws.len(),
                     self.cutout_draws.len(),
@@ -1309,11 +1373,35 @@ impl App {
             DoomLineActivationResolution::Accepted {
                 source_linedef,
                 special,
+                intent: DoomLineActivationIntent::ManualDoor {
+                    target_sector,
+                    behavior,
+                    required_key,
+                },
+            } => self.try_start_manual_door(
+                source_linedef.record_index,
+                special,
+                target_sector,
+                behavior,
+                required_key,
+            ),
+            DoomLineActivationResolution::Accepted {
+                source_linedef,
+                special,
                 intent:
-                    DoomLineActivationIntent::RaiseDoor {
-                        target_sector,
+                    DoomLineActivationIntent::TaggedDoors {
+                        tag,
+                        behavior,
+                        repeatable,
                     },
-            } => self.start_manual_door(source_linedef.record_index, special, target_sector),
+            } => self.start_tagged_doors(
+                source_linedef.record_index,
+                special,
+                tag,
+                behavior,
+                repeatable,
+                "use",
+            ),
             DoomLineActivationResolution::Accepted {
                 source_linedef,
                 special: 11,
@@ -1467,16 +1555,30 @@ impl App {
         }
     }
 
-    fn start_manual_door(
+    fn try_start_manual_door(
         &mut self,
         source_linedef: u32,
         special: u16,
         target_sector: doom_map_provider::DoomSourceRecord,
+        behavior: DoomManualDoorBehavior,
+        required_key: Option<DoomDoorKey>,
     ) -> String {
+        if let Some(required_key) = required_key {
+            if !player_has_door_key(&self.player_inventory.keys, required_key) {
+                return format!(
+                    "use: manual-door linedef={source_linedef} special={special} target-sector={} locked=missing-{required_key:?}-key",
+                    target_sector.record_index,
+                );
+            }
+        }
+        let policy = match behavior {
+            DoomManualDoorBehavior::Raise => DoomManualDoorPolicy::CLASSIC_NORMAL,
+            DoomManualDoorBehavior::OpenStay => DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+        };
         let replacement = match DoomManualDoorRuntime::start(
             &self.activation_source,
             target_sector,
-            DoomManualDoorPolicy::CLASSIC_NORMAL,
+            policy,
         ) {
             Ok(door) => door,
             Err(error) => {
@@ -1492,9 +1594,12 @@ impl App {
             .find(|door| door.target_sector == target_sector)
         {
             if active.phase != DoomManualDoorPhase::Closed {
-                let (before, after) = active
-                    .reuse_by_player()
-                    .expect("non-closed door must accept player reuse");
+                let Some((before, after)) = active.reuse_by_player() else {
+                    return format!(
+                        "use: manual-door linedef={source_linedef} target-sector={} already-open",
+                        target_sector.record_index,
+                    );
+                };
                 return format!(
                     "use: manual-door linedef={source_linedef} target-sector={} reused phase={before:?}->{after:?}",
                     target_sector.record_index,
@@ -1518,10 +1623,75 @@ impl App {
             })
             .count();
         format!(
-            "use: manual-door started linedef={source_linedef} special={special} target-sector={} closed-height={} open-height={} prepared-meshes-at-closed-height={prepared_meshes_at_closed_height} policy=2-units-per-tick/150-tick-wait",
+            "use: manual-door started linedef={source_linedef} special={special} target-sector={} closed-height={} open-height={} prepared-meshes-at-closed-height={prepared_meshes_at_closed_height} policy=2-units-per-tick/{}",
             target_sector.record_index,
             replacement.closed_ceiling_height,
             replacement.open_ceiling_height,
+            if policy.wait_ticks == 0 {
+                "open-stay"
+            } else {
+                "150-tick-wait"
+            },
+        )
+    }
+
+    fn start_tagged_doors(
+        &mut self,
+        source_linedef: u32,
+        special: u16,
+        tag: u16,
+        behavior: DoomManualDoorBehavior,
+        repeatable: bool,
+        activation: &'static str,
+    ) -> String {
+        if !repeatable && self.consumed_one_shot_lines.contains(&source_linedef) {
+            return format!(
+                "{activation}: tagged-door linedef={source_linedef} special={special} tag={tag} already-consumed"
+            );
+        }
+        let policy = match behavior {
+            DoomManualDoorBehavior::Raise => DoomManualDoorPolicy::CLASSIC_NORMAL,
+            DoomManualDoorBehavior::OpenStay => DoomManualDoorPolicy::CLASSIC_OPEN_STAY,
+        };
+        let replacements = match DoomManualDoorRuntime::start_tagged(
+            &self.activation_source,
+            tag,
+            policy,
+        ) {
+            Ok(replacements) => replacements,
+            Err(error) => {
+                return format!(
+                    "{activation}: tagged-door linedef={source_linedef} special={special} tag={tag} start-rejected={error:?}"
+                );
+            }
+        };
+        let mut started = Vec::new();
+        for replacement in replacements {
+            if let Some(active) = self
+                .active_manual_doors
+                .iter_mut()
+                .find(|door| door.target_sector == replacement.target_sector)
+            {
+                if active.phase != DoomManualDoorPhase::Closed {
+                    continue;
+                }
+                *active = replacement;
+            } else {
+                self.active_manual_doors.push(replacement);
+            }
+            started.push(replacement.target_sector.record_index.to_string());
+        }
+        if started.is_empty() {
+            return format!(
+                "{activation}: tagged-door linedef={source_linedef} special={special} tag={tag} already-active"
+            );
+        }
+        if !repeatable {
+            self.consumed_one_shot_lines.insert(source_linedef);
+        }
+        format!(
+            "{activation}: tagged-door started linedef={source_linedef} special={special} tag={tag} sectors=[{}] behavior={behavior:?} repeatable={repeatable}",
+            started.join(",")
         )
     }
 
@@ -1533,103 +1703,128 @@ impl App {
             source_after,
         );
         for source_linedef in crossings {
-            let resolution = resolve_doom_line_activation(
-                &self.activation_source,
-                DoomLineActivationRequest {
-                    source_linedef,
-                    activation: DoomLineActivation::Cross,
-                },
-            );
+            let message = self.resolve_cross_linedef(source_linedef);
+            eprintln!("E1M1 {message}");
+            self.debug_console.append(message);
+        }
+    }
 
-            let message = match resolution {
-                DoomLineActivationResolution::Accepted {
-                    special: 36,
-                    intent: DoomLineActivationIntent::LowerFloorTurbo { tag },
-                    ..
-                } => {
-                    if self
-                        .consumed_one_shot_cross_lines
-                        .contains(&source_linedef.record_index)
-                    {
-                        continue;
-                    }
-                    match DoomTurboLowerFloorRuntime::start_tagged(
-                        &self.activation_source,
+    fn resolve_cross_linedef(
+        &mut self,
+        source_linedef: doom_map_provider::DoomSourceRecord,
+    ) -> String {
+        let resolution = resolve_doom_line_activation(
+            &self.activation_source,
+            DoomLineActivationRequest {
+                source_linedef,
+                activation: DoomLineActivation::Cross,
+            },
+        );
+        match resolution {
+            DoomLineActivationResolution::Accepted {
+                special,
+                intent:
+                    DoomLineActivationIntent::TaggedDoors {
                         tag,
-                        DoomTurboLowerFloorPolicy::CLASSIC,
-                    ) {
-                        Ok(floors) => {
-                            let targets = floors
-                                .iter()
-                                .map(|floor| floor.target_sector.record_index.to_string())
-                                .collect::<Vec<_>>()
-                                .join(",");
-                            self.active_turbo_floors.extend(floors);
-                            self.consumed_one_shot_cross_lines
-                                .insert(source_linedef.record_index);
-                            format!(
-                                "cross: turbo-lower started linedef={} tag={tag} sectors=[{targets}]",
-                                source_linedef.record_index
-                            )
-                        }
-                        Err(error) => format!(
-                            "cross: turbo-lower linedef={} tag={tag} start-rejected={error:?}",
-                            source_linedef.record_index
-                        ),
-                    }
+                        behavior,
+                        repeatable,
+                    },
+                ..
+            } => self.start_tagged_doors(
+                source_linedef.record_index,
+                special,
+                tag,
+                behavior,
+                repeatable,
+                "cross",
+            ),
+            DoomLineActivationResolution::Accepted {
+                special: 36,
+                intent: DoomLineActivationIntent::LowerFloorTurbo { tag },
+                ..
+            } => {
+                if self
+                    .consumed_one_shot_lines
+                    .contains(&source_linedef.record_index)
+                {
+                    return format!(
+                        "cross: turbo-lower linedef={} tag={tag} already-consumed",
+                        source_linedef.record_index
+                    );
                 }
-                DoomLineActivationResolution::Accepted {
-                    special: 88,
-                    intent: DoomLineActivationIntent::PlatformDownWaitUpStay { tag },
-                    ..
-                } => match DoomDownWaitUpStayRuntime::start_tagged(
+                match DoomTurboLowerFloorRuntime::start_tagged(
                     &self.activation_source,
                     tag,
-                    DoomDownWaitUpStayPolicy::CLASSIC,
+                    DoomTurboLowerFloorPolicy::CLASSIC,
                 ) {
-                    Ok(platforms) => {
-                        let mut started = Vec::new();
-                        for platform in platforms {
-                            if let Some(active) = self
-                                .active_down_wait_up_platforms
-                                .iter_mut()
-                                .find(|active| active.target_sector == platform.target_sector)
-                            {
-                                if active.phase != DoomDownWaitUpStayPhase::Complete {
-                                    continue;
-                                }
-                                *active = platform;
-                            } else {
-                                self.active_down_wait_up_platforms.push(platform);
-                            }
-                            started.push(platform.target_sector.record_index.to_string());
-                        }
-                        if started.is_empty() {
-                            format!(
-                                "cross: platform linedef={} tag={tag} already-active",
-                                source_linedef.record_index
-                            )
-                        } else {
-                            format!(
-                                "cross: platform started linedef={} tag={tag} sectors=[{}]",
-                                source_linedef.record_index,
-                                started.join(",")
-                            )
-                        }
+                    Ok(floors) => {
+                        let targets = floors
+                            .iter()
+                            .map(|floor| floor.target_sector.record_index.to_string())
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        self.active_turbo_floors.extend(floors);
+                        self.consumed_one_shot_lines
+                            .insert(source_linedef.record_index);
+                        format!(
+                            "cross: turbo-lower started linedef={} tag={tag} sectors=[{targets}]",
+                            source_linedef.record_index
+                        )
                     }
                     Err(error) => format!(
-                        "cross: platform linedef={} tag={tag} start-rejected={error:?}",
+                        "cross: turbo-lower linedef={} tag={tag} start-rejected={error:?}",
                         source_linedef.record_index
                     ),
-                },
-                other => format!(
-                    "cross: linedef={} unexpected-resolution={other:?}",
+                }
+            }
+            DoomLineActivationResolution::Accepted {
+                special: 88,
+                intent: DoomLineActivationIntent::PlatformDownWaitUpStay { tag },
+                ..
+            } => match DoomDownWaitUpStayRuntime::start_tagged(
+                &self.activation_source,
+                tag,
+                DoomDownWaitUpStayPolicy::CLASSIC,
+            ) {
+                Ok(platforms) => {
+                    let mut started = Vec::new();
+                    for platform in platforms {
+                        if let Some(active) = self
+                            .active_down_wait_up_platforms
+                            .iter_mut()
+                            .find(|active| active.target_sector == platform.target_sector)
+                        {
+                            if active.phase != DoomDownWaitUpStayPhase::Complete {
+                                continue;
+                            }
+                            *active = platform;
+                        } else {
+                            self.active_down_wait_up_platforms.push(platform);
+                        }
+                        started.push(platform.target_sector.record_index.to_string());
+                    }
+                    if started.is_empty() {
+                        format!(
+                            "cross: platform linedef={} tag={tag} already-active",
+                            source_linedef.record_index
+                        )
+                    } else {
+                        format!(
+                            "cross: platform started linedef={} tag={tag} sectors=[{}]",
+                            source_linedef.record_index,
+                            started.join(",")
+                        )
+                    }
+                }
+                Err(error) => format!(
+                    "cross: platform linedef={} tag={tag} start-rejected={error:?}",
                     source_linedef.record_index
                 ),
-            };
-            eprintln!("E1M1 {message}");
-
-            self.debug_console.append(message);
+            },
+            other => format!(
+                "cross: linedef={} unexpected-resolution={other:?}",
+                source_linedef.record_index
+            ),
         }
     }
 
@@ -2060,7 +2255,7 @@ impl App {
                 .door_geometry_source
                 .wall_extents
                 .iter()
-                .find(|extent| extent.name == triangle.texture_name)
+                .find(|extent| extent.name.eq_ignore_ascii_case(&triangle.texture_name))
             else {
                 return Err(io::Error::other(format!(
                     "active door wall {} has no retained texture extent",
@@ -2162,10 +2357,24 @@ impl App {
         let mut missing_materials = Vec::new();
         for meshes in dynamic_meshes.into_values() {
             for mesh in meshes {
+                if self.next_dynamic_mesh_handle >= self.dynamic_mesh_handle_limit_exclusive {
+                    return Err(io::Error::other(format!(
+                        "dynamic wall mesh identity reserve exhausted at {} (exclusive limit {})",
+                        self.next_dynamic_mesh_handle, self.dynamic_mesh_handle_limit_exclusive,
+                    ))
+                    .into());
+                }
                 let Some(material) = self
                     .door_geometry_source
                     .wall_materials
                     .get(&mesh.texture_name)
+                    .or_else(|| {
+                        self.door_geometry_source
+                            .wall_materials
+                            .iter()
+                            .find(|(name, _)| name.eq_ignore_ascii_case(&mesh.texture_name))
+                            .map(|(_, material)| material)
+                    })
                     .copied()
                 else {
                     missing_materials.push(mesh.texture_name);
@@ -2581,31 +2790,34 @@ impl App {
         )
     }
 
-    fn rebuild_debug_console(&mut self, renderer: &mut WgpuBackend) -> PlatformResult<()> {
+    fn rebuild_debug_console(
+        &mut self,
+        renderer: &mut WgpuResourceSetSession,
+    ) -> PlatformResult<()> {
         let font = self
             .debug_font
             .as_ref()
             .ok_or_else(|| io::Error::other("debug console font missing"))?;
-        let raster = self
-            .debug_console
-            .rasterize(font, self.size[0].max(320.0) as u32);
-        renderer.try_upload_texture(
-            DEBUG_TEXTURE,
-            &Texture::rgba8(raster.width, raster.height, raster.rgba8),
-        )?;
-        renderer.upload_material(
-            DEBUG_MATERIAL,
-            &Material::new("doom-debug-console", Color::rgb(1.0, 1.0, 1.0))
-                .with_texture(DEBUG_TEXTURE),
-        )?;
+        let raster = self.debug_console.rasterize(font, DEBUG_RASTER_WIDTH);
+        let candidate = renderer.prepare_texture_content_update(DEBUG_TEXTURE, &raster.rgba8)?;
+        renderer.commit_texture_content_update(candidate)?;
         Ok(())
+    }
+}
+
+fn player_has_door_key(keys: &[bool; 6], required: DoomDoorKey) -> bool {
+    match required {
+        DoomDoorKey::Blue => keys[0] || keys[3],
+        DoomDoorKey::Yellow => keys[1] || keys[4],
+        DoomDoorKey::Red => keys[2] || keys[5],
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{active_thing_indices, format_player_status};
+    use super::{active_thing_indices, format_player_status, player_has_door_key};
     use crate::{DoomComparativeEmbedding, ObserverLook, SpawnObserver, Vec3};
+    use hello_doom_e1m1::specials::DoomDoorKey;
 
     #[test]
     fn active_thing_indices_retain_source_identity_across_inactive_records() {
@@ -2642,6 +2854,19 @@ mod tests {
         assert!(observation.contains("source_angle_degrees="));
         assert!(observation.contains("sector=38"));
         assert!(observation.contains("health=87"));
+    }
+
+    #[test]
+    fn locked_doors_accept_either_card_or_matching_skull() {
+        let mut keys = [false; 6];
+        assert!(!player_has_door_key(&keys, DoomDoorKey::Blue));
+        keys[0] = true;
+        assert!(player_has_door_key(&keys, DoomDoorKey::Blue));
+        keys[0] = false;
+        keys[3] = true;
+        assert!(player_has_door_key(&keys, DoomDoorKey::Blue));
+        assert!(!player_has_door_key(&keys, DoomDoorKey::Yellow));
+        assert!(!player_has_door_key(&keys, DoomDoorKey::Red));
     }
 }
 
@@ -2775,7 +3000,22 @@ fn doom_line_open_range(
 
 pub(crate) fn compact_activation_intent(intent: DoomLineActivationIntent) -> &'static str {
     match intent {
-        DoomLineActivationIntent::RaiseDoor { .. } => "raise-door-from-interacting-side",
+        DoomLineActivationIntent::ManualDoor {
+            behavior: DoomManualDoorBehavior::Raise,
+            ..
+        } => "raise-door-from-interacting-side",
+        DoomLineActivationIntent::ManualDoor {
+            behavior: DoomManualDoorBehavior::OpenStay,
+            ..
+        } => "open-door-stay-from-interacting-side",
+        DoomLineActivationIntent::TaggedDoors {
+            behavior: DoomManualDoorBehavior::Raise,
+            ..
+        } => "raise-tagged-doors",
+        DoomLineActivationIntent::TaggedDoors {
+            behavior: DoomManualDoorBehavior::OpenStay,
+            ..
+        } => "open-tagged-doors-stay",
         DoomLineActivationIntent::ExitLevel { .. } => "exit-level",
         DoomLineActivationIntent::LowerFloorTurbo { .. } => "lower-floor-turbo",
         DoomLineActivationIntent::PlatformDownWaitUpStay { .. } => "platform-down-wait-up-stay",
@@ -2784,11 +3024,12 @@ pub(crate) fn compact_activation_intent(intent: DoomLineActivationIntent) -> &'s
 
 pub(crate) fn compact_activation_target(intent: DoomLineActivationIntent) -> String {
     match intent {
-        DoomLineActivationIntent::RaiseDoor { target_sector } => format!(
+        DoomLineActivationIntent::ManualDoor { target_sector, .. } => format!(
             "sector={} lump={}",
             target_sector.record_index, target_sector.lump_index
         ),
-        DoomLineActivationIntent::ExitLevel { tag }
+        DoomLineActivationIntent::TaggedDoors { tag, .. }
+        | DoomLineActivationIntent::ExitLevel { tag }
         | DoomLineActivationIntent::LowerFloorTurbo { tag }
         | DoomLineActivationIntent::PlatformDownWaitUpStay { tag } => format!("tag={tag}"),
     }
@@ -2894,14 +3135,12 @@ pub(crate) fn compact_draw_source(source: &StaticDrawSource) -> String {
     }
 }
 
-impl PlatformEventHandler for App {
-    fn on_native_window_created(&mut self, window: Arc<NativeWindow>) -> PlatformResult<()> {
-        let size = window.inner_size();
-        self.size = [size.width.max(1) as f32, size.height.max(1) as f32];
-        let mut renderer = WgpuBackend::for_window(window.clone(), size.width, size.height)?;
+impl App {
+    fn populate_renderer_resources(
+        &mut self,
+        renderer: &mut impl DoomResourceWriter,
+    ) -> PlatformResult<()> {
         let upload_started = Instant::now();
-        window.set_ime_allowed(true);
-        self.window = Some(window);
         for upload in &self.uploads {
             renderer.create_texture_rgba8(upload.texture, upload.descriptor, &upload.rgba8)?;
             renderer.upload_material(upload.material, &upload.material_value)?;
@@ -2917,7 +3156,7 @@ impl PlatformEventHandler for App {
             renderer.upload_material(upload.material, &upload.material_value)?;
         }
         if self.bsp_diagnostic_enabled {
-            upload_bsp_diagnostic_materials(&mut renderer)?;
+            upload_bsp_diagnostic_materials(renderer)?;
             eprintln!(
                 "E1M1 BSP shadow diagnostic enabled: focus={}; {}; color-policy={}; membership=unchanged-global-full; classification-authority=appearance-only; focus-controls=Z-all,X-accepted,M-rejected,Q-unresolved",
                 self.bsp_diagnostic_focus.label(),
@@ -3082,6 +3321,26 @@ impl PlatformEventHandler for App {
             UiFontRasterizer::from_bytes(UiFontSource::from_native_default()?.bytes)
                 .map_err(io::Error::other)?,
         );
+        let debug_raster = self.debug_console.rasterize(
+            self.debug_font
+                .as_ref()
+                .expect("debug font was initialized"),
+            DEBUG_RASTER_WIDTH,
+        );
+        renderer.create_texture_rgba8(
+            DEBUG_TEXTURE,
+            Rgba8TextureDescriptor::new(
+                debug_raster.width,
+                debug_raster.height,
+                Rgba8TextureColorSpace::Srgb,
+            ),
+            &debug_raster.rgba8,
+        )?;
+        renderer.upload_material(
+            DEBUG_MATERIAL,
+            &Material::new("doom-debug-console", Color::rgb(1.0, 1.0, 1.0))
+                .with_texture(DEBUG_TEXTURE),
+        )?;
         renderer.upload_mesh(DEBUG_QUAD, &Mesh::quad());
         renderer.upload_material(
             DEBUG_CURSOR_MATERIAL,
@@ -3324,7 +3583,14 @@ impl PlatformEventHandler for App {
                 },
             );
         }
-        self.upload_static_meshes(&mut renderer);
+        self.upload_static_meshes(renderer);
+        let placeholder = Mesh::quad();
+        let reserved_start = self
+            .dynamic_mesh_handle_limit_exclusive
+            .saturating_sub(self.reserved_dynamic_meshes as u64);
+        for handle in reserved_start..self.dynamic_mesh_handle_limit_exclusive {
+            renderer.upload_mesh(MeshHandle(handle), &placeholder);
+        }
         eprintln!(
             "E1M1 native first-frame metadata: strategy={}; stages={}; topology_inventory_records={}; topology_inventory_hash={:016x}; opaque_draws={}; cutout_draws={}; cutouts_enabled={}; bsp_diagnostic={}; bsp_focus={}; camera={}; candidate_selection={}; walk_collision={}; noclip={}; backend={}; device={}; adapter={}",
             self.render_strategy_name,
@@ -3348,7 +3614,19 @@ impl PlatformEventHandler for App {
             renderer.adapter_name(),
         );
         self.upload_cpu_us = Some(upload_started.elapsed().as_micros());
-        self.renderer = Some(renderer);
+        Ok(())
+    }
+}
+
+impl PlatformEventHandler for App {
+    fn on_native_window_created(&mut self, window: Arc<NativeWindow>) -> PlatformResult<()> {
+        let size = window.inner_size();
+        self.size = [size.width.max(1) as f32, size.height.max(1) as f32];
+        let mut renderer = WgpuBackend::for_window(window.clone(), size.width, size.height)?;
+        window.set_ime_allowed(true);
+        self.window = Some(window);
+        self.populate_renderer_resources(&mut renderer)?;
+        self.renderer = Some(renderer.into_resource_set_session());
         Ok(())
     }
     fn on_platform_event(&mut self, event: PlatformInputEvent) -> PlatformResult<()> {
@@ -3993,13 +4271,17 @@ impl PlatformEventHandler for App {
             .as_mut()
             .ok_or_else(|| io::Error::other("renderer missing"))?;
         for (handle, mesh) in dynamic_mesh_uploads {
-            renderer.upload_mesh(handle, &mesh);
+            let candidate = renderer.prepare_mesh_content_update(handle, &mesh)?;
+            renderer.commit_mesh_content_update(candidate)?;
         }
         for (handle, mesh) in sprite_mesh_uploads {
-            renderer.upload_mesh(handle, &mesh);
+            let candidate = renderer.prepare_mesh_content_update(handle, &mesh)?;
+            renderer.commit_mesh_content_update(candidate)?;
         }
         if let Some(mesh) = source_sky_span_depth_mesh {
-            renderer.upload_mesh(DOOM_VIEWER_SKY_SPAN_MESH, &mesh);
+            let candidate =
+                renderer.prepare_mesh_content_update(DOOM_VIEWER_SKY_SPAN_MESH, &mesh)?;
+            renderer.commit_mesh_content_update(candidate)?;
         }
         renderer.upload_camera(CAMERA, camera);
         if self.debug_pipeline.is_some() {
@@ -4009,7 +4291,9 @@ impl PlatformEventHandler for App {
             );
         }
         renderer.begin_frame();
-        renderer.submit(&self.commands[..candidate1_insertion_index]);
+        let commands_before_candidate =
+            renderer.scope_render_commands(&self.commands[..candidate1_insertion_index]);
+        renderer.submit_render_command_set(&commands_before_candidate)?;
         let candidate1_observation = candidate1_sky_depth_batch
             .as_ref()
             .map(|candidate| {
@@ -4018,9 +4302,10 @@ impl PlatformEventHandler for App {
                     .map_err(io::Error::other)
             })
             .transpose()?;
-        renderer.submit(&self.commands[candidate1_insertion_index..]);
-        renderer.present()?;
-        let stats = renderer.end_frame();
+        let commands_after_candidate =
+            renderer.scope_render_commands(&self.commands[candidate1_insertion_index..]);
+        renderer.submit_render_command_set(&commands_after_candidate)?;
+        let stats = renderer.present()?;
         let frame_cpu_us = frame_started.elapsed().as_micros();
         self.last_frame_cpu_us = Some(frame_cpu_us);
         if self.candidate1_sky_depth_enabled && self.frame_index < 2 {
@@ -4083,15 +4368,37 @@ impl PlatformEventHandler for App {
             }
         }
         self.frame_index = self.frame_index.saturating_add(1);
-        Ok(
-            if self.map_rotation_exit_requested
-                || (self.exit_after_two_frames && self.frame_index >= 2)
-            {
-                FrameOutcome::Exit
-            } else {
-                FrameOutcome::Continue
-            },
-        )
+        if self.rotate_next_after_first_frame && self.frame_index == 1 {
+            self.rotate_map(1, "--rotate-next-after-first-frame")?;
+            self.rotate_next_after_first_frame = false;
+        }
+        if self.frame_index == 1 {
+            if let Some(linedef) = self.open_door_after_first_frame.take() {
+                let diagnostic = self.resolve_use_linedef(linedef);
+                eprintln!("{} scripted door probe: {diagnostic}", self.map_name);
+            }
+            if let Some(linedef) = self.cross_line_after_first_frame.take() {
+                let Some(source_linedef) = self
+                    .activation_source
+                    .linedefs
+                    .iter()
+                    .find(|source| source.source.record_index == linedef)
+                    .map(|source| source.source)
+                else {
+                    return Err(io::Error::other(format!(
+                        "scripted crossing source linedef {linedef} is unavailable"
+                    ))
+                    .into());
+                };
+                let diagnostic = self.resolve_cross_linedef(source_linedef);
+                eprintln!("{} scripted crossing probe: {diagnostic}", self.map_name);
+            }
+        }
+        Ok(if self.exit_after_two_frames && self.frame_index >= 2 {
+            FrameOutcome::Exit
+        } else {
+            FrameOutcome::Continue
+        })
     }
 }
 
@@ -4103,11 +4410,10 @@ impl PlatformEventHandler for App {
 /// cutout pipeline is deliberately two-sided, so this source rule remains in
 /// the Doom consumer rather than becoming alpha or renderer policy.
 impl App {
-    /// Static corpus geometry crosses the provider boundary once at startup.
-    /// Camera motion changes only the uploaded camera and submitted draws;
-    /// re-uploading 1,861 immutable meshes per frame would be avoidable
-    /// steady-state allocation and buffer replacement.
-    fn upload_static_meshes(&self, renderer: &mut WgpuBackend) {
+    /// Static corpus geometry crosses the provider boundary once per committed
+    /// map resource set. Camera motion changes only the uploaded camera and
+    /// submitted draws; ordinary frames do not re-upload immutable map meshes.
+    fn upload_static_meshes(&self, renderer: &mut impl DoomResourceWriter) {
         for (index, draw) in self.draws.iter().enumerate() {
             renderer.upload_mesh(MeshHandle(index as u64 + 1), &draw.mesh);
         }
@@ -4119,5 +4425,23 @@ impl App {
                 );
             }
         }
+    }
+
+    fn replace_static_meshes(&self, renderer: &mut WgpuResourceSetSession) -> PlatformResult<()> {
+        for (index, draw) in self.draws.iter().enumerate() {
+            let candidate =
+                renderer.prepare_mesh_content_update(MeshHandle(index as u64 + 1), &draw.mesh)?;
+            renderer.commit_mesh_content_update(candidate)?;
+        }
+        if self.include_cutouts {
+            for (offset, draw) in self.cutout_draws.iter().enumerate() {
+                let candidate = renderer.prepare_mesh_content_update(
+                    MeshHandle(self.cutout_mesh_base + offset as u64),
+                    &draw.mesh,
+                )?;
+                renderer.commit_mesh_content_update(candidate)?;
+            }
+        }
+        Ok(())
     }
 }

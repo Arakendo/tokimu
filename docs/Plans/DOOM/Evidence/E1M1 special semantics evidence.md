@@ -100,8 +100,8 @@ later application consumers described below own those admitted effects.
 
 The later native application now consumes the accepted code-11 intent as an
 application-owned map transition. A successful front-side physical or console
-use requests the next map in the bounded WAD catalog through the same
-replacement-process lifecycle as the explicit `]` diagnostic control. The
+use requests the next map in the bounded WAD catalog through the same in-process
+atomic resource-set lifecycle as the explicit `]` diagnostic control. The
 renderer receives no exit or map identity. Switch-texture mutation remains
 application-owned: the source switch resolver and ordinary material lowering
 are described below.
@@ -152,9 +152,11 @@ and noclip/free-flight inspection does not advance progression.
 This differs deliberately from the released implementation's mutation of the
 sector special after discovery: Tokimu keeps decoded WAD records immutable and
 stores discovered identities in application state. Map transition likewise
-remains application-owned; accepted front-side use of linedef 330 requests the
-next bounded WAD-catalog map through complete replacement-process startup.
-Neither progression path adds Doom vocabulary or mutable truth to rendering.
+remains application-owned; accepted front-side use of linedef 330 prepares the
+next bounded WAD-catalog map beside the authoritative one and atomically commits
+its complete resource set without replacing the process, window, device, or
+surface. Neither progression path adds Doom vocabulary or mutable truth to
+rendering.
 
 A focused regression covers ordinary-sector entry, first secret entry, repeat
 entry, and an invalid source-sector index. The canonical report retains

@@ -10,7 +10,7 @@ use std::sync::{
 
 use thiserror::Error;
 
-use crate::{RenderCommand, Rgba8TextureDescriptor, TextureHandle};
+use crate::{Mesh, MeshHandle, RenderCommand, Rgba8TextureDescriptor, TextureHandle};
 
 /// Opaque identity of one authoritative render resource set.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -185,6 +185,36 @@ pub trait RenderTextureContentUpdateLifecycle {
         &mut self,
         candidate: Self::Candidate,
     ) -> Result<TextureContentUpdateCommitObservation, Self::Error>;
+}
+
+/// Successful replacement of the complete vertex payload behind one existing
+/// mesh identity in the still-current authoritative resource set.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MeshContentUpdateCommitObservation {
+    pub resource_set: RenderResourceSetId,
+    pub mesh: MeshHandle,
+    pub vertices: u32,
+}
+
+/// Provider-neutral lifecycle for atomic, set-scoped mesh-content replacement.
+///
+/// The application retains ownership of geometry and update timing. The
+/// provider prepares a complete replacement without mutating the current set;
+/// commit rejects foreign or retired scope before resolving the mesh handle.
+pub trait RenderMeshContentUpdateLifecycle {
+    type Candidate;
+    type Error;
+
+    fn prepare_mesh_content_update(
+        &self,
+        mesh: MeshHandle,
+        content: &Mesh,
+    ) -> Result<Self::Candidate, Self::Error>;
+
+    fn commit_mesh_content_update(
+        &mut self,
+        candidate: Self::Candidate,
+    ) -> Result<MeshContentUpdateCommitObservation, Self::Error>;
 }
 
 #[cfg(test)]

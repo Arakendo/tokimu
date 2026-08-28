@@ -887,9 +887,11 @@ pub(crate) fn report_wall_source(scene: &SceneInput, record_index: u32) {
             return format!("sidedef={index}:sector={}:missing", sidedef.sector);
         };
         format!(
-            "sidedef={} sector={} heights={}/{} flats={}/{} textures={}/{}/{} offsets={}/{}",
+            "sidedef={} sector={} sector-special={} sector-tag={} heights={}/{} flats={}/{} textures={}/{}/{} offsets={}/{}",
             sidedef.source.record_index,
             sidedef.sector,
+            sector.special,
+            sector.tag,
             sector.floor_height,
             sector.ceiling_height,
             sector.floor_texture,
@@ -1135,7 +1137,12 @@ pub(crate) fn report_doom_manual_door_runtime(source: &DoomLineActivationSource)
     let mut details = Vec::new();
     for linedef in source.linedefs.iter().filter(|line| line.special == 1) {
         let DoomLineActivationResolution::Accepted {
-            intent: DoomLineActivationIntent::RaiseDoor { target_sector },
+            intent:
+                DoomLineActivationIntent::ManualDoor {
+                    target_sector,
+                    behavior: DoomManualDoorBehavior::Raise,
+                    required_key: None,
+                },
             ..
         } = resolve_doom_line_activation(
             source,

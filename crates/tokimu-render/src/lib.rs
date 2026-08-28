@@ -41,7 +41,8 @@ pub use renderer::{
     RenderFrameCpuTimings, RenderFrameStats, RenderLifetimeStats, RenderStats, Renderer,
 };
 pub use resource_set::{
-    RenderCommandSet, RenderCommandSetError, RenderResourceSetId, RenderResourceSetLifecycle,
+    MeshContentUpdateCommitObservation, RenderCommandSet, RenderCommandSetError,
+    RenderMeshContentUpdateLifecycle, RenderResourceSetId, RenderResourceSetLifecycle,
     RenderTextureContentUpdateLifecycle, TextureContentUpdateCommitObservation,
 };
 pub use resources::{
@@ -60,6 +61,6 @@ pub use texture::{
 pub use wgpu_backend::ExperimentalSceneResourceResetObservation;
 pub use wgpu_backend::{
     RenderTargetReplacement, RenderTargetResourceObservation, WgpuBackend, WgpuBackendError,
-    WgpuResourceSetCommitObservation, WgpuResourceSetSession, WgpuResourceSetStage,
-    WgpuTextureContentUpdateCandidate,
+    WgpuMeshContentUpdateCandidate, WgpuResourceSetCommitObservation, WgpuResourceSetSession,
+    WgpuResourceSetStage, WgpuTextureContentUpdateCandidate,
 };

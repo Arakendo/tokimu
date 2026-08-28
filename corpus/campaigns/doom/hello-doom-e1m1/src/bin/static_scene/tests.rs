@@ -6,7 +6,8 @@ use super::{
     advance_scrolling_wall_uvs, arguments_for_rotated_map, bounded_source_warning,
     build_doom_sky_cylinder, build_doom_thing_sprite_mesh, carry_observer_with_floor,
     diagnostic_skywall_mesh, discover_secret_sector, finalize_doom_seg_classic_plane_spans,
-    merge_solid_range, mesh_owning_side_visible, nearest_mesh_ray_hit, ray_triangle_distance,
+    map_requires_source_bounded_surface_preparation, merge_solid_range, mesh_owning_side_visible,
+    nearest_mesh_ray_hit, prepare_scene, ray_triangle_distance,
     retain_doom_seg_classic_plane_range, source_bbox_fov_column_interval,
     source_fov_column_interval, source_motion_special_crossings,
     source_point_segment_distance_squared, source_ray_segment_depth, source_seg_facing,
@@ -64,6 +65,72 @@ fn map_rotation_arguments_replace_or_append_exactly_one_map_selector() {
             "E1M2",
         ),
         vec!["package.zip", "DOOM1.WAD", "--map=E1M2", "--noclip"]
+    );
+}
+
+#[test]
+fn only_the_reviewed_e1m2_default_requires_source_bounded_plane_preparation() {
+    assert!(!map_requires_source_bounded_surface_preparation("E1M1"));
+    assert!(map_requires_source_bounded_surface_preparation("E1M2"));
+    assert!(!map_requires_source_bounded_surface_preparation("E1M3"));
+}
+
+#[test]
+fn canonical_e1m2_default_preparation_retains_its_zero_area_leaf_as_an_omission() {
+    let package = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../../corpus/assets/DOOM/packages/doom-shareware-corpus-v1.zip");
+    let scene = prepare_scene(
+        package.to_str().expect("canonical package path is UTF-8"),
+        "DOOM1.WAD",
+        "E1M2",
+        false,
+        map_requires_source_bounded_surface_preparation("E1M2"),
+        false,
+        false,
+    )
+    .expect("canonical E1M2 default preparation should complete");
+    let audit = scene
+        .source_bounded_surface_audit
+        .expect("E1M2 default preparation should retain its omission audit");
+
+    assert_eq!(audit.degenerate_region_omissions, 1);
+    assert_eq!(
+        audit
+            .degenerate_region_subsectors
+            .iter()
+            .map(|source| source.record_index)
+            .collect::<Vec<_>>(),
+        vec![45]
+    );
+    assert!(!scene.opaque_draws.is_empty());
+
+    let map = &scene.door_geometry_source.map;
+    let subsector = &map.subsectors[45];
+    let ownership = doom_geometry_provider::resolve_doom_subsector_sector_ownership(map)
+        .expect("E1M2 subsector ownership should resolve");
+    let owner = &ownership[45];
+    let sector = &map.sectors[usize::from(owner.sector_index)];
+    let first_seg = usize::from(subsector.first_seg);
+    let end_seg = first_seg + usize::from(subsector.seg_count);
+    let [seg] = &map.segs[first_seg..end_seg] else {
+        panic!("E1M2 subsector 45 should retain its single-SEG source shape");
+    };
+    let linedef = &map.linedefs[usize::from(seg.linedef)];
+
+    assert_eq!(owner.sector_index, 24);
+    assert_eq!((sector.floor_height, sector.ceiling_height), (24, 168));
+    assert_eq!((sector.special, sector.tag), (0, 0));
+    assert_eq!(seg.linedef, 6);
+    assert_eq!((linedef.special, linedef.tag), (0, 0));
+    assert!(linedef.right_sidedef.is_some());
+    assert!(linedef.left_sidedef.is_none());
+    assert!(
+        scene.opaque_draws.iter().any(|draw| matches!(
+            draw.source,
+            StaticDrawSource::Wall { source_linedef, .. }
+                if source_linedef.record_index == u32::from(seg.linedef)
+        )),
+        "omitting the zero-area plane leaf must not omit its independent one-sided wall"
     );
 }
 use doom_geometry_provider::doom_point_to_tokimu;

@@ -202,10 +202,14 @@ one sampled texel.
 
 The native walkabout accepts `--map=E#M#` (default `E1M1`). While the debug
 console is closed, `[` selects the previous map marker and `]` selects the next
-one in WAD source order, wrapping at either end. Map rotation starts a
-replacement instance with the same package, render strategy and diagnostic
-options, then closes the old window; this keeps complete map preparation
-atomic and does not make map lifecycle renderer state.
+one in WAD source order, wrapping at either end. Map rotation prepares the
+complete target application state while the current map remains authoritative,
+stages the target GPU resources beside the current resource set, and commits
+both in process. Preparation or staging failure leaves the current playable map
+alive and reports the target failure. Successful rotation retains the same
+window, Metal/WebGPU device, surface, and process; no application restart is
+part of the load operation. Map membership and rotation policy remain owned by
+the application rather than the renderer.
 
 The admitted E1M1 texture-state path resolves the code-11 exit switch from
 `SW1STRTN` to `SW2STRTN` in application state and advances the eight code-48
@@ -247,8 +251,13 @@ invented as map-authored Things.
 The first E1M2 preparation audit retains one explicit zero-area BSP-leaf plane
 omission (subsector 45). Walls and the remaining 447 leaves are prepared; no
 plane is fabricated for that degenerate derived region. E1M2 is available for
-walkabout comparison, but E1M1 remains the acceptance corpus for the grouped
-sky-parity result.
+walkabout comparison. Its default native preparation selects this reviewed
+source-bounded plane path even when grouped sky parity is not requested; E1M1's
+accepted default preparation remains unchanged. E1M1 remains the acceptance
+corpus for the grouped sky-parity result. Here `zero-area` means zero horizontal
+BSP-leaf polygon area, not equal floor and ceiling heights: subsector 45 owns an
+ordinary 144-unit-tall sector, and its independent one-sided wall remains in
+the draw plan.
 
 E1M2 source-boundary preparation admits up to one map unit of perpendicular
 SEG-endpoint disagreement caused by integer node-builder quantization. The
@@ -573,6 +582,29 @@ submits the resulting corpus-local `Use` request automatically; aim at a
 manual door such as `BIGDOOR2` and press `E`. Its retained response includes
 the source linedef, target sector, and number of prepared meshes initially
 eligible for the narrow visual lowering.
+The E1M3 spawn `BIGDOOR2` is retained as linedef `995`, special `31`: it
+targets the opposite sector, raises that sector's ceiling, and remains open
+after reaching its destination. Exact BSP partition ties accept horizontal
+movement while retaining the observer's prior vertical/sector state until the
+next substep resolves a unique side; they are diagnostic boundaries, not
+invisible collision walls.
+Manual-door resolution is family-based rather than inferred from texture or a
+sector's initial zero clearance. Specials `1`, `26`-`28`, and `31`-`34` all
+resolve the opposite sidedef sector through the same path; the latter families
+retain normal versus open-stay behavior and blue/yellow/red key policy. E1M3
+linedef `467`, special `26`, therefore reports a missing blue key until either
+the blue card or blue skull has been collected, then starts an ordinary
+raise/wait/close door runtime.
+Dynamic door wall rebuilding resolves WAD texture names case-insensitively,
+matching static wall preparation and classic resource naming; authored names
+such as lowercase `doorstop` therefore reuse the retained `DOORSTOP` extent
+and material instead of leaving an opened door visually stale.
+Remote doors remain distinct from manual door faces. A nonspecial face such as
+E1M4 linedef `337` retains no fabricated `Use` action; its closed sector `138`
+has tag `1` and is opened by crossing the map's tag-1 special `86` lines.
+Tagged door specials `2`, `63`, `86`, `90`, and `103` retain their authored
+Use/Cross activation, raise/open-stay behavior, and one-shot/repeatable lifetime
+while selecting every matching source sector by tag.
 `STATUS` retains each active manual door as
 `sector:current-height/closed-height/open-height:phase` for native inspection.
 This is corpus-local Observation Shell evidence under AR-0013, not an admitted

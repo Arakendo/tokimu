@@ -6,6 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::DoomResourceWriter;
 use doom_geometry_provider::{DoomSurfacePlane, DoomWallTextureRole};
 use doom_map_provider::DoomMapCore;
 use hello_doom_e1m1::{
@@ -16,7 +17,7 @@ use raster_image_corpus::{decode_png, prepare_renderer_texture, DecodeLimits, Te
 use tokimu::{
     Color, DrawMeshCommand, DrawMeshMaterialOverrideCommand, Material, MaterialHandle,
     MaterialOverride, PlatformResult, RenderCommand, TextureAddressMode, TextureFilter,
-    TextureHandle, TextureSampler, WgpuBackend,
+    TextureHandle, TextureSampler,
 };
 use tokimu_core::math::Mat4;
 
@@ -355,7 +356,9 @@ pub(crate) fn bsp_diagnostic_hit(
     .copied()
 }
 
-pub(crate) fn upload_bsp_diagnostic_materials(renderer: &mut WgpuBackend) -> PlatformResult<()> {
+pub(crate) fn upload_bsp_diagnostic_materials(
+    renderer: &mut impl DoomResourceWriter,
+) -> PlatformResult<()> {
     for family in BspDiagnosticFamily::ALL {
         let decoded = decode_png(family.bytes(), DecodeLimits::default())?;
         let prepared = prepare_renderer_texture(&decoded, TextureUse::ColorSrgb)

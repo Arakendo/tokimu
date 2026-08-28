@@ -268,3 +268,7 @@ across unrelated decisions.
   — Incubating; CGM reaches a source-to-vector boundary, while explicit paint,
   edge, and enabled rectangular clipping semantics require evidence before mesh
   realization or any shared-contract change
+- [AR-0035: Scoped Mesh-Content Replacement](AR-0035-scoped-mesh-content-replacement.md)
+  — Accepted; resulted in ADR-0020 admitting atomic complete-payload replacement
+  behind an existing current-set mesh identity without a raw-backend escape or
+  general arena mutation API

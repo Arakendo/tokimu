@@ -252,7 +252,12 @@ pub(crate) fn report_door_resource_replay(app: &mut App) -> PlatformResult<()> {
         return Err("E1M1 contains no code-1 manual door for resource replay".into());
     };
     let DoomLineActivationResolution::Accepted {
-        intent: DoomLineActivationIntent::RaiseDoor { target_sector },
+        intent:
+            DoomLineActivationIntent::ManualDoor {
+                target_sector,
+                behavior: DoomManualDoorBehavior::Raise,
+                required_key: None,
+            },
         ..
     } = resolve_doom_line_activation(
         &app.activation_source,

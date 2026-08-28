@@ -25,6 +25,15 @@ pub enum WgpuBackendError {
         requested: crate::RenderResourceSetId,
         current: crate::RenderResourceSetId,
     },
+    #[error("mesh-content update candidate belongs to a different provider session")]
+    MeshContentUpdateWrongProviderSession,
+    #[error(
+        "scoped mesh-update candidate targets retired set {requested:?}; current set is {current:?}"
+    )]
+    MeshContentUpdateStaleResourceSet {
+        requested: crate::RenderResourceSetId,
+        current: crate::RenderResourceSetId,
+    },
     #[error("render command set rejected: {0}")]
     RenderCommandSet(#[from] RenderCommandSetError),
     #[error("failed to acquire the current surface texture: {0}")]
