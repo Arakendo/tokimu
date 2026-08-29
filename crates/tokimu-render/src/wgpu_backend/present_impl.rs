@@ -155,7 +155,11 @@ impl WgpuBackend {
                 timestamp_writes: None,
             });
 
-            if self.stats.has_frame_draws() {
+            // Queued work is authoritative. Diagnostic counters can legitimately
+            // lag a freshly committed resource set because staging owns a
+            // separate tracker; diagnostics must never decide whether rendering
+            // work executes.
+            if !self.queued_draws.is_empty() {
                 render_pass.set_stencil_reference(0);
                 let mut active_pipeline = None;
                 for (index, draw) in self.queued_draws.iter().enumerate() {

@@ -1,0 +1,53 @@
+@page "/"
+
+<PageTitle>Tokimu Asset Viewer conformance host</PageTitle>
+
+<main>
+    <h1>Tokimu Asset Viewer package conformance</h1>
+    <p>
+        This host references the locally packed NuGet candidate and its
+        package-owned JavaScript/WASM static assets. It has no product source
+        project reference.
+    </p>
+    <TokimuAssetViewer @ref="_viewer" Class="viewer" Ready="OnReady" StartupFailed="OnFailure" />
+    <button type="button" @onclick="RefreshObservationAsync">Refresh observation</button>
+    <pre id="observation">@_observation</pre>
+</main>
+
+@code {
+    private TokimuAssetViewer? _viewer;
+    private string _observation = "initializing";
+
+    private void OnReady(AssetViewerSessionObservation observation)
+    {
+        _observation = FormatObservation(observation);
+    }
+
+    private async Task RefreshObservationAsync()
+    {
+        if (_viewer is not null && _viewer.IsReady)
+        {
+            _observation = FormatObservation(await _viewer.ObserveAsync());
+        }
+    }
+
+    private static string FormatObservation(AssetViewerSessionObservation observation)
+    {
+        var capabilities = observation.Capabilities;
+        var input = observation.Input;
+        return $"ready; protocol={observation.ProtocolVersion}; state={observation.State}\n" +
+            $"formats=[{string.Join(',', capabilities.Formats)}]\n" +
+            $"load={capabilities.Load}; replace={capabilities.Replace}; unload={capabilities.Unload}; " +
+            $"resize-dpi={capabilities.ResizeDpi}; canvas-focus-pointer-capture={capabilities.CanvasFocusPointerCapture}\n" +
+            $"manifest={capabilities.Manifest}; target-ids={capabilities.TargetIds}; picking={capabilities.Picking}; " +
+            $"png={capabilities.PngCapture}; console={capabilities.Console}\n" +
+            $"focus-requests={input.FocusRequests}; captures={input.PointerCaptures}; " +
+            $"releases={input.PointerReleases}; active-captures={input.ActivePointerCaptures}\n" +
+            $"authority={observation.Authority}";
+    }
+
+    private void OnFailure(string failure)
+    {
+        _observation = failure;
+    }
+}

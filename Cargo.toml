@@ -21,6 +21,9 @@ members = [
     "crates/tokimu-ts-frontend",
     "crates/tokimu-wasm",
 
+    # Maintained first-party consumers.
+    "products/tokimu-asset-viewer/src/tokimu-asset-viewer-wasm",
+
     # Platform and presentation corpus.
     "corpus/focused/foundations/hello-window",
     "corpus/focused/foundations/hello-triangle",

@@ -18,6 +18,7 @@ __pycache__/
 # Generated browser bundles and wasm-bindgen output for ASP.NET consumer corpus.
 **/wwwroot/app/
 **/wwwroot/tokimu/
+**/wwwroot/wasm/
 **/bin/
 **/obj/
 # Rust supports additional binary targets in `src/bin/`; those are source,

@@ -299,10 +299,6 @@ impl RenderStatsTracker {
             lifetime: self.lifetime,
         }
     }
-
-    pub(crate) fn has_frame_draws(&self) -> bool {
-        self.frame.draw_calls > 0
-    }
 }
 
 pub trait Renderer {

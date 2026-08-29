@@ -1,0 +1,425 @@
+const protocolVersion = "tokimu-asset-viewer-mvp1-v1";
+const sessionsByHost = new WeakMap();
+let nextSessionScope = 1;
+const mvp1Capabilities = Object.freeze({
+  formats: Object.freeze(["svg", "glb"]),
+  load: true,
+  replace: true,
+  unload: true,
+  resizeDpi: true,
+  canvasFocusPointerCapture: true,
+  manifest: true,
+  targetIds: true,
+  picking: true,
+  pngCapture: false,
+  console: false,
+});
+
+/**
+ * Returns immutable package/browser protocol evidence for the MVP 0 packaging
+ * spike. This is not yet a viewer-session factory.
+ */
+export function observeAssetViewerProtocol() {
+  return Object.freeze({
+    kind: "tokimu-asset-viewer-protocol",
+    protocolVersion,
+    authority: "mvp0-packaging-spike-not-viewer-api",
+  });
+}
+
+/**
+ * Creates one host-element-scoped MVP 1 session. Asset loading and rendering
+ * remain outside this bounded lifecycle proof.
+ */
+export function createAssetViewerSession(host, options = {}) {
+  validateHost(host);
+
+  const expectedProtocolVersion = options.expectedProtocolVersion ?? protocolVersion;
+  if (expectedProtocolVersion !== protocolVersion) {
+    throw new Error(
+      `asset-viewer-protocol-mismatch: expected=${expectedProtocolVersion}; actual=${protocolVersion}`,
+    );
+  }
+
+  if (sessionsByHost.has(host)) {
+    throw new Error("asset-viewer-host-already-owned");
+  }
+  if (nextSessionScope > 0xffffffff) {
+    throw new Error("asset-viewer-session-scope-exhausted");
+  }
+
+  const previousMarker = host.getAttribute("data-tokimu-asset-viewer");
+  const canvas = createSurfaceCanvas(host, options);
+  const sessionScope = nextSessionScope;
+  nextSessionScope += 1;
+  const session = new AssetViewerSession(
+    host,
+    canvas,
+    previousMarker,
+    sessionScope,
+    options,
+  );
+  sessionsByHost.set(host, session);
+  host.setAttribute("data-tokimu-asset-viewer", "initializing");
+  return session;
+}
+
+class AssetViewerSession {
+  #host;
+  #canvas;
+  #previousMarker;
+  #sessionScope;
+  #options;
+  #state = "initializing";
+  #surface = null;
+  #surfaceObservation = null;
+  #contentObservation = null;
+  #manifestObservation = null;
+  #resizeObserver = null;
+  #eventCleanup = [];
+  #loadAttempts = 0;
+  #loadsCommitted = 0;
+  #loadsFailed = 0;
+  #unloadsCommitted = 0;
+  #focusRequests = 0;
+  #pointerCaptures = 0;
+  #pointerReleases = 0;
+  #capturedPointers = new Set();
+  #selectedTargetId = null;
+
+  constructor(host, canvas, previousMarker, sessionScope, options) {
+    this.#host = host;
+    this.#canvas = canvas;
+    this.#previousMarker = previousMarker;
+    this.#sessionScope = sessionScope;
+    this.#options = options;
+  }
+
+  async initialize() {
+    if (this.#state !== "initializing") {
+      throw new Error(`asset-viewer-session-cannot-initialize-from-${this.#state}`);
+    }
+
+    try {
+      this.#resizeCanvas();
+      const factory = this.#options.surfaceFactory ?? createTokimuWebGpuSurface;
+      this.#surface = await factory(this.#canvas, this.#sessionScope);
+      this.#surfaceObservation = await this.#surface.observe();
+      this.#manifestObservation = this.#readManifest();
+      this.#installResizeObserver();
+      this.#installLocalInputOwnership();
+      this.#state = "ready";
+      this.#host.setAttribute("data-tokimu-asset-viewer", "ready");
+      return this.observe();
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
+  }
+
+  observe() {
+    return Object.freeze({
+      kind: "tokimu-asset-viewer-session",
+      protocolVersion,
+      state: this.#state,
+      surface: this.#surfaceObservation,
+      content: this.#contentObservation,
+      manifest: this.#manifestObservation,
+      selectedTargetId: this.#selectedTargetId,
+      capabilities: mvp1Capabilities,
+      lifecycle: Object.freeze({
+        loadAttempts: this.#loadAttempts,
+        loadsCommitted: this.#loadsCommitted,
+        loadsFailed: this.#loadsFailed,
+        unloadsCommitted: this.#unloadsCommitted,
+      }),
+      input: Object.freeze({
+        focusRequests: this.#focusRequests,
+        pointerCaptures: this.#pointerCaptures,
+        pointerReleases: this.#pointerReleases,
+        activePointerCaptures: this.#capturedPointers.size,
+      }),
+      authority: "mvp1-host-webgpu-session-with-incubating-svg-and-glb-profiles",
+    });
+  }
+
+  getManifest() {
+    if (this.#state !== "ready" || this.#manifestObservation === null) {
+      throw new Error(`asset-viewer-session-cannot-get-manifest-from-${this.#state}`);
+    }
+    return this.#manifestObservation;
+  }
+
+  resolveTarget(query) {
+    const manifest = this.getManifest();
+    if (typeof query === "string") query = { id: query };
+    if (query === null || typeof query !== "object") {
+      throw new TypeError("asset-viewer-target-query-required");
+    }
+    const hasId = typeof query.id === "string";
+    const hasSourceName = typeof query.sourceName === "string";
+    if (hasId === hasSourceName) {
+      throw new TypeError("asset-viewer-target-query-requires-exactly-one-id-or-source-name");
+    }
+    if (hasId) {
+      const scope = /^.+:session\/(\d+)\/revision\/(\d+)\//.exec(query.id);
+      if (scope !== null && Number(scope[1]) !== this.#sessionScope) {
+        throw new Error(
+          `asset-viewer-target-foreign-session:requested=${scope[1]};current=${this.#sessionScope}`,
+        );
+      }
+      if (scope !== null && Number(scope[2]) !== manifest.contentRevision) {
+        throw new Error(
+          `asset-viewer-target-stale-revision:requested=${scope[2]};current=${manifest.contentRevision}`,
+        );
+      }
+      const target = manifest.targets.find((candidate) => candidate.id === query.id);
+      if (target === undefined) throw new Error(`asset-viewer-target-unknown:${query.id}`);
+      return target;
+    }
+    const matches = manifest.targets.filter(
+      (candidate) => candidate.sourceName === query.sourceName,
+    );
+    if (matches.length === 0) {
+      throw new Error(`asset-viewer-target-source-name-unknown:${query.sourceName}`);
+    }
+    if (matches.length > 1) {
+      throw new Error(
+        `asset-viewer-target-source-name-ambiguous:${query.sourceName};matches=${matches.length}`,
+      );
+    }
+    return matches[0];
+  }
+
+  pick(request) {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-pick-from-${this.#state}`);
+    }
+    if (request === null || typeof request !== "object") {
+      throw new TypeError("asset-viewer-pick-request-required");
+    }
+    const x = Number(request.x);
+    const y = Number(request.y);
+    const coordinateSpace = request.coordinateSpace ?? "canvas-css";
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      throw new TypeError("asset-viewer-pick-coordinate-must-be-finite");
+    }
+    if (coordinateSpace !== "canvas-css") {
+      throw new Error(`asset-viewer-pick-coordinate-space-unsupported:${coordinateSpace}`);
+    }
+    const rect = this.#canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0 || x < 0 || y < 0 || x >= rect.width || y >= rect.height) {
+      throw new Error("asset-viewer-pick-coordinate-out-of-bounds");
+    }
+    const framebufferX = x * (this.#canvas.width / rect.width);
+    const framebufferY = y * (this.#canvas.height / rect.height);
+    const observation = deepFreeze(JSON.parse(this.#surface.pick(framebufferX, framebufferY)));
+    const manifest = this.getManifest();
+    if (
+      observation.sessionScope !== manifest.sessionScope ||
+      observation.contentRevision !== manifest.contentRevision
+    ) {
+      throw new Error("asset-viewer-pick-observation-stale-or-foreign");
+    }
+    const target = observation.targetId === null
+      ? null
+      : this.resolveTarget({ id: observation.targetId });
+    this.#selectedTargetId = target?.id ?? null;
+    if (typeof this.#host.dispatchEvent === "function" && typeof globalThis.CustomEvent === "function") {
+      this.#host.dispatchEvent(new globalThis.CustomEvent("tokimu-asset-viewer-selection-changed", {
+        detail: Object.freeze({ target, observation }),
+      }));
+    }
+    return Object.freeze({ target, observation });
+  }
+
+  async load(request) {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-load-from-${this.#state}`);
+    }
+    this.#loadAttempts += 1;
+    try {
+      if (request === null || typeof request !== "object") {
+        throw new TypeError("asset-viewer-load-request-required");
+      }
+      const format = String(request.format ?? "").toLowerCase();
+      if (format !== "glb" && format !== "svg") {
+        throw new Error(`asset-viewer-mvp1-format-unsupported:${format || "unspecified"}`);
+      }
+      if (!(request.bytes instanceof Uint8Array)) {
+        throw new TypeError("asset-viewer-load-bytes-must-be-uint8array");
+      }
+      const fileName = String(request.fileName ?? `unnamed.${format}`);
+      if (
+        fileName.length === 0 ||
+        fileName.length > 1024 ||
+        /[\u0000-\u001f\u007f]/u.test(fileName)
+      ) {
+        throw new Error("asset-viewer-file-name-invalid");
+      }
+      const candidateObservation = await (format === "glb"
+        ? this.#surface.loadGlb(fileName, request.bytes)
+        : this.#surface.loadSvg(fileName, request.bytes));
+      this.#contentObservation = candidateObservation;
+      this.#surfaceObservation = await this.#surface.observe();
+      this.#manifestObservation = this.#readManifest();
+      this.#selectedTargetId = null;
+      this.#loadsCommitted += 1;
+      return candidateObservation;
+    } catch (error) {
+      this.#loadsFailed += 1;
+      throw error;
+    }
+  }
+
+  async unload() {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-unload-from-${this.#state}`);
+    }
+    const observation = await this.#surface.unload();
+    this.#contentObservation = null;
+    this.#surfaceObservation = await this.#surface.observe();
+    this.#manifestObservation = this.#readManifest();
+    this.#selectedTargetId = null;
+    this.#unloadsCommitted += 1;
+    return observation;
+  }
+
+  #resizeCanvas() {
+    const ratio = globalThis.devicePixelRatio ?? 1;
+    const width = Math.max(1, Math.round((this.#host.clientWidth || 640) * ratio));
+    const height = Math.max(1, Math.round((this.#host.clientHeight || 360) * ratio));
+    this.#canvas.width = width;
+    this.#canvas.height = height;
+    return { width, height };
+  }
+
+  #readManifest() {
+    const manifest = JSON.parse(this.#surface.manifest());
+    if (
+      manifest.kind !== "tokimu-asset-viewer-manifest" ||
+      manifest.schemaVersion !== "tokimu-asset-viewer-manifest-mvp2-v1" ||
+      manifest.sessionScope !== this.#sessionScope ||
+      !Array.isArray(manifest.targets)
+    ) {
+      throw new Error("asset-viewer-manifest-contract-invalid");
+    }
+    return deepFreeze(manifest);
+  }
+
+  #installResizeObserver() {
+    if (typeof globalThis.ResizeObserver !== "function") return;
+    this.#resizeObserver = new globalThis.ResizeObserver(() => {
+      if (this.#state !== "ready" || this.#surface === null) return;
+      const { width, height } = this.#resizeCanvas();
+      this.#surface.resize(width, height);
+      this.#surfaceObservation = this.#surface.observe();
+    });
+    this.#resizeObserver.observe(this.#host);
+  }
+
+  #installLocalInputOwnership() {
+    const onPointerDown = (event) => {
+      this.#canvas.focus();
+      this.#focusRequests += 1;
+      if (typeof this.#canvas.setPointerCapture === "function") {
+        this.#canvas.setPointerCapture(event.pointerId);
+        if (
+          typeof this.#canvas.hasPointerCapture !== "function" ||
+          this.#canvas.hasPointerCapture(event.pointerId)
+        ) {
+          this.#capturedPointers.add(event.pointerId);
+          this.#pointerCaptures += 1;
+        }
+      }
+    };
+    const onPointerUp = (event) => {
+      if (
+        typeof this.#canvas.hasPointerCapture === "function" &&
+        this.#canvas.hasPointerCapture(event.pointerId)
+      ) {
+        this.#canvas.releasePointerCapture(event.pointerId);
+        this.#capturedPointers.delete(event.pointerId);
+        this.#pointerReleases += 1;
+      }
+      if (Number.isFinite(event.offsetX) && Number.isFinite(event.offsetY)) {
+        this.pick({ x: event.offsetX, y: event.offsetY, coordinateSpace: "canvas-css" });
+      }
+    };
+    for (const [type, handler] of [
+      ["pointerdown", onPointerDown],
+      ["pointerup", onPointerUp],
+      ["pointercancel", onPointerUp],
+    ]) {
+      this.#canvas.addEventListener(type, handler);
+      this.#eventCleanup.push(() => this.#canvas.removeEventListener(type, handler));
+    }
+  }
+
+  dispose() {
+    if (this.#state === "disposed") return;
+
+    this.#resizeObserver?.disconnect();
+    this.#resizeObserver = null;
+    for (const cleanup of this.#eventCleanup.splice(0)) cleanup();
+    this.#surface?.dispose();
+    this.#surface = null;
+    this.#manifestObservation = null;
+    this.#selectedTargetId = null;
+    this.#capturedPointers.clear();
+    this.#canvas.remove();
+
+    if (sessionsByHost.get(this.#host) === this) {
+      sessionsByHost.delete(this.#host);
+      if (this.#previousMarker === null) {
+        this.#host.removeAttribute("data-tokimu-asset-viewer");
+      } else {
+        this.#host.setAttribute("data-tokimu-asset-viewer", this.#previousMarker);
+      }
+    }
+
+    this.#state = "disposed";
+  }
+}
+
+function createSurfaceCanvas(host, options) {
+  const document = host.ownerDocument ?? globalThis.document;
+  if (document === undefined || typeof document.createElement !== "function") {
+    throw new Error("asset-viewer-host-document-unavailable");
+  }
+  const canvas = document.createElement("canvas");
+  canvas.className = options.canvasClass ?? "tokimu-asset-viewer-surface";
+  canvas.tabIndex = 0;
+  canvas.setAttribute("data-tokimu-asset-viewer-surface", "webgpu");
+  host.appendChild(canvas);
+  return canvas;
+}
+
+async function createTokimuWebGpuSurface(canvas, sessionScope) {
+  const bindings = await import("./wasm/tokimu_asset_viewer_wasm.js");
+  await bindings.default();
+  return bindings.createAssetViewerSurface(canvas, sessionScope);
+}
+
+function deepFreeze(value) {
+  if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+function validateHost(host) {
+  if (
+    host === null ||
+    typeof host !== "object" ||
+    typeof host.getAttribute !== "function" ||
+    typeof host.setAttribute !== "function" ||
+    typeof host.removeAttribute !== "function" ||
+    typeof host.appendChild !== "function"
+  ) {
+    throw new TypeError("asset-viewer-host-must-be-an-html-element");
+  }
+}
+
+export { protocolVersion };

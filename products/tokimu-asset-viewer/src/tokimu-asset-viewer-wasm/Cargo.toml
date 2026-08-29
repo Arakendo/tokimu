@@ -1,0 +1,23 @@
+[package]
+name = "tokimu-asset-viewer-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+console_error_panic_hook.workspace = true
+gltf-corpus = { path = "../../../../corpus/lib/gltf-corpus", default-features = false, features = ["decode"] }
+presentation-control = { path = "../../../../corpus/lib/presentation-control" }
+serde.workspace = true
+serde_json = "1"
+tokimu = { path = "../../../../crates/tokimu", features = ["render"] }
+ui-tools = { path = "../../../../corpus/lib/ui-tools" }
+wasm-bindgen.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4"
+web-sys = { workspace = true, features = ["HtmlCanvasElement"] }

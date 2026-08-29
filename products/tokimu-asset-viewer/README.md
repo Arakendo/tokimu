@@ -2,7 +2,7 @@
 
 ## Status
 
-Product ownership scaffold. Implementation is gated by MVP 0 of the
+MVP 0 and MVP 1 are complete; the bounded MVP 2 manifest slice is active under the
 [Asset Viewer campaign](../../docs/Plans/Asset-Viewer/README.md).
 
 ## Product Role
@@ -39,6 +39,22 @@ tests/
 Subprojects are created only when their MVP start gate is satisfied. The
 existing `corpus/consumers/aspnet-wasm-asset-workbench` remains the incubation
 control and must not be copied wholesale into this product.
+
+The first source projects are a prerelease Razor Class Library and a narrow
+Rust/WASM product adapter. MVP 0 proved static-web-asset layout and .NET/browser
+protocol agreement; the current `0.0.0-mvp1` package adds the bounded
+host-session lifecycle, provisional Blazor wrapper, and a real caller-canvas
+Tokimu WebGPU surface. Its diagnostic triangle proves surface composition only.
+Two Tier 2 incubating profiles can atomically load the opaque fill-only SVG
+rectangle witness and the single-primitive rigid-affine GLB Box witness through
+ADR-0018. The decoded Box parent rotation is baked into prepared positions and
+normals; scale, shear, reflection, and multiple instances remain outside the
+profile. The session reports logical replacement counts, but does not
+claim physical GPU reclamation. The first product-private manifest provides
+session/revision-scoped presentation target IDs for these two profiles and an
+attributed partial-lowering warning for the textured GLB witness. It is not a
+durable asset/model contract. A general format surface, picking, overrides,
+and capture API remain unavailable.
 
 ## Evidence Boundary
 

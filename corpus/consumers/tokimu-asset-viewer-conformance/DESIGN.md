@@ -2,8 +2,9 @@
 
 ## Status
 
-Scaffolded; execution begins after the Asset Viewer campaign produces a local
-NuGet package candidate.
+Active. The first slice proves package-only restore, compile, publish, non-root
+static-web-asset propagation, live browser WebGPU initialization, and external
+terminal closure. Feature conformance grows only with package claims.
 
 ## Purpose
 

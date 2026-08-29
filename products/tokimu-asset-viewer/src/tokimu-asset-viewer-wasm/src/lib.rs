@@ -1,0 +1,1121 @@
+#[cfg(any(target_arch = "wasm32", test))]
+use gltf_corpus::TransformMatrix;
+#[cfg(target_arch = "wasm32")]
+use gltf_corpus::{decode_glb, DecodedPrimitive};
+#[cfg(any(target_arch = "wasm32", test))]
+use presentation_control::{
+    PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
+};
+#[cfg(any(target_arch = "wasm32", test))]
+use serde::Serialize;
+#[cfg(any(target_arch = "wasm32", test))]
+use tokimu::math::{try_view_look_at_rh, Vec3};
+#[cfg(target_arch = "wasm32")]
+use tokimu::math::Vec4;
+#[cfg(any(target_arch = "wasm32", test))]
+use tokimu::{BlendMode, Camera, ColorWriteMask, CullMode, DepthTest, PipelineRenderState};
+#[cfg(target_arch = "wasm32")]
+use tokimu::{
+    CameraHandle, ClearCommand, Color, DrawMeshCommand, Instance2d, Material, MaterialHandle, Mesh,
+    MeshHandle, Pipeline, PipelineKind, RenderCommand, RenderResourceSetLifecycle, WgpuBackend,
+    WgpuResourceSetSession,
+};
+#[cfg(target_arch = "wasm32")]
+use ui_tools::lowering::{tessellate_general_fill_with_rule, VectorFillRule};
+#[cfg(target_arch = "wasm32")]
+use ui_tools::provider::{
+    parse_svg_document_vector_records_with_viewport, SvgColor, SvgFillRule, SvgViewportSource,
+};
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen::prelude::*;
+#[cfg(target_arch = "wasm32")]
+use web_sys::HtmlCanvasElement;
+
+pub const SURFACE_AUTHORITY: &str = "mvp1-tokimu-webgpu-host-surface-no-asset-or-model-authority";
+#[cfg(any(target_arch = "wasm32", test))]
+const MANIFEST_SCHEMA_VERSION: &str = "tokimu-asset-viewer-manifest-mvp2-v1";
+#[cfg(any(target_arch = "wasm32", test))]
+const MANIFEST_AUTHORITY: &str =
+    "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
+
+#[cfg(target_arch = "wasm32")]
+const MESH: MeshHandle = MeshHandle(1);
+#[cfg(target_arch = "wasm32")]
+const MATERIAL: MaterialHandle = MaterialHandle(1);
+#[cfg(target_arch = "wasm32")]
+const CAMERA: CameraHandle = CameraHandle(1);
+#[cfg(target_arch = "wasm32")]
+const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
+#[cfg(target_arch = "wasm32")]
+const MAX_FILE_NAME_BYTES: usize = 1_024;
+#[cfg(target_arch = "wasm32")]
+const MAX_TRIANGLES: usize = 20_000;
+#[cfg(target_arch = "wasm32")]
+const MAX_SVG_RECORDS: usize = 64;
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum SurfaceCameraProfile {
+    #[default]
+    Flat,
+    RigidModel {
+        center: [f32; 3],
+        distance: f32,
+    },
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerManifest {
+    kind: &'static str,
+    schema_version: &'static str,
+    session_scope: u32,
+    content_revision: u64,
+    source: Option<ViewerManifestSource>,
+    presentation_status: &'static str,
+    warnings: Vec<ViewerManifestWarning>,
+    targets: Vec<ViewerManifestTarget>,
+    authority: &'static str,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerManifestSource {
+    format: String,
+    file_name: String,
+    source_bytes: usize,
+    importer_authority: &'static str,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerManifestTarget {
+    id: String,
+    kind: &'static str,
+    source_name: Option<String>,
+    hierarchy_path: Option<String>,
+    source_span: Option<ViewerSourceSpan>,
+    bounds: ViewerTargetBounds,
+    supported_operations: Vec<&'static str>,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerManifestWarning {
+    code: &'static str,
+    stage: &'static str,
+    target_id: String,
+    message: String,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerSourceSpan {
+    start: usize,
+    end: usize,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+struct ViewerTargetBounds {
+    min: [f32; 3],
+    max: [f32; 3],
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Debug, PartialEq)]
+struct PickTarget {
+    id: String,
+    triangle_positions: Vec<[f32; 3]>,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerPickObservation {
+    kind: &'static str,
+    session_scope: u32,
+    content_revision: u64,
+    framebuffer_x: f32,
+    framebuffer_y: f32,
+    target_id: Option<String>,
+    authority: &'static str,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl ViewerManifest {
+    const fn empty(session_scope: u32, content_revision: u64) -> Self {
+        Self {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope,
+            content_revision,
+            source: None,
+            presentation_status: "unavailable",
+            warnings: Vec::new(),
+            targets: Vec::new(),
+            authority: MANIFEST_AUTHORITY,
+        }
+    }
+
+    fn next_revision(&self) -> Result<u64, String> {
+        self.content_revision
+            .checked_add(1)
+            .ok_or_else(|| "asset-viewer-content-revision-exhausted".to_owned())
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn presentation_target_id(
+    session_scope: u32,
+    content_revision: u64,
+    kind: PresentationTargetKind,
+    suffix: &str,
+) -> Result<PresentationTargetId, String> {
+    PresentationTargetId::new(
+        kind,
+        format!("session/{session_scope}/revision/{content_revision}/{suffix}"),
+    )
+    .map_err(|error| format!("asset-viewer-target-id-invalid:{error}"))
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn bounded_source_name(
+    id: &PresentationTargetId,
+    source_name: Option<String>,
+) -> (Option<String>, Option<ViewerManifestWarning>) {
+    let Some(source_name) = source_name else {
+        return (None, None);
+    };
+    match PresentationTargetDescriptor::new(id.clone()).with_source_name(source_name) {
+        Ok(descriptor) => (descriptor.source_name().map(str::to_owned), None),
+        Err(error) => (
+            None,
+            Some(ViewerManifestWarning {
+                code: "source-name-omitted",
+                stage: "manifest",
+                target_id: id.to_string(),
+                message: error.to_string(),
+            }),
+        ),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub struct AssetViewerSurface {
+    renderer: Option<WgpuResourceSetSession>,
+    width: u32,
+    height: u32,
+    camera_profile: SurfaceCameraProfile,
+    manifest: ViewerManifest,
+    pick_targets: Vec<PickTarget>,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl AssetViewerSurface {
+    #[wasm_bindgen(js_name = manifest)]
+    pub fn manifest(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&self.manifest)
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-manifest-encode:{error}")))
+    }
+
+    #[wasm_bindgen(js_name = pick)]
+    pub fn pick(&self, framebuffer_x: f32, framebuffer_y: f32) -> Result<String, JsValue> {
+        if !framebuffer_x.is_finite()
+            || !framebuffer_y.is_finite()
+            || framebuffer_x < 0.0
+            || framebuffer_y < 0.0
+            || framebuffer_x >= self.width as f32
+            || framebuffer_y >= self.height as f32
+        {
+            return Err(JsValue::from_str(
+                "asset-viewer-pick-coordinate-out-of-bounds",
+            ));
+        }
+        let camera = camera_for_profile(self.camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-pick-camera-invalid"))?;
+        let target_id = pick_prepared_target(
+            &self.pick_targets,
+            camera,
+            self.width,
+            self.height,
+            framebuffer_x,
+            framebuffer_y,
+        )?;
+        serde_json::to_string(&ViewerPickObservation {
+            kind: "tokimu-asset-viewer-pick",
+            session_scope: self.manifest.session_scope,
+            content_revision: self.manifest.content_revision,
+            framebuffer_x,
+            framebuffer_y,
+            target_id,
+            authority: "mvp2-cpu-ray-against-current-prepared-triangles",
+        })
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-pick-encode:{error}")))
+    }
+
+    #[wasm_bindgen(js_name = observe)]
+    pub fn observe(&self) -> String {
+        format!(
+            "kind=tokimu-asset-viewer-surface; state={}; backend={}; device={}; adapter={}; canvas={}x{}; resource-set={:?}; authority={}",
+            if self.renderer.is_some() { "ready" } else { "disposed" },
+            self.renderer
+                .as_ref()
+                .map(WgpuResourceSetSession::backend_api)
+                .unwrap_or("released"),
+            self.renderer
+                .as_ref()
+                .map(WgpuResourceSetSession::device_kind)
+                .unwrap_or("released"),
+            self.renderer
+                .as_ref()
+                .map(WgpuResourceSetSession::adapter_name)
+                .unwrap_or("released"),
+            self.width,
+            self.height,
+            self.renderer
+                .as_ref()
+                .map(WgpuResourceSetSession::current_resource_set),
+            SURFACE_AUTHORITY,
+        )
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<(), JsValue> {
+        self.width = width.max(1);
+        self.height = height.max(1);
+        let camera = camera_for_profile(self.camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-camera-basis-invalid"))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer.resize_surface(self.width, self.height);
+        renderer.upload_camera(CAMERA, camera);
+        present(renderer)
+    }
+
+    #[wasm_bindgen(js_name = loadGlb)]
+    pub fn load_glb(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                bytes.len()
+            )));
+        }
+        let decoded = decode_glb(bytes).map_err(|error| JsValue::from_str(&error.to_string()))?;
+        if decoded.primitives.len() != 1 {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-mvp1-glb-profile-requires-one-primitive: actual={}",
+                decoded.primitives.len()
+            )));
+        }
+        let primitive = &decoded.primitives[0];
+        if primitive.mode != 4 {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-mvp1-glb-profile-requires-triangle-list: mode={}",
+                primitive.mode
+            )));
+        }
+        if !primitive.colors_0.is_empty() {
+            return Err(JsValue::from_str(
+                "asset-viewer-glb-vertex-colour-presentation-deferred-by-ar-0036",
+            ));
+        }
+        if !primitive.joints_0.is_empty()
+            || !primitive.weights_0.is_empty()
+            || !primitive.morph_targets.is_empty()
+        {
+            return Err(JsValue::from_str(
+                "asset-viewer-mvp2-glb-deformation-presentation-unavailable",
+            ));
+        }
+        let instance = one_scene_instance_for_primitive(&decoded, primitive)?;
+        if !is_rigid_affine_transform(instance.transform) {
+            return Err(JsValue::from_str(
+                "asset-viewer-mvp1-glb-profile-requires-one-rigid-affine-scene-transform",
+            ));
+        }
+        let mesh = prepare_triangle_mesh(primitive, instance.transform)?;
+        let pick_positions = mesh.positions.clone();
+        let triangle_count = mesh.positions.len() / 3;
+        let (bounds_min, bounds_max) = bounds(&mesh.positions)?;
+        let center = Vec3::new(
+            (bounds_min[0] + bounds_max[0]) * 0.5,
+            (bounds_min[1] + bounds_max[1]) * 0.5,
+            (bounds_min[2] + bounds_max[2]) * 0.5,
+        );
+        let extent = Vec3::new(
+            bounds_max[0] - bounds_min[0],
+            bounds_max[1] - bounds_min[1],
+            bounds_max[2] - bounds_min[2],
+        );
+        let distance = extent.length().max(1.0) * 1.6;
+        let camera_profile = SurfaceCameraProfile::RigidModel {
+            center: center.to_array(),
+            distance,
+        };
+        let camera = camera_for_profile(camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-mvp1-glb-camera-basis-invalid"))?;
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let target_identity = presentation_target_id(
+            self.manifest.session_scope,
+            content_revision,
+            PresentationTargetKind::MeshPrimitive,
+            &format!(
+                "glb/mesh/{}/primitive/{}",
+                primitive.location.mesh, primitive.location.primitive
+            ),
+        )
+        .map_err(|error| JsValue::from_str(&error))?;
+        let (source_name, source_name_warning) =
+            bounded_source_name(&target_identity, instance.source_name);
+        let mut warnings = source_name_warning.into_iter().collect::<Vec<_>>();
+        if primitive.material.is_some() {
+            warnings.push(ViewerManifestWarning {
+                code: "glb-material-presentation-deferred",
+                stage: "preparation",
+                target_id: target_identity.to_string(),
+                message: "geometry is presentable, but the referenced GLB material is not realized by the bounded viewer profile".to_owned(),
+            });
+        }
+        let presentation_status = if warnings.is_empty() {
+            "complete"
+        } else {
+            "partial"
+        };
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "glb".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "gltf-corpus-bounded-glb-decoder",
+            }),
+            presentation_status,
+            warnings,
+            targets: vec![ViewerManifestTarget {
+                id: target_identity.to_string(),
+                kind: "mesh-primitive",
+                source_name,
+                hierarchy_path: Some(format!(
+                    "scene/{}/node/{}",
+                    instance.scene_index, instance.node_index
+                )),
+                source_span: None,
+                bounds: ViewerTargetBounds {
+                    min: bounds_min,
+                    max: bounds_max,
+                },
+                supported_operations: vec!["inspect"],
+            }],
+            authority: MANIFEST_AUTHORITY,
+        };
+        let model_pipeline = Pipeline::new("asset-viewer-mvp1-glb", PipelineKind::LitColor3d)
+            .with_render_state(opaque_model_render_state())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                candidate.upload_mesh(MESH, &mesh);
+                candidate.upload_material(
+                    MATERIAL,
+                    &Material::new("asset-viewer-mvp1-glb", Color::rgb(0.72, 0.78, 0.84)),
+                )?;
+                candidate.upload_camera(CAMERA, camera);
+                let pipeline = candidate.register_pipeline(&model_pipeline)?;
+                candidate.begin_frame();
+                candidate.submit(&[
+                    RenderCommand::Clear(ClearCommand {
+                        color: Color::rgb(0.025, 0.035, 0.05),
+                    }),
+                    RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: MESH,
+                        material: MATERIAL,
+                        pipeline,
+                        instance: Instance2d::identity(),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    }),
+                ]);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = camera_profile;
+        self.manifest = candidate_manifest;
+        self.pick_targets = vec![PickTarget {
+            id: target_identity.to_string(),
+            triangle_positions: pick_positions,
+        }];
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=glb; status=complete; file={file_name}; source-bytes={}; triangles={triangle_count}; resource-set={:?}; authority=mvp1-single-static-rigid-affine-glb-incubating-adapter",
+            bytes.len(),
+            resource_set,
+        ))
+    }
+
+    #[wasm_bindgen(js_name = loadSvg)]
+    pub fn load_svg(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                bytes.len()
+            )));
+        }
+        let source = std::str::from_utf8(bytes)
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-svg-not-utf8:{error}")))?;
+        let records = parse_svg_document_vector_records_with_viewport(
+            source,
+            12,
+            SvgViewportSource::DocumentViewBox,
+            Default::default(),
+        )
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        if records.is_empty() || records.len() > MAX_SVG_RECORDS {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-mvp1-svg-record-count: actual={}; maximum={MAX_SVG_RECORDS}",
+                records.len()
+            )));
+        }
+
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let mut prepared = Vec::with_capacity(records.len());
+        let mut targets = Vec::with_capacity(records.len());
+        let mut pick_targets = Vec::with_capacity(records.len());
+        let mut total_triangles = 0usize;
+        for (index, record) in records.iter().enumerate() {
+            if !record.fill || record.stroke || record.clip_path.is_some() {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-mvp1-svg-profile-requires-fill-only-unclipped-record:index={index}"
+                )));
+            }
+            let SvgColor::Rgba(rgba) = record
+                .fill_color
+                .ok_or_else(|| JsValue::from_str("asset-viewer-mvp1-svg-fill-color-required"))?;
+            let alpha = rgba[3] * record.fill_opacity * record.opacity;
+            if (alpha - 1.0).abs() > f32::EPSILON {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-mvp1-svg-profile-requires-opaque-fill:index={index}; alpha={alpha}"
+                )));
+            }
+            let fill_rule = match record.fill_rule {
+                SvgFillRule::NonZero => VectorFillRule::NonZero,
+                SvgFillRule::EvenOdd => VectorFillRule::EvenOdd,
+            };
+            let triangles = tessellate_general_fill_with_rule(&record.path, fill_rule)
+                .map_err(|error| JsValue::from_str(&error))?;
+            total_triangles += triangles.len() / 3;
+            if total_triangles > MAX_TRIANGLES {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-triangle-limit: actual={total_triangles}; maximum={MAX_TRIANGLES}"
+                )));
+            }
+            let positions = triangles
+                .into_iter()
+                .map(|[x, y]| [x, y, 0.0])
+                .collect::<Vec<_>>();
+            let (bounds_min, bounds_max) = bounds(&positions)?;
+            let id = presentation_target_id(
+                self.manifest.session_scope,
+                content_revision,
+                PresentationTargetKind::VectorRecord,
+                &format!("svg/record/{index}"),
+            )
+            .map_err(|error| JsValue::from_str(&error))?;
+            targets.push(ViewerManifestTarget {
+                id: id.to_string(),
+                kind: "vector-record",
+                source_name: None,
+                hierarchy_path: None,
+                source_span: Some(ViewerSourceSpan {
+                    start: record.source_span.start,
+                    end: record.source_span.end,
+                }),
+                bounds: ViewerTargetBounds {
+                    min: bounds_min,
+                    max: bounds_max,
+                },
+                supported_operations: vec!["inspect"],
+            });
+            pick_targets.push(PickTarget {
+                id: id.to_string(),
+                triangle_positions: positions.clone(),
+            });
+            prepared.push((
+                Mesh::uniform_normal(positions, [0.0, 0.0, 1.0]),
+                Color::rgb(rgba[0], rgba[1], rgba[2]),
+            ));
+        }
+
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "svg".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "ui-tools-bounded-svg-vector-records",
+            }),
+            presentation_status: "complete",
+            warnings: Vec::new(),
+            targets,
+            authority: MANIFEST_AUTHORITY,
+        };
+
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                let pipeline = candidate.register_pipeline(&Pipeline::new(
+                    "asset-viewer-mvp1-svg",
+                    PipelineKind::SolidColor2d,
+                ))?;
+                candidate.upload_camera(CAMERA, Camera::default());
+                let mut commands = vec![RenderCommand::Clear(ClearCommand {
+                    color: Color::rgb(0.96, 0.97, 0.98),
+                })];
+                for (index, (mesh, color)) in prepared.iter().enumerate() {
+                    let handle = (index + 1) as u64;
+                    candidate.upload_mesh(MeshHandle(handle), mesh);
+                    candidate.upload_material(
+                        MaterialHandle(handle),
+                        &Material::new(format!("asset-viewer-mvp1-svg-{index}"), *color),
+                    )?;
+                    commands.push(RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: MeshHandle(handle),
+                        material: MaterialHandle(handle),
+                        pipeline,
+                        instance: Instance2d::identity(),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    }));
+                }
+                candidate.begin_frame();
+                candidate.submit(&commands);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = SurfaceCameraProfile::Flat;
+        self.manifest = candidate_manifest;
+        self.pick_targets = pick_targets;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=svg; status=complete; file={file_name}; source-bytes={}; records={}; triangles={total_triangles}; resource-set={:?}; authority=mvp1-opaque-fill-only-svg-incubating-adapter",
+            bytes.len(),
+            records.len(),
+            resource_set,
+        ))
+    }
+
+    pub fn unload(&mut self) -> Result<String, JsValue> {
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                candidate.begin_frame();
+                candidate.submit(&[RenderCommand::Clear(ClearCommand {
+                    color: Color::rgb(0.025, 0.035, 0.05),
+                })]);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = SurfaceCameraProfile::Flat;
+        self.manifest = ViewerManifest::empty(self.manifest.session_scope, content_revision);
+        self.pick_targets.clear();
+        Ok(format!(
+            "kind=tokimu-asset-viewer-unload; state=empty; resource-set={:?}; authority=mvp1-atomic-empty-resource-set",
+            resource_set,
+        ))
+    }
+
+    pub fn dispose(&mut self) {
+        self.renderer = None;
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = createAssetViewerSurface)]
+pub async fn create_asset_viewer_surface(
+    canvas: HtmlCanvasElement,
+    session_scope: u32,
+) -> Result<AssetViewerSurface, JsValue> {
+    console_error_panic_hook::set_once();
+    let width = canvas.width().max(1);
+    let height = canvas.height().max(1);
+    let renderer = WgpuBackend::for_window(canvas, width, height)
+        .await
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let mut renderer = renderer.into_resource_set_session();
+    renderer
+        .replace_resource_set(|candidate| {
+            candidate.upload_mesh(MESH, &Mesh::triangle());
+            candidate.upload_material(
+                MATERIAL,
+                &Material::new("asset-viewer-mvp1-surface", Color::rgb(0.23, 0.76, 0.88)),
+            )?;
+            candidate.upload_camera(CAMERA, Camera::default());
+            let pipeline = candidate.register_pipeline(&Pipeline::new(
+                "asset-viewer-mvp1-surface",
+                PipelineKind::SolidColor2d,
+            ))?;
+            candidate.begin_frame();
+            candidate.submit(&[
+                RenderCommand::Clear(ClearCommand {
+                    color: Color::rgb(0.025, 0.035, 0.05),
+                }),
+                RenderCommand::DrawMesh(DrawMeshCommand {
+                    mesh: MESH,
+                    material: MATERIAL,
+                    pipeline,
+                    instance: Instance2d::identity(),
+                    camera: Some(CAMERA),
+                    viewport: None,
+                }),
+            ]);
+            Ok(())
+        })
+        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    present(&mut renderer)?;
+    Ok(AssetViewerSurface {
+        renderer: Some(renderer),
+        width,
+        height,
+        camera_profile: SurfaceCameraProfile::Flat,
+        manifest: ViewerManifest::empty(session_scope, 0),
+        pick_targets: Vec::new(),
+    })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn pick_prepared_target(
+    targets: &[PickTarget],
+    camera: Camera,
+    width: u32,
+    height: u32,
+    framebuffer_x: f32,
+    framebuffer_y: f32,
+) -> Result<Option<String>, JsValue> {
+    let ndc_x = framebuffer_x.mul_add(2.0 / width as f32, -1.0);
+    let ndc_y = 1.0 - framebuffer_y * (2.0 / height as f32);
+    let inverse = (camera.projection * camera.view).inverse();
+    if !inverse.is_finite() {
+        return Err(JsValue::from_str("asset-viewer-pick-camera-not-invertible"));
+    }
+    let near = homogeneous_point(inverse * Vec4::new(ndc_x, ndc_y, -1.0, 1.0))?;
+    let far = homogeneous_point(inverse * Vec4::new(ndc_x, ndc_y, 1.0, 1.0))?;
+    let direction = far - near;
+    if !direction.is_finite() || direction.length_squared() <= f32::EPSILON {
+        return Err(JsValue::from_str("asset-viewer-pick-ray-degenerate"));
+    }
+
+    let mut closest: Option<(f32, &str)> = None;
+    for target in targets {
+        for triangle in target.triangle_positions.chunks_exact(3) {
+            if let Some(distance) = ray_triangle_distance(
+                near,
+                direction,
+                Vec3::from_array(triangle[0]),
+                Vec3::from_array(triangle[1]),
+                Vec3::from_array(triangle[2]),
+            ) {
+                if closest.is_none_or(|(current, _)| distance < current) {
+                    closest = Some((distance, target.id.as_str()));
+                }
+            }
+        }
+    }
+    Ok(closest.map(|(_, id)| id.to_owned()))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn homogeneous_point(point: Vec4) -> Result<Vec3, JsValue> {
+    if !point.is_finite() || point.w.abs() <= f32::EPSILON {
+        return Err(JsValue::from_str(
+            "asset-viewer-pick-homogeneous-point-invalid",
+        ));
+    }
+    Ok(point.truncate() / point.w)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn ray_triangle_distance(origin: Vec3, direction: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
+    const EPSILON: f32 = 1.0e-6;
+    let edge_1 = b - a;
+    let edge_2 = c - a;
+    let cross = direction.cross(edge_2);
+    let determinant = edge_1.dot(cross);
+    if determinant.abs() <= EPSILON {
+        return None;
+    }
+    let inverse = determinant.recip();
+    let offset = origin - a;
+    let u = offset.dot(cross) * inverse;
+    if !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+    let q = offset.cross(edge_1);
+    let v = direction.dot(q) * inverse;
+    if v < 0.0 || u + v > 1.0 {
+        return None;
+    }
+    let distance = edge_2.dot(q) * inverse;
+    (0.0..=1.0).contains(&distance).then_some(distance)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn present(renderer: &mut WgpuResourceSetSession) -> Result<(), JsValue> {
+    renderer
+        .present()
+        .map(|_| ())
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn validate_file_name(file_name: &str) -> Result<(), JsValue> {
+    if file_name.is_empty()
+        || file_name.len() > MAX_FILE_NAME_BYTES
+        || file_name.chars().any(char::is_control)
+    {
+        return Err(JsValue::from_str(&format!(
+            "asset-viewer-file-name-invalid:bytes={};maximum={MAX_FILE_NAME_BYTES}",
+            file_name.len()
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+const fn opaque_model_render_state() -> PipelineRenderState {
+    PipelineRenderState {
+        blend: BlendMode::Opaque,
+        depth_test: DepthTest::LessEqual,
+        depth_write: true,
+        cull_mode: CullMode::Back,
+        color_write: ColorWriteMask::ALL,
+    }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn camera_for_profile(profile: SurfaceCameraProfile, width: u32, height: u32) -> Option<Camera> {
+    match profile {
+        SurfaceCameraProfile::Flat => Some(Camera::default()),
+        SurfaceCameraProfile::RigidModel { center, distance } => {
+            let center = Vec3::from_array(center);
+            let mut camera = Camera::perspective_3d(width as f32, height as f32);
+            camera.view = try_view_look_at_rh(
+                center + Vec3::new(distance, distance * 0.65, distance),
+                center,
+                Vec3::Y,
+            )?;
+            Some(camera)
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct GlbSceneInstance {
+    transform: TransformMatrix,
+    scene_index: usize,
+    node_index: usize,
+    source_name: Option<String>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn one_scene_instance_for_primitive(
+    decoded: &gltf_corpus::DecodedModel,
+    primitive: &DecodedPrimitive,
+) -> Result<GlbSceneInstance, JsValue> {
+    let scene = decoded
+        .scenes
+        .first()
+        .ok_or_else(|| JsValue::from_str("asset-viewer-mvp1-glb-scene-unavailable"))?;
+    let mut matches = scene.traversal.iter().filter_map(|instance| {
+        decoded.nodes.get(instance.node).and_then(|node| {
+            (node.mesh == Some(primitive.location.mesh)).then(|| GlbSceneInstance {
+                transform: instance.world_transform,
+                scene_index: scene.index,
+                node_index: node.index,
+                source_name: node.name.clone(),
+            })
+        })
+    });
+    let first = matches
+        .next()
+        .ok_or_else(|| JsValue::from_str("asset-viewer-mvp1-glb-scene-instance-unavailable"))?;
+    if matches.next().is_some() {
+        return Err(JsValue::from_str(
+            "asset-viewer-mvp1-glb-profile-requires-one-scene-instance",
+        ));
+    }
+    Ok(first)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn prepare_triangle_mesh(
+    primitive: &DecodedPrimitive,
+    transform: TransformMatrix,
+) -> Result<Mesh, JsValue> {
+    let triangle_count = primitive.indices.len() / 3;
+    if !primitive.indices.len().is_multiple_of(3) || triangle_count == 0 {
+        return Err(JsValue::from_str(
+            "asset-viewer-mvp1-glb-profile-requires-nonempty-complete-triangles",
+        ));
+    }
+    if triangle_count > MAX_TRIANGLES {
+        return Err(JsValue::from_str(&format!(
+            "asset-viewer-triangle-limit: actual={triangle_count}; maximum={MAX_TRIANGLES}"
+        )));
+    }
+
+    let mut positions = Vec::with_capacity(primitive.indices.len());
+    let mut normals = Vec::with_capacity(primitive.indices.len());
+    for triangle in primitive.indices.chunks_exact(3) {
+        let points = triangle
+            .iter()
+            .map(|index| {
+                primitive
+                    .positions
+                    .get(*index as usize)
+                    .copied()
+                    .map(|position| transform_point(transform, position))
+                    .ok_or_else(|| JsValue::from_str("asset-viewer-glb-index-outside-positions"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let face_normal = normalized_cross(points[0], points[1], points[2])?;
+        for (index, position) in triangle.iter().zip(points) {
+            positions.push(position);
+            normals.push(
+                primitive
+                    .normals
+                    .get(*index as usize)
+                    .copied()
+                    .map(|normal| transform_direction(transform, normal))
+                    .unwrap_or(face_normal),
+            );
+        }
+    }
+    Ok(Mesh::new(positions, normals))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn normalized_cross(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Result<[f32; 3], JsValue> {
+    let ab = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    let ac = Vec3::new(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    let normal = ab.cross(ac).normalize_or_zero();
+    if normal.length_squared() == 0.0 || !normal.is_finite() {
+        return Err(JsValue::from_str("asset-viewer-glb-degenerate-triangle"));
+    }
+    Ok(normal.to_array())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn bounds(positions: &[[f32; 3]]) -> Result<([f32; 3], [f32; 3]), JsValue> {
+    let first = positions
+        .first()
+        .copied()
+        .ok_or_else(|| JsValue::from_str("asset-viewer-glb-empty-prepared-mesh"))?;
+    let mut min = first;
+    let mut max = first;
+    for position in &positions[1..] {
+        for axis in 0..3 {
+            min[axis] = min[axis].min(position[axis]);
+            max[axis] = max[axis].max(position[axis]);
+        }
+    }
+    Ok((min, max))
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn is_rigid_affine_transform(matrix: TransformMatrix) -> bool {
+    const EPSILON: f32 = 1.0e-5;
+    if !matrix.iter().all(|value| value.is_finite())
+        || matrix[3].abs() > EPSILON
+        || matrix[7].abs() > EPSILON
+        || matrix[11].abs() > EPSILON
+        || (matrix[15] - 1.0).abs() > EPSILON
+    {
+        return false;
+    }
+    let x = [matrix[0], matrix[1], matrix[2]];
+    let y = [matrix[4], matrix[5], matrix[6]];
+    let z = [matrix[8], matrix[9], matrix[10]];
+    let dot = |left: [f32; 3], right: [f32; 3]| {
+        left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
+    };
+    let cross = [
+        x[1] * y[2] - x[2] * y[1],
+        x[2] * y[0] - x[0] * y[2],
+        x[0] * y[1] - x[1] * y[0],
+    ];
+    (dot(x, x) - 1.0).abs() <= EPSILON
+        && (dot(y, y) - 1.0).abs() <= EPSILON
+        && (dot(z, z) - 1.0).abs() <= EPSILON
+        && dot(x, y).abs() <= EPSILON
+        && dot(x, z).abs() <= EPSILON
+        && dot(y, z).abs() <= EPSILON
+        && (dot(cross, z) - 1.0).abs() <= EPSILON
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn transform_point(matrix: TransformMatrix, point: [f32; 3]) -> [f32; 3] {
+    [
+        matrix[0] * point[0] + matrix[4] * point[1] + matrix[8] * point[2] + matrix[12],
+        matrix[1] * point[0] + matrix[5] * point[1] + matrix[9] * point[2] + matrix[13],
+        matrix[2] * point[0] + matrix[6] * point[1] + matrix[10] * point[2] + matrix[14],
+    ]
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn transform_direction(matrix: TransformMatrix, direction: [f32; 3]) -> [f32; 3] {
+    [
+        matrix[0] * direction[0] + matrix[4] * direction[1] + matrix[8] * direction[2],
+        matrix[1] * direction[0] + matrix[5] * direction[1] + matrix[9] * direction[2],
+        matrix[2] * direction[0] + matrix[6] * direction[1] + matrix[10] * direction[2],
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        bounded_source_name, camera_for_profile, is_rigid_affine_transform,
+        opaque_model_render_state, presentation_target_id, transform_direction, transform_point,
+        SurfaceCameraProfile, ViewerManifest, ViewerManifestSource, ViewerManifestTarget,
+        ViewerSourceSpan, ViewerTargetBounds, MANIFEST_AUTHORITY, MANIFEST_SCHEMA_VERSION,
+        SURFACE_AUTHORITY,
+    };
+    use presentation_control::PresentationTargetKind;
+    use tokimu::{BlendMode, Camera, CullMode, DepthTest};
+
+    #[test]
+    fn surface_authority_does_not_claim_asset_or_model_meaning() {
+        assert!(SURFACE_AUTHORITY.contains("no-asset-or-model-authority"));
+    }
+
+    #[test]
+    fn manifest_identity_is_explicitly_session_and_revision_scoped() {
+        let mut manifest = ViewerManifest::empty(7, 0);
+        assert_eq!(manifest.next_revision().unwrap(), 1);
+        let id = presentation_target_id(7, 1, PresentationTargetKind::VectorRecord, "svg/record/0")
+            .unwrap();
+        assert_eq!(
+            id.to_string(),
+            "vector-record:session/7/revision/1/svg/record/0"
+        );
+        let (valid_name, warnings) = bounded_source_name(&id, Some("source-name".to_owned()));
+        assert_eq!(valid_name.as_deref(), Some("source-name"));
+        assert!(warnings.is_none());
+        let (invalid_name, warnings) = bounded_source_name(&id, Some("bad\nname".to_owned()));
+        assert!(invalid_name.is_none());
+        assert_eq!(warnings.unwrap().code, "source-name-omitted");
+        manifest.content_revision = 1;
+        manifest.source = Some(ViewerManifestSource {
+            format: "svg".to_owned(),
+            file_name: "shape.svg".to_owned(),
+            source_bytes: 5,
+            importer_authority: "test-svg",
+        });
+        manifest.presentation_status = "complete";
+        manifest.targets.push(ViewerManifestTarget {
+            id: id.to_string(),
+            kind: "vector-record",
+            source_name: None,
+            hierarchy_path: None,
+            source_span: Some(ViewerSourceSpan { start: 0, end: 5 }),
+            bounds: ViewerTargetBounds {
+                min: [0.0, 0.0, 0.0],
+                max: [1.0, 1.0, 0.0],
+            },
+            supported_operations: vec!["inspect"],
+        });
+        let encoded = serde_json::to_string(&manifest).unwrap();
+        assert!(encoded.contains(MANIFEST_SCHEMA_VERSION));
+        assert!(encoded.contains(MANIFEST_AUTHORITY));
+        assert!(encoded.contains("vector-record:session/7/revision/1/svg/record/0"));
+    }
+
+    #[test]
+    fn khronos_box_axis_conversion_is_a_rigid_transform() {
+        let transform = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ];
+        assert!(is_rigid_affine_transform(transform));
+        assert_eq!(
+            transform_point(transform, [1.0, 2.0, 3.0]),
+            [1.0, 3.0, -2.0]
+        );
+        assert_eq!(
+            transform_direction(transform, [0.0, 1.0, 0.0]),
+            [0.0, 0.0, -1.0]
+        );
+    }
+
+    #[test]
+    fn scale_shear_reflection_and_projection_are_not_in_the_mvp1_profile() {
+        let identity = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ];
+        assert!(is_rigid_affine_transform(identity));
+        for (index, value) in [(0, 2.0), (4, 0.5), (10, -1.0), (3, 0.25)] {
+            let mut unsupported = identity;
+            unsupported[index] = value;
+            assert!(!is_rigid_affine_transform(unsupported));
+        }
+    }
+
+    #[test]
+    fn glb_profile_uses_opaque_depth_writing_back_face_culling() {
+        let state = opaque_model_render_state();
+        assert_eq!(state.blend, BlendMode::Opaque);
+        assert_eq!(state.depth_test, DepthTest::LessEqual);
+        assert!(state.depth_write);
+        assert_eq!(state.cull_mode, CullMode::Back);
+    }
+
+    #[test]
+    fn rigid_model_resize_rebuilds_perspective_camera_instead_of_flat_camera() {
+        let profile = SurfaceCameraProfile::RigidModel {
+            center: [0.0, 0.0, 0.0],
+            distance: 3.0,
+        };
+        let wide = camera_for_profile(profile, 689, 240).expect("valid model camera");
+        let square = camera_for_profile(profile, 240, 240).expect("valid model camera");
+        assert_ne!(wide.projection, Camera::default().projection);
+        assert_ne!(wide.projection, square.projection);
+        assert_eq!(wide.view, square.view);
+    }
+}

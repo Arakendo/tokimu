@@ -3926,6 +3926,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tokimu-asset-viewer-wasm"
+version = "0.1.0"
+dependencies = [
+ "console_error_panic_hook",
+ "gltf-corpus",
+ "presentation-control",
+ "serde",
+ "serde_json",
+ "tokimu",
+ "ui-tools",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "tokimu-asset-workbench-engine"
 version = "0.1.0"
 dependencies = [

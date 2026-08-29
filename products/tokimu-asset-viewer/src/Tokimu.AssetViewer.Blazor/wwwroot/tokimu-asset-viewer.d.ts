@@ -1,0 +1,132 @@
+export const protocolVersion: "tokimu-asset-viewer-mvp1-v1";
+
+export type AssetViewerProtocolObservation = Readonly<{
+  kind: "tokimu-asset-viewer-protocol";
+  protocolVersion: typeof protocolVersion;
+  authority: "mvp0-packaging-spike-not-viewer-api";
+}>;
+
+export type AssetViewerSessionObservation = Readonly<{
+  kind: "tokimu-asset-viewer-session";
+  protocolVersion: typeof protocolVersion;
+  state: "initializing" | "ready" | "disposed";
+  surface: string | null;
+  content: string | null;
+  manifest: AssetViewerManifest | null;
+  selectedTargetId: string | null;
+  capabilities: Readonly<{
+    formats: readonly ["svg", "glb"];
+    load: true;
+    replace: true;
+    unload: true;
+    resizeDpi: true;
+    canvasFocusPointerCapture: true;
+    manifest: true;
+    targetIds: true;
+    picking: true;
+    pngCapture: false;
+    console: false;
+  }>;
+  lifecycle: Readonly<{
+    loadAttempts: number;
+    loadsCommitted: number;
+    loadsFailed: number;
+    unloadsCommitted: number;
+  }>;
+  input: Readonly<{
+    focusRequests: number;
+    pointerCaptures: number;
+    pointerReleases: number;
+    activePointerCaptures: number;
+  }>;
+  authority: "mvp1-host-webgpu-session-with-incubating-svg-and-glb-profiles";
+}>;
+
+export type AssetViewerManifest = Readonly<{
+  kind: "tokimu-asset-viewer-manifest";
+  schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1";
+  sessionScope: number;
+  contentRevision: number;
+  source: Readonly<{
+    format: "svg" | "glb";
+    fileName: string;
+    sourceBytes: number;
+    importerAuthority: string;
+  }> | null;
+  presentationStatus: "complete" | "partial" | "unavailable";
+  warnings: readonly AssetViewerManifestWarning[];
+  targets: readonly AssetViewerManifestTarget[];
+  authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
+}>;
+
+export type AssetViewerManifestWarning = Readonly<{
+  code: string;
+  stage: string;
+  targetId: string;
+  message: string;
+}>;
+
+export type AssetViewerManifestTarget = Readonly<{
+  id: string;
+  kind: "vector-record" | "mesh-primitive";
+  sourceName: string | null;
+  hierarchyPath: string | null;
+  sourceSpan: Readonly<{ start: number; end: number }> | null;
+  bounds: Readonly<{ min: readonly [number, number, number]; max: readonly [number, number, number] }>;
+  supportedOperations: readonly ["inspect"];
+}>;
+
+export type AssetViewerTargetQuery =
+  | string
+  | Readonly<{ id: string; sourceName?: never }>
+  | Readonly<{ id?: never; sourceName: string }>;
+
+export type AssetViewerPickRequest = Readonly<{
+  x: number;
+  y: number;
+  coordinateSpace?: "canvas-css";
+}>;
+
+export type AssetViewerPickObservation = Readonly<{
+  kind: "tokimu-asset-viewer-pick";
+  sessionScope: number;
+  contentRevision: number;
+  framebufferX: number;
+  framebufferY: number;
+  targetId: string | null;
+  authority: "mvp2-cpu-ray-against-current-prepared-triangles";
+}>;
+
+export type AssetViewerPickResult = Readonly<{
+  target: AssetViewerManifestTarget | null;
+  observation: AssetViewerPickObservation;
+}>;
+
+export type AssetViewerSessionOptions = {
+  expectedProtocolVersion?: string;
+  canvasClass?: string;
+};
+
+export interface AssetViewerSession {
+  initialize(): Promise<AssetViewerSessionObservation>;
+  load(request: AssetViewerLoadRequest): Promise<string>;
+  unload(): Promise<string>;
+  observe(): AssetViewerSessionObservation;
+  getManifest(): AssetViewerManifest;
+  resolveTarget(query: AssetViewerTargetQuery): AssetViewerManifestTarget;
+  pick(request: AssetViewerPickRequest): AssetViewerPickResult;
+  dispose(): void;
+}
+
+export type AssetViewerLoadRequest = {
+  fileName: string;
+  format: "glb" | "svg";
+  bytes: Uint8Array;
+};
+
+export function observeAssetViewerProtocol(): AssetViewerProtocolObservation;
+
+export function createAssetViewerSession(
+  host: HTMLElement,
+  options?: AssetViewerSessionOptions,
+): AssetViewerSession;

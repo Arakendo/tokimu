@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer MVP 1 WebGPU host</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .viewer { min-height: 240px; border: 1px solid #4b6673; }
+    .viewer canvas { display: block; width: 100%; height: 240px; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Asset Viewer MVP 1 WebGPU host</h1>
+  <main>
+    <div id="first" class="viewer"></div>
+    <div id="second" class="viewer"></div>
+  </main>
+  <div id="disposal-probe" hidden></div>
+  <p>Input witness: press and release the pointer over either canvas.</p>
+  <pre id="input-report">no live pointer gesture observed</pre>
+  <pre id="report">initializing</pre>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const report = document.querySelector("#report");
+    const inputReport = document.querySelector("#input-report");
+    try {
+      const first = createAssetViewerSession(document.querySelector("#first"));
+      const second = createAssetViewerSession(document.querySelector("#second"));
+      const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
+      const firstObservation = await first.initialize();
+      const secondObservation = await second.initialize();
+      if (
+        firstObservation.capabilities.formats.join(",") !== "svg,glb" ||
+        !firstObservation.capabilities.canvasFocusPointerCapture ||
+        !firstObservation.capabilities.manifest ||
+        !firstObservation.capabilities.targetIds ||
+        !firstObservation.capabilities.picking ||
+        firstObservation.capabilities.pngCapture ||
+        firstObservation.capabilities.console
+      ) {
+        throw new Error("mvp1-capability-observation-mismatch");
+      }
+      for (const [host, session] of [
+        [document.querySelector("#first"), first],
+        [document.querySelector("#second"), second],
+      ]) {
+        host.querySelector("canvas").addEventListener("pointerup", () => {
+          inputReport.textContent = JSON.stringify(session.observe().input, null, 2);
+        });
+      }
+      await disposalProbe.initialize();
+      const svgResponse = await fetch("/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-01-geometry.svg");
+      if (!svgResponse.ok) throw new Error(`SVG fixture request failed: ${svgResponse.status}`);
+      const svgLoadObservation = await first.load({
+        fileName: "shapes-rect-01-geometry.svg",
+        format: "svg",
+        bytes: new Uint8Array(await svgResponse.arrayBuffer()),
+      });
+      const svgManifest = first.getManifest();
+      if (svgManifest.targets.length !== 4) {
+        throw new Error(`svg-manifest-target-count:${svgManifest.targets.length}`);
+      }
+      const svgResolvedTarget = first.resolveTarget(svgManifest.targets[0].id);
+      const svgCanvas = document.querySelector("#first canvas");
+      const svgRect = svgCanvas.getBoundingClientRect();
+      const svgCenter = svgResolvedTarget.bounds.min.map(
+        (value, index) => (value + svgResolvedTarget.bounds.max[index]) * 0.5,
+      );
+      const svgPick = first.pick({
+        x: (svgCenter[0] + 1) * 0.5 * svgRect.width,
+        y: (1 - svgCenter[1]) * 0.5 * svgRect.height,
+      });
+      if (svgPick.target?.id !== svgResolvedTarget.id) {
+        throw new Error(`svg-pick-target-mismatch:${svgPick.target?.id}`);
+      }
+      const boxResponse = await fetch("/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb");
+      if (!boxResponse.ok) throw new Error(`Box fixture request failed: ${boxResponse.status}`);
+      const loadObservation = await second.load({
+        fileName: "Box.glb",
+        format: "glb",
+        bytes: new Uint8Array(await boxResponse.arrayBuffer()),
+      });
+      const glbManifest = second.getManifest();
+      if (glbManifest.targets.length !== 1) {
+        throw new Error(`glb-manifest-target-count:${glbManifest.targets.length}`);
+      }
+      const glbResolvedTarget = second.resolveTarget(glbManifest.targets[0].id);
+      const glbCanvas = document.querySelector("#second canvas");
+      const glbRect = glbCanvas.getBoundingClientRect();
+      const glbPick = second.pick({ x: glbRect.width * 0.5, y: glbRect.height * 0.5 });
+      if (glbPick.target?.id !== glbResolvedTarget.id) {
+        throw new Error(`glb-pick-target-mismatch:${glbPick.target?.id}`);
+      }
+      let foreignTargetRejection = null;
+      try {
+        first.resolveTarget(glbManifest.targets[0].id);
+        throw new Error("foreign-target-unexpectedly-resolved");
+      } catch (error) {
+        foreignTargetRejection = String(error);
+        if (!foreignTargetRejection.includes("asset-viewer-target-foreign-session")) throw error;
+      }
+      const boxBytes = new Uint8Array(await (await fetch(
+        "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb",
+      )).arrayBuffer());
+      const pressureFailures = [];
+      for (let index = 0; index < 27; index += 1) {
+        const shouldFail = index % 6 === 0;
+        const priorContent = second.observe().content;
+        const priorManifest = second.getManifest();
+        const priorTargetId = priorManifest.targets[0]?.id ?? null;
+        try {
+          await second.load({
+            fileName: `pressure-${index}.glb`,
+            format: "glb",
+            bytes: shouldFail ? new Uint8Array([0xff]) : boxBytes,
+          });
+          if (shouldFail) throw new Error(`pressure-${index}-unexpectedly-succeeded`);
+        } catch (error) {
+          if (!shouldFail) throw error;
+          if (second.observe().content !== priorContent) {
+            throw new Error(`pressure-${index}-changed-last-known-good`);
+          }
+          if (second.getManifest() !== priorManifest) {
+            throw new Error(`pressure-${index}-changed-last-known-good-manifest`);
+          }
+          pressureFailures.push(String(error));
+        }
+        if (!shouldFail && priorTargetId !== null) {
+          try {
+            second.resolveTarget(priorTargetId);
+            throw new Error(`pressure-${index}-retired-target-resolved`);
+          } catch (error) {
+            if (!String(error).includes("asset-viewer-target-stale-revision")) throw error;
+          }
+        }
+        if (index === 8 || index === 17) await second.unload();
+      }
+      const pressureObservation = second.observe();
+      const texturedBoxResponse = await fetch(
+        "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb",
+      );
+      if (!texturedBoxResponse.ok) {
+        throw new Error(`BoxTextured fixture request failed: ${texturedBoxResponse.status}`);
+      }
+      const partialLoadObservation = await second.load({
+        fileName: "BoxTextured.glb",
+        format: "glb",
+        bytes: new Uint8Array(await texturedBoxResponse.arrayBuffer()),
+      });
+      const partialManifest = second.getManifest();
+      if (
+        partialManifest.presentationStatus !== "partial" ||
+        partialManifest.warnings.length !== 1 ||
+        partialManifest.warnings[0].code !== "glb-material-presentation-deferred" ||
+        partialManifest.warnings[0].targetId !== partialManifest.targets[0].id
+      ) {
+        throw new Error("glb-partial-material-warning-contract-mismatch");
+      }
+      disposalProbe.dispose();
+      const disposalProbeDisposed = disposalProbe.observe();
+      report.textContent = JSON.stringify({
+        status: "complete",
+        authority: "mvp2-live-browser-manifest-picking-partial-and-logical-replacement-pressure",
+        firstObservation,
+        secondObservation,
+        svgLoadObservation,
+        svgManifest,
+        svgResolvedTarget,
+        svgPick,
+        loadObservation,
+        glbManifest,
+        glbResolvedTarget,
+        glbPick,
+        foreignTargetRejection,
+        pressureObservation,
+        pressureFailureCount: pressureFailures.length,
+        partialLoadObservation,
+        partialManifest,
+        disposalProbeDisposed,
+        disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
+        firstCanvasCount: document.querySelector("#first").querySelectorAll("canvas").length,
+        secondCanvasCount: document.querySelector("#second").querySelectorAll("canvas").length,
+      }, null, 2);
+      document.documentElement.dataset.state = "complete";
+      window.__tokimuAssetViewerMvp1 = { first, second, disposalProbe };
+    } catch (error) {
+      report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

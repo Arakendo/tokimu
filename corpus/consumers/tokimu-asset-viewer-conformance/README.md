@@ -4,6 +4,24 @@ This is the black-box downstream consumer for the maintained
 [`products/tokimu-asset-viewer`](../../../products/tokimu-asset-viewer/README.md)
 deliverable.
 
-It is currently a scaffold. The executable ASP.NET / Blazor host is created
-only after the Asset Viewer campaign produces a locally installable NuGet
-candidate. See [DESIGN.md](DESIGN.md) for its authority and stop rule.
+The first conformance slice is an executable ASP.NET Core / interactive Blazor
+host which references only the locally packed `Tokimu.AssetViewer.Blazor`
+NuGet candidate. Run `verify-package-consumer.ps1` to rebuild the package,
+restore the clean consumer, publish it, and verify that the package-owned
+JavaScript, TypeScript declarations, and WASM bindings survive static-web-asset
+publication. Each run uses a unique candidate version so NuGet cannot silently
+reuse an older global-cache entry.
+
+Run `serve-package-consumer.ps1` to host the restored package at
+`/tokimu-asset-viewer/`. The page emits ADR-0017-compatible heartbeat and
+terminal records when launched through `hello-browser-terminal-observer`.
+Package JS/WASM resolution, the cyan diagnostic triangle, and external terminal
+closure have passed in Edge; broader viewer features remain governed by the
+product plan.
+
+The host also prints the package's explicit MVP 1 capability record. Press and
+release the pointer over the canvas, then choose **Refresh observation** to
+inspect canvas-local focus/capture/release accounting. These counters prove
+host ownership only; they are not pan, orbit, selection, or authoring controls.
+
+See [DESIGN.md](DESIGN.md) for its authority and stop rule.

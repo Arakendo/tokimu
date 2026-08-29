@@ -1,0 +1,462 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  createAssetViewerSession,
+  observeAssetViewerProtocol,
+  protocolVersion,
+} from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+class FakeHost {
+  #attributes = new Map();
+  children = [];
+  clientWidth = 320;
+  clientHeight = 180;
+  ownerDocument = {
+    createElement: () => new FakeCanvas(),
+  };
+
+  getAttribute(name) {
+    return this.#attributes.get(name) ?? null;
+  }
+
+  setAttribute(name, value) {
+    this.#attributes.set(name, String(value));
+  }
+
+  removeAttribute(name) {
+    this.#attributes.delete(name);
+  }
+
+  appendChild(child) {
+    this.children.push(child);
+    child.parent = this;
+  }
+}
+
+class FakeCanvas {
+  #attributes = new Map();
+  width = 0;
+  height = 0;
+  className = "";
+  tabIndex = -1;
+  parent = null;
+  focused = false;
+  capturedPointers = new Set();
+  listeners = new Map();
+
+  setAttribute(name, value) {
+    this.#attributes.set(name, String(value));
+  }
+
+  remove() {
+    if (this.parent !== null) {
+      this.parent.children = this.parent.children.filter((child) => child !== this);
+      this.parent = null;
+    }
+  }
+
+  addEventListener(type, handler) {
+    const listeners = this.listeners.get(type) ?? new Set();
+    listeners.add(handler);
+    this.listeners.set(type, listeners);
+  }
+
+  removeEventListener(type, handler) {
+    this.listeners.get(type)?.delete(handler);
+  }
+
+  dispatch(type, event) {
+    for (const handler of this.listeners.get(type) ?? []) handler(event);
+  }
+
+  focus() {
+    this.focused = true;
+  }
+
+  setPointerCapture(pointerId) {
+    this.capturedPointers.add(pointerId);
+  }
+
+  hasPointerCapture(pointerId) {
+    return this.capturedPointers.has(pointerId);
+  }
+
+  releasePointerCapture(pointerId) {
+    this.capturedPointers.delete(pointerId);
+  }
+
+  listenerCount() {
+    return [...this.listeners.values()].reduce((sum, listeners) => sum + listeners.size, 0);
+  }
+
+  getBoundingClientRect() {
+    return { width: this.width, height: this.height };
+  }
+}
+
+function manifestContract(sessionScope, contentRevision, targets = []) {
+  return {
+    kind: "tokimu-asset-viewer-manifest",
+    schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1",
+    sessionScope,
+    contentRevision,
+    source: contentRevision === 0 ? null : {
+      format: "svg",
+      fileName: "fixture.svg",
+      sourceBytes: 5,
+      importerAuthority: "test",
+    },
+    presentationStatus: targets.length === 0 ? "unavailable" : "complete",
+    warnings: [],
+    targets,
+    authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity",
+  };
+}
+
+function target(sessionScope, contentRevision, suffix = "svg/record/0", sourceName = null) {
+  return {
+    id: `vector-record:session/${sessionScope}/revision/${contentRevision}/${suffix}`,
+    kind: "vector-record",
+    sourceName,
+    hierarchyPath: null,
+    sourceSpan: { start: 0, end: 5 },
+    bounds: { min: [0, 0, 0], max: [1, 1, 0] },
+    supportedOperations: ["inspect"],
+  };
+}
+
+function surfaceFactory(label) {
+  return async (canvas, sessionScope) => {
+    let revision = 0;
+    let targets = [];
+    const commit = () => {
+      revision += 1;
+      targets = [target(sessionScope, revision)];
+    };
+    return {
+      observe: () => `${label}:${canvas.width}x${canvas.height}`,
+      manifest: () => JSON.stringify(manifestContract(sessionScope, revision, targets)),
+      pick: (x, y) => JSON.stringify({
+        kind: "tokimu-asset-viewer-pick",
+        sessionScope,
+        contentRevision: revision,
+        framebufferX: x,
+        framebufferY: y,
+        targetId: targets[0]?.id ?? null,
+        authority: "mvp2-cpu-ray-against-current-prepared-triangles",
+      }),
+      resize: (width, height) => {
+        canvas.width = width;
+        canvas.height = height;
+      },
+      loadGlb: (fileName, bytes) => {
+        commit();
+        return `${label}:${fileName}:${bytes.length}`;
+      },
+      loadSvg: (fileName, bytes) => {
+        commit();
+        return `${label}:${fileName}:${bytes.length}`;
+      },
+      unload: () => {
+        revision += 1;
+        targets = [];
+        return `${label}:empty`;
+      },
+      dispose: () => {},
+    };
+  };
+}
+
+test("protocol observation is explicit and immutable", () => {
+  const observation = observeAssetViewerProtocol();
+  assert.equal(observation.protocolVersion, protocolVersion);
+  assert.equal(observation.authority, "mvp0-packaging-spike-not-viewer-api");
+  assert.equal(Object.isFrozen(observation), true);
+});
+
+test("two hosts own independent initialized surfaces", async () => {
+  const firstHost = new FakeHost();
+  const secondHost = new FakeHost();
+  const first = createAssetViewerSession(firstHost, { surfaceFactory: surfaceFactory("first") });
+  const second = createAssetViewerSession(secondHost, { surfaceFactory: surfaceFactory("second") });
+
+  assert.equal(first.observe().state, "initializing");
+  await first.initialize();
+  await second.initialize();
+
+  assert.equal(first.observe().state, "ready");
+  assert.equal(second.observe().state, "ready");
+  assert.equal(first.observe().surface, "first:320x180");
+  assert.equal(second.observe().surface, "second:320x180");
+  assert.equal(firstHost.getAttribute("data-tokimu-asset-viewer"), "ready");
+  assert.equal(secondHost.getAttribute("data-tokimu-asset-viewer"), "ready");
+
+  first.dispose();
+  assert.equal(first.observe().state, "disposed");
+  assert.equal(second.observe().state, "ready");
+  second.dispose();
+});
+
+test("one host cannot be owned by two live sessions", () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("first") });
+  assert.throws(() => createAssetViewerSession(host), /asset-viewer-host-already-owned/);
+  session.dispose();
+  const successor = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("second") });
+  successor.dispose();
+});
+
+test("protocol mismatch rejects before claiming the host", () => {
+  const host = new FakeHost();
+  assert.throws(
+    () => createAssetViewerSession(host, { expectedProtocolVersion: "wrong" }),
+    /asset-viewer-protocol-mismatch/,
+  );
+  assert.equal(host.getAttribute("data-tokimu-asset-viewer"), null);
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("valid") });
+  session.dispose();
+});
+
+test("dispose is idempotent and restores the caller's marker", () => {
+  const host = new FakeHost();
+  host.setAttribute("data-tokimu-asset-viewer", "caller-owned-value");
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  session.dispose();
+  session.dispose();
+  assert.equal(host.getAttribute("data-tokimu-asset-viewer"), "caller-owned-value");
+  assert.equal(host.children.length, 0);
+});
+
+test("failed surface initialization releases the host and removes its canvas", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: async () => {
+      throw new Error("forced-provider-failure");
+    },
+  });
+
+  await assert.rejects(() => session.initialize(), /forced-provider-failure/);
+  assert.equal(session.observe().state, "disposed");
+  assert.equal(host.children.length, 0);
+  assert.equal(host.getAttribute("data-tokimu-asset-viewer"), null);
+
+  const successor = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("successor") });
+  successor.dispose();
+});
+
+test("a failed successor load preserves the last committed content observation", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: async (canvas, sessionScope) => {
+      const surface = await surfaceFactory("surface")(canvas, sessionScope);
+      const loadGlb = surface.loadGlb;
+      return {
+        ...surface,
+        loadGlb: (fileName, bytes) => {
+          if (bytes[0] === 0xff) throw new Error("forced-load-failure");
+          loadGlb(fileName, bytes);
+          return `committed:${fileName}:${bytes.length}`;
+        },
+        loadSvg: (fileName, bytes) => {
+          surface.loadSvg(fileName, bytes);
+          return `svg:${fileName}:${bytes.length}`;
+        },
+        unload: () => {
+          surface.unload();
+          return "empty";
+        },
+      };
+    },
+  });
+  await session.initialize();
+
+  const committed = await session.load({
+    fileName: "box.glb",
+    format: "glb",
+    bytes: new Uint8Array([1, 2, 3]),
+  });
+  assert.equal(committed, "committed:box.glb:3");
+  await assert.rejects(
+    () => session.load({ fileName: "bad.glb", format: "glb", bytes: new Uint8Array([0xff]) }),
+    /forced-load-failure/,
+  );
+  assert.equal(session.observe().content, committed);
+  const svgCommitted = await session.load({
+    fileName: "shape.svg",
+    format: "svg",
+    bytes: new Uint8Array([60, 115, 118, 103, 62]),
+  });
+  assert.equal(svgCommitted, "svg:shape.svg:5");
+  assert.equal(session.observe().content, svgCommitted);
+  assert.equal(await session.unload(), "empty");
+  assert.equal(session.observe().content, null);
+  session.dispose();
+});
+
+test("pointer focus and capture stay canvas-local and listeners are removed on disposal", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  const canvas = host.children[0];
+
+  assert.equal(canvas.tabIndex, 0);
+  assert.equal(canvas.listenerCount(), 3);
+  canvas.dispatch("pointerdown", { pointerId: 7 });
+  assert.equal(canvas.focused, true);
+  assert.equal(canvas.hasPointerCapture(7), true);
+  canvas.dispatch("pointerup", { pointerId: 7 });
+  assert.equal(canvas.hasPointerCapture(7), false);
+  assert.deepEqual(session.observe().input, {
+    focusRequests: 1,
+    pointerCaptures: 1,
+    pointerReleases: 1,
+    activePointerCaptures: 0,
+  });
+  assert.deepEqual(session.observe().capabilities, {
+    formats: ["svg", "glb"],
+    load: true,
+    replace: true,
+    unload: true,
+    resizeDpi: true,
+    canvasFocusPointerCapture: true,
+    manifest: true,
+    targetIds: true,
+    picking: true,
+    pngCapture: false,
+    console: false,
+  });
+
+  session.dispose();
+  assert.equal(canvas.listenerCount(), 0);
+});
+
+test("pointer picking resolves through the current manifest target", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+
+  const result = session.pick({ x: 160, y: 90 });
+  assert.equal(result.target.id, session.getManifest().targets[0].id);
+  assert.equal(result.observation.targetId, result.target.id);
+  assert.equal(session.observe().selectedTargetId, result.target.id);
+
+  host.children[0].dispatch("pointerup", { pointerId: 8, offsetX: 160, offsetY: 90 });
+  assert.equal(session.observe().selectedTargetId, result.target.id);
+});
+
+test("repeated replacements retain bounded logical accounting and isolate sessions", async () => {
+  const first = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: async (canvas, sessionScope) => {
+      const surface = await surfaceFactory("first")(canvas, sessionScope);
+      const loadGlb = surface.loadGlb;
+      return {
+        ...surface,
+        loadGlb: (fileName, bytes) => {
+          if (bytes[0] === 0xff) throw new Error(`forced:${fileName}`);
+          return loadGlb(fileName, bytes);
+        },
+      };
+    },
+  });
+  const second = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("second"),
+  });
+  await first.initialize();
+  await second.initialize();
+
+  for (let index = 0; index < 27; index += 1) {
+    const shouldFail = index % 6 === 0;
+    const request = {
+      fileName: `candidate-${index}.glb`,
+      format: "glb",
+      bytes: new Uint8Array([shouldFail ? 0xff : index]),
+    };
+    if (shouldFail) {
+      const prior = first.observe().content;
+      await assert.rejects(() => first.load(request), /forced/);
+      assert.equal(first.observe().content, prior);
+    } else {
+      await first.load(request);
+    }
+    if (index % 9 === 8) await first.unload();
+  }
+
+  assert.deepEqual(first.observe().lifecycle, {
+    loadAttempts: 27,
+    loadsCommitted: 22,
+    loadsFailed: 5,
+    unloadsCommitted: 3,
+  });
+  assert.deepEqual(second.observe().lifecycle, {
+    loadAttempts: 0,
+    loadsCommitted: 0,
+    loadsFailed: 0,
+    unloadsCommitted: 0,
+  });
+  assert.equal(second.observe().content, null);
+  first.dispose();
+  second.dispose();
+});
+
+test("manifest target resolution rejects foreign, stale, unknown, and ambiguous identity", async () => {
+  const first = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("first"),
+  });
+  const second = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("second"),
+  });
+  await first.initialize();
+  await second.initialize();
+  await first.load({ fileName: "first.svg", format: "svg", bytes: new Uint8Array([1]) });
+  await second.load({ fileName: "second.svg", format: "svg", bytes: new Uint8Array([2]) });
+
+  const firstTarget = first.getManifest().targets[0];
+  const secondTarget = second.getManifest().targets[0];
+  assert.equal(first.resolveTarget(firstTarget.id), firstTarget);
+  assert.throws(
+    () => first.resolveTarget(secondTarget.id),
+    /asset-viewer-target-foreign-session/,
+  );
+  assert.throws(
+    () => first.resolveTarget(firstTarget.id.replace("svg/record/0", "svg/record/99")),
+    /asset-viewer-target-unknown/,
+  );
+
+  await first.load({ fileName: "replacement.svg", format: "svg", bytes: new Uint8Array([3]) });
+  assert.throws(() => first.resolveTarget(firstTarget.id), /asset-viewer-target-stale-revision/);
+  await first.unload();
+  assert.equal(first.getManifest().targets.length, 0);
+  assert.equal(first.getManifest().presentationStatus, "unavailable");
+
+  first.dispose();
+  second.dispose();
+});
+
+test("source-name lookup rejects ambiguity instead of selecting by order", async () => {
+  const session = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: async (canvas, sessionScope) => ({
+      observe: () => `ambiguous:${canvas.width}x${canvas.height}`,
+      manifest: () => JSON.stringify(manifestContract(sessionScope, 1, [
+        target(sessionScope, 1, "svg/record/0", "duplicate"),
+        target(sessionScope, 1, "svg/record/1", "duplicate"),
+      ])),
+      resize: () => {},
+      dispose: () => {},
+      loadGlb: () => "unused",
+      loadSvg: () => "unused",
+      unload: () => "unused",
+    }),
+  });
+  await session.initialize();
+  assert.throws(
+    () => session.resolveTarget({ sourceName: "duplicate" }),
+    /asset-viewer-target-source-name-ambiguous:duplicate;matches=2/,
+  );
+  assert.throws(
+    () => session.resolveTarget({ sourceName: "missing" }),
+    /asset-viewer-target-source-name-unknown:missing/,
+  );
+  session.dispose();
+});

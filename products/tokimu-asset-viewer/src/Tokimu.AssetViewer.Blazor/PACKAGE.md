@@ -1,0 +1,17 @@
+# Tokimu.AssetViewer.Blazor Preview
+
+This prerelease package delivers a version-matched browser module through
+Blazor static web assets.
+
+It now contains the first MVP 1 host-element lifecycle proof plus a real
+caller-element-scoped Tokimu WebGPU surface, including protocol agreement,
+exclusive host ownership, independent sessions, resize coordination,
+deterministic disposal, and a provisional Blazor component over that exact
+session. The surface accepts bounded, explicitly incubating SVG opaque-fill and
+single-static-primitive GLB profiles and replaces or unloads them through the
+ADR-0018 resource-set transaction. It now exposes an explicitly provisional,
+session/revision-scoped presentation manifest and exact/unique-name target
+lookup for those profiles. This is not general asset, model, durable identity,
+or cross-version manifest authority. Picking, PNG capture, and a compatibility
+guarantee remain gated by the
+[Asset Viewer campaign](https://github.com/Arakendo/Tokimu/tree/main/docs/Plans/Asset-Viewer).

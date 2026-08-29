@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active sustained-consumer plan; MVP 0 boundary and readiness audit is the start gate |
+| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 manifest slice complete |
 | Opened | 2026-08-29 |
 | Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
 | Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
@@ -551,31 +551,31 @@ Authorized by this plan. No stable API or package is created in this MVP.
 
 ### Deliverables
 
-- [ ] Inventory the exact reusable pieces in the asset workbench,
+- [x] Inventory the exact reusable pieces in the asset workbench,
       presentation workbench, browser console, and WebGPU renderer.
-- [ ] Record a format-by-operation matrix for inspect, prepare, render,
+- [x] Record a format-by-operation matrix for inspect, prepare, render,
       enumerate, select, override, and capture, including complete/partial/
       unavailable presentation status.
-- [ ] Freeze one simple 2D witness and one simple 3D witness with permitted
+- [x] Freeze one simple 2D witness and one simple 3D witness with permitted
       redistribution and bounded expected observations.
-- [ ] Compare Blazor Web App interactive-server, interactive-WebAssembly, and
+- [x] Compare Blazor Web App interactive-server, interactive-WebAssembly, and
       standalone WebAssembly hosting implications without selecting semantics
       from a hosting model.
-- [ ] Prototype NuGet static-web-asset layout and version handshake on paper or
+- [x] Prototype NuGet static-web-asset layout and version handshake on paper or
       in a packaging-only spike.
-- [ ] Decide the first PNG transport shape for small thumbnails and larger
+- [x] Decide the first PNG transport shape for small thumbnails and larger
       captures without base64-by-default.
-- [ ] Record every request that is blocked by Gates A through F.
-- [ ] Add deterministic acceptance reports for the selected witnesses.
+- [x] Record every request that is blocked by Gates A through F.
+- [x] Add deterministic acceptance reports for the selected witnesses.
 
 ### Acceptance criteria
 
-- [ ] No source-format semantics are duplicated in C# or TypeScript.
-- [ ] Browser PNG and headless/server PNG claims are separated.
-- [ ] The first public-looking manifest remains explicitly provisional.
-- [ ] The plan names the minimum reusable code to extract and the code that
+- [x] No source-format semantics are duplicated in C# or TypeScript.
+- [x] Browser PNG and headless/server PNG claims are separated.
+- [x] The first public-looking manifest remains explicitly provisional.
+- [x] The plan names the minimum reusable code to extract and the code that
       must remain corpus-local.
-- [ ] Every later MVP is either ready or has a concrete unmet start gate.
+- [x] Every later MVP is either ready or has a concrete unmet start gate.
 
 ## MVP 1: Embeddable Browser Viewer Session
 
@@ -586,24 +586,42 @@ or explicitly incubating contracts without choosing a canonical asset model.
 
 ### Deliverables
 
-- [ ] Extract a corpus-private viewer session from the current monolithic asset
+- [x] Prove the refined host-element session prerequisite: protocol mismatch
+      rejects before host mutation, duplicate ownership rejects, independent
+      hosts coexist, and idempotent disposal releases/restores host ownership.
+- [x] Add the provisional Blazor wrapper over that exact browser session with
+      ready/failure callbacks, protocol validation, observation, and async
+      disposal; no asset or renderer authority is claimed yet.
+- [x] Bind a caller-owned canvas to the existing Tokimu browser WebGPU backend,
+      package the generated WASM bindings, and retain a diagnostic triangle as
+      surface/lifetime evidence rather than an asset preview.
+- [x] Prove two independent surface owners, initialization-failure cleanup,
+      idempotent disposal, and DPI-aware resize coordination at the browser
+      adapter boundary.
+- [x] Extract a corpus-private viewer session from the current monolithic asset
       workbench UI.
-- [ ] Mount the viewer into a caller-supplied element without owning the page.
-- [ ] Support two independent viewer instances on one page.
-- [ ] Load, replace, and unload the selected 2D and 3D witnesses.
-- [ ] Implement resize/DPI observation, focus, pointer capture, and disposal.
-- [ ] Preserve last-known-good presentation across failed replacement using the
-      applicable ADR-0018 lifecycle.
-- [ ] Return explicit readiness, capability, and terminal observations.
+- [x] Mount the viewer into a caller-supplied element without owning the page.
+- [x] Support two independent viewer instances on one page at the browser
+      adapter boundary; live WebGPU lifecycle and pixel confirmation passed.
+- [x] Implement bounded load, replace, and unload paths for the selected SVG
+      and GLB profiles; live pixel and structural pressure passed.
+- [x] Implement resize/DPI observation, focus, pointer capture, and disposal.
+- [x] Preserve last-known-good content observation across failed replacement
+      and use the applicable ADR-0018 lifecycle.
+- [x] Return explicit readiness, capability, and terminal observations; the
+      package-only Edge witness also recorded six balanced focus/capture/
+      release cycles with no active capture left behind.
 
 ### Acceptance criteria
 
-- [ ] Mounting and disposal do not leak global event handlers or provider
+- [x] Mounting and disposal do not leak global event handlers or provider
       authority.
-- [ ] One session cannot resolve another session's target IDs or commands.
-- [ ] A malformed successor leaves the current asset usable.
-- [ ] Repeated load/unload remains bounded in logical resource observations.
-- [ ] C# and TypeScript do not own provider-native objects.
+- [x] MVP 1 exposes no target-ID or command-resolution surface, so one session
+      cannot resolve another session's identities; positive target isolation
+      remains an MVP 2 requirement once target IDs exist.
+- [x] A malformed successor leaves the current asset usable.
+- [x] Repeated load/unload remains bounded in logical resource observations.
+- [x] C# and TypeScript do not own provider-native objects.
 
 ## MVP 2: Manifest, Picking, Controls, And Presentation Overrides
 
@@ -615,12 +633,12 @@ parked at Gate A.
 
 ### Deliverables
 
-- [ ] Emit a versioned viewer manifest with target identity, optional source
+- [x] Emit a versioned viewer manifest with target identity, optional source
       name, kind, bounds, hierarchy facts where known, and capability flags.
-- [ ] Add target lookup and deterministic unknown/ambiguous diagnostics.
+- [x] Add target lookup and deterministic unknown/ambiguous diagnostics.
 - [ ] Present safe partially lowered results with a persistent warning and
       target-scoped omitted/deferred facts.
-- [ ] Add pointer picking and selection observations without parsing source
+- [x] Add pointer picking and selection observations without parsing source
       data in TypeScript.
 - [ ] Add 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset controls.
 - [ ] Add tint, visibility, selection, hover, hotspot, and reset through the
@@ -632,9 +650,9 @@ parked at Gate A.
 
 ### Acceptance criteria
 
-- [ ] Authors can enumerate available items and address one without knowing the
+- [x] Authors can enumerate available items and address one without knowing the
       source grammar.
-- [ ] Selection by pointer and by ID names the same target.
+- [x] Selection by pointer and by ID names the same target.
 - [ ] Two items sharing source material may receive independent overrides.
 - [ ] Clearing one layer preserves independently owned hotspot/warning state.
 - [ ] Unsupported effects reject visibly rather than falling back.
@@ -728,12 +746,12 @@ asset model.
 
 ### Acceptance criteria
 
-- [ ] The clean consumer references only the NuGet package and ordinary .NET
+- [x] The clean consumer references only the NuGet package and ordinary .NET
       dependencies.
-- [ ] Static assets resolve under a non-root base path.
-- [ ] Package and runtime versions cannot drift silently.
+- [x] Static assets resolve under a non-root base path.
+- [x] Package and runtime versions cannot drift silently.
 - [ ] Multiple components have isolated sessions and deterministic disposal.
-- [ ] The package contains no corpus fixtures or source-format parsing in C#.
+- [x] The package contains no corpus fixtures or source-format parsing in C#.
 
 ## MVP 6: Handoff-Ready ASP.NET / Blazor Integration Sample
 
