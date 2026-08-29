@@ -109,6 +109,17 @@
     public ValueTask<string> PanViewAsync(double horizontal, double vertical) =>
         InvokeViewAsync("panView", horizontal, vertical);
 
+    public async ValueTask<AssetViewerCameraObservation> ObserveCameraAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<AssetViewerCameraObservation>("observeCamera");
+    }
+
     public ValueTask<string> ZoomViewAsync(double factor) =>
         InvokeViewAsync("zoomView", factor);
 

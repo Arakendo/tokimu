@@ -70,6 +70,21 @@ public sealed record AssetViewerConsoleObservation(
     [property: JsonPropertyName("history")] int History,
     [property: JsonPropertyName("truncations")] int Truncations);
 
+/// <summary>
+/// Read-only current viewer-camera profile. This does not expose a renderer or
+/// provider camera handle.
+/// </summary>
+public sealed record AssetViewerCameraObservation(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("contentRevision")] long ContentRevision,
+    [property: JsonPropertyName("mode")] string Mode,
+    [property: JsonPropertyName("center")] IReadOnlyList<double> Center,
+    [property: JsonPropertyName("zoom")] double? Zoom,
+    [property: JsonPropertyName("distance")] double? Distance,
+    [property: JsonPropertyName("yaw")] double? Yaw,
+    [property: JsonPropertyName("pitch")] double? Pitch,
+    [property: JsonPropertyName("authority")] string Authority);
+
 public enum AssetViewerPresentationLayer
 {
     Application,

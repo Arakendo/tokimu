@@ -160,6 +160,23 @@ function surfaceFactory(label) {
     };
     return {
       observe: () => `${label}:${canvas.width}x${canvas.height}`,
+      cameraObservation: () => JSON.stringify(sourceFormat === "glb" ? {
+        kind: "tokimu-asset-viewer-camera",
+        contentRevision: revision,
+        mode: "3d",
+        center: [0, 0, 0],
+        distance: 3,
+        yaw: 0.5,
+        pitch: 0.25,
+        authority: "mvp3-read-only-current-view-profile-not-provider-camera-handle",
+      } : {
+        kind: "tokimu-asset-viewer-camera",
+        contentRevision: revision,
+        mode: "2d",
+        center: [0, 0],
+        zoom: 1,
+        authority: "mvp3-read-only-current-view-profile-not-provider-camera-handle",
+      }),
       manifest: () => JSON.stringify(manifestContract(sessionScope, revision, targets, sourceFormat)),
       pick: (x, y) => JSON.stringify({
         kind: "tokimu-asset-viewer-pick",
@@ -647,7 +664,8 @@ test("bounded console reuses manifest, view, and presentation operations", async
   assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
   assert.match(session.executeConsoleCommand(`ITEM ${targetId}`), /"kind": "vector-record"/);
   assert.equal(session.executeConsoleCommand("SELECTION"), "selection=none");
-  assert.match(session.executeConsoleCommand("CAMERA"), /camera=initial-fit/);
+  assert.match(session.executeConsoleCommand("CAMERA"), /"mode": "2d"/);
+  assert.deepEqual(session.observeCamera().center, [0, 0]);
   assert.match(session.executeConsoleCommand("FIT"), /:fit$/);
   assert.match(session.executeConsoleCommand(`SELECT ${targetId}`), /:emphasis:.*:selected$/);
   assert.equal(session.observe().selectedTargetId, targetId);

@@ -152,6 +152,15 @@
       if (!consoleItem.includes(svgResolvedTarget.id) || !consoleSelection.includes(svgResolvedTarget.id)) {
         throw new Error("console-item-or-selection-mismatch");
       }
+      const consoleCamera = first.executeConsoleCommand("CAMERA");
+      const svgInitialCamera = first.observeCamera();
+      if (
+        !consoleCamera.includes('"mode": "2d"') ||
+        svgInitialCamera.mode !== "2d" ||
+        svgInitialCamera.contentRevision !== svgManifest.contentRevision
+      ) {
+        throw new Error("svg-camera-observation-mismatch");
+      }
       const consoleInput = document.querySelector("#first .tokimu-asset-viewer-console-input");
       consoleInput.value = "STATUS";
       consoleInput.dispatchEvent(new KeyboardEvent("keydown", {
@@ -227,7 +236,21 @@
       const glbOrbitObservation = second.orbitView(0.2, -0.1);
       const glbPanObservation = second.panView(0.05, -0.03);
       const glbZoomObservation = second.zoomView(1.2);
+      const glbChangedCamera = second.observeCamera();
+      if (
+        glbChangedCamera.mode !== "3d" ||
+        glbChangedCamera.contentRevision !== glbManifest.contentRevision ||
+        !Number.isFinite(glbChangedCamera.distance) ||
+        !Number.isFinite(glbChangedCamera.yaw) ||
+        !Number.isFinite(glbChangedCamera.pitch)
+      ) {
+        throw new Error("glb-camera-observation-mismatch");
+      }
       const glbResetObservation = second.resetView();
+      const glbResetCamera = second.observeCamera();
+      if (glbResetCamera.yaw === glbChangedCamera.yaw) {
+        throw new Error("glb-camera-reset-not-observed");
+      }
       if (second.getManifest() !== glbManifest) {
         throw new Error("glb-view-controls-changed-manifest");
       }
@@ -340,6 +363,8 @@
         consoleItems,
         consoleItem,
         consoleSelection,
+        consoleCamera,
+        svgInitialCamera,
         consoleBounded,
         unknownConsoleRejection,
         consoleClosed,
@@ -355,7 +380,9 @@
         glbOrbitObservation,
         glbPanObservation,
         glbZoomObservation,
+        glbChangedCamera,
         glbResetObservation,
+        glbResetCamera,
         foreignTargetRejection,
         pressureObservation,
         pressureFailureCount: pressureFailures.length,

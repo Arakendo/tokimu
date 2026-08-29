@@ -36,6 +36,9 @@ These are product-adapter bounds, not general Tokimu console semantics.
 - package-only Edge/WebGPU run `38092-1788031592900471900` completed through
   the external terminal observer with reason
   `asset-viewer-package-non-root-host-with-bounded-console`.
+- Edge/WebGPU run `48712-1788031886833067100` completed after the read-only
+  `CAMERA` refinement, observing finite current 2D and 3D view profiles and a
+  3D reset transition.
 
 The live witness opened the console, compared `ITEMS` with all four SVG
 manifest targets, resolved `ITEM` and `SELECTION`, selected through the ordinary
@@ -57,9 +60,14 @@ resulting transcript before terminal success. The consumer declares
 console-only logging; it does not require authority to write the Windows Event
 Log.
 
+`CAMERA` and the matching TypeScript/C# observation now report the current
+product-owned view profile: content revision, mode, center, and the applicable
+2D zoom or 3D distance/yaw/pitch values. The observation explicitly excludes
+provider camera handles and adds no camera mutation authority.
+
 ## Remaining Gate
 
-Exact camera-state reporting, target-specific fit, interop/host diagnostic
-injection, and richer diagnostic source integration remain open. Unsupported
-parts reject rather than fabricating observations. No stable general console
-abstraction is admitted by this slice.
+Target-specific fit, interop/host diagnostic injection, and richer diagnostic
+source integration remain open. Unsupported parts reject rather than
+fabricating observations. No stable general console abstraction is admitted by
+this slice.

@@ -277,6 +277,13 @@ class AssetViewerSession {
     return this.#commitView("panView", horizontal, vertical);
   }
 
+  observeCamera() {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-observe-camera-from-${this.#state}`);
+    }
+    return deepFreeze(JSON.parse(this.#surface.cameraObservation()));
+  }
+
   zoomView(factor) {
     return this.#commitView("zoomView", factor);
   }
@@ -418,7 +425,7 @@ class AssetViewerSession {
             : JSON.stringify(this.resolveTarget(this.#selectedTargetId), null, 2);
           break;
         case "CAMERA":
-          output = this.#viewObservation ?? "camera=initial-fit; exact-camera-observation=unavailable";
+          output = JSON.stringify(this.observeCamera(), null, 2);
           break;
         case "DIAGNOSTICS": {
           const filter = arguments_.join(" ").toLowerCase();

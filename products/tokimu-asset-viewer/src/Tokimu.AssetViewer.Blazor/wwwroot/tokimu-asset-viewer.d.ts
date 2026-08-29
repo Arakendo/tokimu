@@ -110,6 +110,21 @@ export type AssetViewerPickResult = Readonly<{
   observation: AssetViewerPickObservation;
 }>;
 
+export type AssetViewerCameraObservation = Readonly<{
+  kind: "tokimu-asset-viewer-camera";
+  contentRevision: number;
+  authority: "mvp3-read-only-current-view-profile-not-provider-camera-handle";
+} & (
+  | Readonly<{ mode: "2d"; center: readonly [number, number]; zoom: number }>
+  | Readonly<{
+      mode: "3d";
+      center: readonly [number, number, number];
+      distance: number;
+      yaw: number;
+      pitch: number;
+    }>
+)>;
+
 export type AssetViewerSessionOptions = {
   expectedProtocolVersion?: string;
   canvasClass?: string;
@@ -123,6 +138,7 @@ export interface AssetViewerSession {
   getManifest(): AssetViewerManifest;
   resolveTarget(query: AssetViewerTargetQuery): AssetViewerManifestTarget;
   pick(request: AssetViewerPickRequest): AssetViewerPickResult;
+  observeCamera(): AssetViewerCameraObservation;
   panView(horizontal: number, vertical: number): string;
   zoomView(factor: number): string;
   orbitView(yawDelta: number, pitchDelta: number): string;

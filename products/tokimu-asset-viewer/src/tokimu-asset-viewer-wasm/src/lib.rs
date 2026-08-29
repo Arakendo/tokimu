@@ -42,6 +42,9 @@ const MANIFEST_SCHEMA_VERSION: &str = "tokimu-asset-viewer-manifest-mvp2-v1";
 #[cfg(any(target_arch = "wasm32", test))]
 const MANIFEST_AUTHORITY: &str =
     "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
+#[cfg(any(target_arch = "wasm32", test))]
+const CAMERA_OBSERVATION_AUTHORITY: &str =
+    "mvp3-read-only-current-view-profile-not-provider-camera-handle";
 
 #[cfg(target_arch = "wasm32")]
 const MESH: MeshHandle = MeshHandle(1);
@@ -71,6 +74,59 @@ enum SurfaceCameraProfile {
         yaw: f32,
         pitch: f32,
     },
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(tag = "mode")]
+enum ViewerCameraState {
+    #[serde(rename = "2d")]
+    Flat { center: [f32; 2], zoom: f32 },
+    #[serde(rename = "3d")]
+    RigidModel {
+        center: [f32; 3],
+        distance: f32,
+        yaw: f32,
+        pitch: f32,
+    },
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewerCameraObservation {
+    kind: &'static str,
+    content_revision: u64,
+    #[serde(flatten)]
+    state: ViewerCameraState,
+    authority: &'static str,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn camera_observation(
+    profile: SurfaceCameraProfile,
+    content_revision: u64,
+) -> ViewerCameraObservation {
+    let state = match profile {
+        SurfaceCameraProfile::Flat { center, zoom } => ViewerCameraState::Flat { center, zoom },
+        SurfaceCameraProfile::RigidModel {
+            center,
+            distance,
+            yaw,
+            pitch,
+        } => ViewerCameraState::RigidModel {
+            center,
+            distance,
+            yaw,
+            pitch,
+        },
+    };
+    ViewerCameraObservation {
+        kind: "tokimu-asset-viewer-camera",
+        content_revision,
+        state,
+        authority: CAMERA_OBSERVATION_AUTHORITY,
+    }
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -258,6 +314,15 @@ impl AssetViewerSurface {
     pub fn manifest(&self) -> Result<String, JsValue> {
         serde_json::to_string(&self.manifest)
             .map_err(|error| JsValue::from_str(&format!("asset-viewer-manifest-encode:{error}")))
+    }
+
+    #[wasm_bindgen(js_name = cameraObservation)]
+    pub fn camera_observation(&self) -> Result<String, JsValue> {
+        serde_json::to_string(&camera_observation(
+            self.camera_profile,
+            self.manifest.content_revision,
+        ))
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-camera-encode:{error}")))
     }
 
     #[wasm_bindgen(js_name = pick)]
@@ -1532,11 +1597,11 @@ fn transform_direction(matrix: TransformMatrix, direction: [f32; 3]) -> [f32; 3]
 #[cfg(test)]
 mod tests {
     use super::{
-        bounded_source_name, camera_for_profile, is_rigid_affine_transform,
+        bounded_source_name, camera_for_profile, camera_observation, is_rigid_affine_transform,
         opaque_model_render_state, presentation_target_id, transform_direction, transform_point,
         SurfaceCameraProfile, ViewerManifest, ViewerManifestSource, ViewerManifestTarget,
-        ViewerSourceSpan, ViewerTargetBounds, MANIFEST_AUTHORITY, MANIFEST_SCHEMA_VERSION,
-        SURFACE_AUTHORITY,
+        ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY, MANIFEST_AUTHORITY,
+        MANIFEST_SCHEMA_VERSION, SURFACE_AUTHORITY,
     };
     use presentation_control::PresentationTargetKind;
     use tokimu::{BlendMode, Camera, CullMode, DepthTest};
@@ -1639,5 +1704,24 @@ mod tests {
         assert_ne!(wide.projection, Camera::default().projection);
         assert_ne!(wide.projection, square.projection);
         assert_eq!(wide.view, square.view);
+    }
+
+    #[test]
+    fn camera_observation_reports_current_profile_without_provider_identity() {
+        let observation = camera_observation(
+            SurfaceCameraProfile::RigidModel {
+                center: [1.0, 2.0, 3.0],
+                distance: 4.0,
+                yaw: 0.5,
+                pitch: -0.25,
+            },
+            7,
+        );
+        let encoded = serde_json::to_string(&observation).unwrap();
+        assert!(encoded.contains("\"mode\":\"3d\""));
+        assert!(encoded.contains("\"contentRevision\":7"));
+        assert!(encoded.contains("\"center\":[1.0,2.0,3.0]"));
+        assert!(encoded.contains(CAMERA_OBSERVATION_AUTHORITY));
+        assert!(!encoded.contains("CameraHandle"));
     }
 }
