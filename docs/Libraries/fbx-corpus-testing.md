@@ -9,6 +9,18 @@ The incubating `fbx-corpus` library performs bounded ASCII and binary record
 decoding, source-scene connection resolution, and selected static geometry
 lowering. It is not an admitted Tokimu FBX capability.
 
+Asset Viewer pressure now has a pinned four-file readiness matrix. Three
+distinct modern fixtures reach finite, non-degenerate static triangles:
+`maya_cube_7500_ascii.fbx` (1 mesh, 12 triangles),
+`max_edge_visibility_7500_ascii.fbx` (2 meshes, 48 triangles), and
+`blender_suzanne_multimaterial_7400_binary.fbx` (1 mesh, 968 triangles).
+Their material assignments and source edge visibility remain retained source
+evidence and are not claimed as rendered. `maya_cube_6100_ascii.fbx` remains a
+source-record-only witness because its legacy named `Connect` graph is
+explicitly unresolved; it must not appear as a static preview success. This
+matrix is corpus-private readiness evidence, not a provider-neutral model or
+mesh contract.
+
 Unlike SVG and glTF, FBX does not appear to have a public standards-owned
 conformance suite with stable expected results. The first work is therefore to
 verify and assemble a lawful, reproducible engineering corpus from independent

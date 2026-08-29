@@ -917,6 +917,18 @@ open, but it must not be described as proving cross-format replacement.
       corpora strengthen the exact importer-owned source-to-prepared evidence
       required by this consumer. Resume product wiring only from demonstrated
       corpus operations; do not recreate source interpretation in the viewer.
+- [x] FBX corpus pressure identifies three distinct static-triangle-ready
+      fixtures for later consumer wiring: Maya 7500 cube (12 triangles), 3ds
+      Max edge-visibility source (48 triangles), and Blender Suzanne
+      multi-material source (968 triangles). Materials and edges remain
+      unrendered source facts. The Maya 6100 ASCII fixture is source-only and
+      must be removed from the preview-success picker.
+- [~] CGM corpus pressure inspected nine selected paint/colour controls and
+      found three narrow fill-ready item identities, all within `INTSTL01`.
+      This supports one honest partial CGM preview with several manifest items,
+      not the requested several-file CGM sample set. Broadening paint, edge,
+      default, or clipping meaning remains outside the consumer and must be
+      earned in the CGM corpus first.
 
 ## MVP 8: Hardening, Admission, And Release Decision
 

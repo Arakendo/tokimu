@@ -247,6 +247,19 @@ generic clipped-path bounds, while explicitly excluding its visible-edge and
 cell-array semantics. These controls are intentionally not a combined CGM
 render result and do not change the normal source-to-vector CGM artifacts.
 
+Asset Viewer pressure now has an explicit corpus-side readiness inventory. A
+bounded nine-file selection covering `INTSTL01` through `INTSTL06`, both
+`COLRMD` controls, and `COLVAL01` yields exactly three candidates under the
+narrow profile `closed + explicit solid + explicit hidden edge + explicitly
+resolvable colour + no clip`. All three are separate primitives in
+`INTSTL01` (source elements 42, 45, and 48) and produce 34 finite,
+non-degenerate generic fill triangles in total. `COLRMD02` is deliberately
+excluded because its one-component direct-colour records are not an explicitly
+resolvable RGB value under the alternating source colour modes. The remaining
+controls fall outside the profile. This is enough to exercise several item
+identities from one honest CGM source, but it is not evidence for several
+presentable CGM files and does not admit CGM mesh or edge realization.
+
 A corpus-private scan of all 353 pinned upstream CGM files found no
 successfully inspected primitive that simultaneously carries closed geometry,
 explicit solid fill, an explicitly resolvable colour, explicit hidden edge,

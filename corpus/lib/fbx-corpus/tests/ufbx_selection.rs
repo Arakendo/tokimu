@@ -9,7 +9,7 @@ use fbx_corpus::{
     resolve_animations, resolve_material_slots, resolve_materials, resolve_morphs,
     resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms, skeleton_json,
     skinning_json, source_records_json, FbxError, FbxLimits, FbxProperty, FbxRecord,
-    GLTF_TRANSFORM_COMPARISON_PROFILE, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
+    FbxRecordDocument, GLTF_TRANSFORM_COMPARISON_PROFILE, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
     STATIC_OBSERVATION_COMPARISON_SCHEMA,
 };
 
@@ -212,6 +212,65 @@ fn decodes_selected_maya_6100_ascii_records_without_claiming_legacy_name_graph()
         fbx_corpus::FbxError::SourceGraph { reason, .. }
             if reason.contains("unsupported connection record `Connect`")
     ));
+}
+
+#[test]
+fn asset_viewer_sample_matrix_separates_static_triangle_readiness_from_source_only_fbx() {
+    let legacy =
+        decode_ascii_fbx_file(fixture("maya_cube_6100_ascii.fbx"), FbxLimits::default()).unwrap();
+    assert!(matches!(
+        resolve_source_scene(&legacy),
+        Err(FbxError::SourceGraph { reason, .. })
+            if reason.contains("unsupported connection record `Connect`")
+    ));
+
+    let mut observations = Vec::new();
+    for file_name in [
+        "maya_cube_7500_ascii.fbx",
+        "max_edge_visibility_7500_ascii.fbx",
+    ] {
+        let document = decode_ascii_fbx_file(fixture(file_name), FbxLimits::default()).unwrap();
+        observations.push(observe_static_triangle_readiness(file_name, &document));
+    }
+    let suzanne_file = "blender_suzanne_multimaterial_7400_binary.fbx";
+    let suzanne = decode_binary_fbx_file(fixture(suzanne_file), FbxLimits::default()).unwrap();
+    observations.push(observe_static_triangle_readiness(suzanne_file, &suzanne));
+
+    assert_eq!(observations[0], ("maya_cube_7500_ascii.fbx", 1, 12));
+    assert_eq!(observations[1].0, "max_edge_visibility_7500_ascii.fbx");
+    assert_eq!(observations[1].1, 2);
+    assert_eq!(
+        observations[2].0,
+        "blender_suzanne_multimaterial_7400_binary.fbx"
+    );
+    assert_eq!(observations[2].1, 1);
+    println!(
+        "FBX Asset Viewer pressure: selected=4; static-triangle-ready=3; source-only=1; ready={observations:?}; excluded=[maya_cube_6100_ascii:legacy-named-connection-graph-unresolved]; materials-and-edge-visibility=retained-source-not-rendered; authority=corpus-private-readiness-not-provider-neutral-model-or-mesh-contract"
+    );
+}
+
+fn observe_static_triangle_readiness(
+    file_name: &'static str,
+    document: &impl FbxRecordDocument,
+) -> (&'static str, usize, usize) {
+    let scene = resolve_source_scene(document).unwrap();
+    let geometry = lower_static_geometry(document, &scene).unwrap();
+    let mut triangles = 0usize;
+    for mesh in &geometry.meshes {
+        for triangle in &mesh.triangles {
+            let [a, b, c] = triangle.map(|index| {
+                mesh.control_points
+                    .get(index as usize)
+                    .copied()
+                    .expect("prepared triangle index must resolve within its source mesh")
+            });
+            assert!(a.into_iter().chain(b).chain(c).all(f64::is_finite));
+            assert!(triangle_area_3d(a, b, c) > f64::EPSILON);
+            triangles += 1;
+        }
+    }
+    assert!(triangles > 0);
+    (file_name, geometry.meshes.len(), triangles)
 }
 
 #[test]
@@ -1368,6 +1427,17 @@ fn skeleton_observations(
         .collect::<Vec<_>>();
     observations.sort_unstable();
     observations
+}
+
+fn triangle_area_3d(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    let cross = [
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+    ];
+    0.5 * (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt()
 }
 
 fn workspace_root() -> &'static Path {

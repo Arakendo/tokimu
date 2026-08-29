@@ -426,6 +426,98 @@ fn cgm_intstl01_explicit_no_edge_fill_control_reuses_only_generic_fill() {
 }
 
 #[test]
+fn cgm_asset_viewer_pressure_has_three_explicit_fill_candidates_and_rejects_ambiguous_colour() {
+    let fixtures = [
+        ("INTSTL01.cgm", "static10/INTSTL01.cgm"),
+        ("INTSTL02.cgm", "static10/INTSTL02.cgm"),
+        ("INTSTL03.cgm", "static10/INTSTL03.cgm"),
+        ("INTSTL04.cgm", "static10/INTSTL04.cgm"),
+        ("INTSTL05.cgm", "static10/INTSTL05.cgm"),
+        ("INTSTL06.cgm", "static10/INTSTL06.cgm"),
+        ("COLRMD01.cgm", "static10/COLRMD01.cgm"),
+        ("COLRMD02.cgm", "static10/COLRMD02.cgm"),
+        ("COLVAL01.cgm", "static10/COLVAL01.cgm"),
+    ];
+    let inspected_sources = fixtures.len();
+    let mut candidates = Vec::new();
+    let mut total_triangles = 0usize;
+
+    for (file_name, relative) in fixtures {
+        let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../third-party/fixtures/webcgm-test-suite/upstream")
+            .join(relative);
+        let inspection = inspect_binary_cgm_file(&fixture, DecodeLimits::default())
+            .unwrap_or_else(|error| panic!("{file_name} should remain inspectable: {error}"));
+        for (picture_index, picture) in inspection.pictures.iter().enumerate() {
+            for primitive in lower_picture_primitives(picture).unwrap_or_else(|error| {
+                panic!("{file_name} should remain vector-lowerable: {error}")
+            }) {
+                if primitive.topology != CgmPrimitiveTopology::Closed
+                    || primitive.presentation.fill != CgmFillIntent::SourceSolid
+                    || primitive.presentation.edge != CgmEdgeIntent::SourceHidden
+                    || primitive.controls.clip_rectangle.is_some()
+                {
+                    continue;
+                }
+                let Some(color) = primitive.state.fill_color.as_ref().and_then(|source| {
+                    primitive
+                        .state
+                        .normalize_explicit_color(&inspection.metafile, source)
+                }) else {
+                    continue;
+                };
+                let triangles =
+                    tessellate_general_fill_with_rule(&primitive.path, VectorFillRule::NonZero)
+                        .unwrap_or_else(|error| {
+                            panic!(
+                                "{file_name} element {} should use generic nonzero fill: {error}",
+                                primitive.source_element
+                            )
+                        });
+                assert!(!triangles.is_empty());
+                assert!(triangles
+                    .chunks_exact(3)
+                    .all(|triangle| crate::geometry::triangle_area(triangle) > f32::EPSILON));
+                total_triangles += triangles.len() / 3;
+                candidates.push((
+                    file_name,
+                    picture_index,
+                    primitive.source_element,
+                    color,
+                    triangles.len() / 3,
+                ));
+            }
+        }
+    }
+
+    assert_eq!(
+        candidates
+            .iter()
+            .map(|(file, _, element, _, _)| (*file, *element))
+            .collect::<Vec<_>>(),
+        vec![
+            ("INTSTL01.cgm", 42),
+            ("INTSTL01.cgm", 45),
+            ("INTSTL01.cgm", 48),
+        ],
+        "the consumer-ready control must remain an explicit source/element inventory"
+    );
+    assert_eq!(
+        candidates
+            .iter()
+            .map(|candidate| candidate.0)
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from(["INTSTL01.cgm"]),
+        "COLRMD02 one-component direct colour records remain unresolved and must not be painted"
+    );
+    assert!(total_triangles >= candidates.len() * 2);
+    println!(
+        "CGM Asset Viewer pressure: inspected-sources={inspected_sources}; ready-sources=1; candidates={}; triangles={total_triangles}; excluded=COLRMD02-one-component-direct-colour-unresolved+other-controls-outside-profile; profile=closed+explicit-solid+explicit-hidden-edge+explicit-resolvable-colour+no-clip; authority=corpus-private-inventory-not-shared-cgm-presentation-contract",
+        candidates.len()
+    );
+}
+
+#[test]
 fn cgm_clipng04_default_on_control_reuses_only_generic_rectangle_clipping() {
     let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10/CLIPNG04.cgm");
