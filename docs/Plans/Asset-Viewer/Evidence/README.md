@@ -10,3 +10,4 @@ small reviewed evidence.
 - [MVP 2 target-identity witness selection](mvp-2-target-identity-witness-selection.md)
 - [MVP 3 bounded console](mvp-3-bounded-console.md)
 - [MVP 7 bounded CGM fill presentation](mvp-7-cgm-fill-presentation.md)
+- [MVP 7 bounded FBX static presentation](mvp-7-fbx-static-presentation.md)

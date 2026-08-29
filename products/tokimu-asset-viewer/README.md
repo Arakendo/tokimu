@@ -2,8 +2,9 @@
 
 ## Status
 
-MVP 0 and MVP 1 are complete; bounded MVP 2 manifest, picking, view-control,
-and presentation-override slices are complete under the
+MVP 0 and MVP 1 are complete; bounded manifest, picking, view-control,
+presentation-override, console, and initial format-expansion slices are
+complete under the
 [Asset Viewer campaign](../../docs/Plans/Asset-Viewer/README.md).
 
 ## Product Role
@@ -43,18 +44,15 @@ control and must not be copied wholesale into this product.
 
 The first source projects are a prerelease Razor Class Library and a narrow
 Rust/WASM product adapter. MVP 0 proved static-web-asset layout and .NET/browser
-protocol agreement; the current `0.0.0-mvp1` package adds the bounded
+protocol agreement; the current `0.0.0-mvp1` package owns the bounded
 host-session lifecycle, provisional Blazor wrapper, and a real caller-canvas
-Tokimu WebGPU surface. Its diagnostic triangle proves surface composition only.
-Two Tier 2 incubating profiles can atomically load the opaque fill-only SVG
-rectangle witness and the single-primitive rigid-affine GLB Box witness through
-ADR-0018. The decoded Box parent rotation is baked into prepared positions and
-normals; scale, shear, reflection, and multiple instances remain outside the
-profile. The session reports logical replacement counts, but does not
-claim physical GPU reclamation. The product-private manifest provides
-session/revision-scoped presentation target IDs for these two profiles and an
-attributed partial-lowering warning for the textured GLB witness. It is not a
-durable asset/model contract. Current targets support set-scoped tint,
+Tokimu WebGPU surface. Incubating, explicitly bounded adapters currently show
+selected SVG, GLB, PNG, CGM, and FBX witnesses. Partial results keep omitted
+source meaning visible through plain-language warnings and structured manifest
+diagnostics. The session reports logical replacement counts, but does not claim
+physical GPU reclamation. The product-private manifest provides
+session/revision-scoped presentation target IDs; it is not a durable asset or
+model contract. Current targets support set-scoped tint,
 visibility, semantic emphasis, and reset without changing source observations;
 opacity remains explicitly unavailable pending a proven transparent ordering
 profile. Canvas-local wheel zoom, 2D middle-drag pan, 3D middle-drag orbit, and
@@ -63,8 +61,8 @@ using object-centric drag direction even though the adapter updates the camera;
 modified browser chords remain unclaimed. The active MVP 3 slice adds a
 bounded, scrollable browser console
 projection whose commands reuse manifest, view, and presentation operations;
-its full diagnostic vocabulary, history, and filtering remain incomplete. A
-general format surface and PNG capture remain unavailable.
+its full diagnostic vocabulary, history, and filtering remain incomplete.
+Arbitrary source coverage and PNG capture remain unavailable.
 
 ## Evidence Boundary
 

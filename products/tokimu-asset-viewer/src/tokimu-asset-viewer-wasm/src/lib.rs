@@ -3,6 +3,11 @@ use cgm_corpus::{
     inspect_binary_cgm, lower_primitive, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology,
     DecodeLimits as CgmDecodeLimits,
 };
+#[cfg(target_arch = "wasm32")]
+use fbx_corpus::{
+    decode_ascii_fbx, decode_binary_fbx, lower_static_geometry, resolve_source_scene,
+    FbxGeometryEvidence, FbxLimits, FbxRecordDocument, FbxSourceScene, FbxStaticMesh,
+};
 #[cfg(any(target_arch = "wasm32", test))]
 use gltf_corpus::TransformMatrix;
 #[cfg(target_arch = "wasm32")]
@@ -1295,6 +1300,240 @@ impl AssetViewerSurface {
         ))
     }
 
+    #[wasm_bindgen(js_name = loadFbx)]
+    pub fn load_fbx(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                bytes.len()
+            )));
+        }
+        let (expected_meshes, expected_triangles, binary, file_warning) = match file_name {
+            "maya_cube_7500_ascii.fbx" => (
+                1,
+                12,
+                false,
+                "This preview shows the static shape only; the file's scene organization and appearance are not shown.",
+            ),
+            "max_edge_visibility_7500_ascii.fbx" => (
+                2,
+                48,
+                false,
+                "This preview shows the static shapes only; the file's visible-edge information is not shown.",
+            ),
+            "blender_suzanne_multimaterial_7400_binary.fbx" => (
+                1,
+                968,
+                true,
+                "This preview shows the static shape only; the file's multiple material appearances are not shown.",
+            ),
+            _ => {
+                return Err(JsValue::from_str(
+                    "asset-viewer-fbx-static-triangle-profile-unavailable-for-file",
+                ));
+            }
+        };
+        let limits = FbxLimits::default();
+        let (scene, geometry) = if binary {
+            let document = decode_binary_fbx(bytes, limits)
+                .map_err(|error| JsValue::from_str(&format!("asset-viewer-fbx-decode:{error}")))?;
+            prepare_fbx_source(&document)?
+        } else {
+            let document = decode_ascii_fbx(bytes, limits)
+                .map_err(|error| JsValue::from_str(&format!("asset-viewer-fbx-decode:{error}")))?;
+            prepare_fbx_source(&document)?
+        };
+        let triangle_count = geometry
+            .meshes
+            .iter()
+            .map(|mesh| mesh.triangles.len())
+            .sum::<usize>();
+        if geometry.meshes.len() != expected_meshes || triangle_count != expected_triangles {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-fbx-selected-profile-mismatch: meshes={}; triangles={triangle_count}",
+                geometry.meshes.len()
+            )));
+        }
+        if triangle_count > MAX_TRIANGLES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-triangle-limit: actual={triangle_count}; maximum={MAX_TRIANGLES}"
+            )));
+        }
+
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let mut prepared = Vec::with_capacity(geometry.meshes.len());
+        let mut targets = Vec::with_capacity(geometry.meshes.len());
+        let mut target_ids = Vec::with_capacity(geometry.meshes.len());
+        let mut pick_targets = Vec::with_capacity(geometry.meshes.len());
+        let mut all_positions = Vec::new();
+        for mesh in &geometry.meshes {
+            let prepared_mesh = prepare_fbx_triangle_mesh(mesh)?;
+            let mesh_bounds = bounds(&prepared_mesh.positions)?;
+            let target_id = presentation_target_id(
+                self.manifest.session_scope,
+                content_revision,
+                PresentationTargetKind::MeshPrimitive,
+                &format!("fbx/geometry/{}", mesh.source_id),
+            )
+            .map_err(|error| JsValue::from_str(&error))?;
+            let (source_name, source_name_warning) = bounded_source_name(
+                &target_id,
+                (!mesh.name.is_empty()).then(|| mesh.name.clone()),
+            );
+            if source_name_warning.is_some() {
+                return Err(JsValue::from_str(
+                    "asset-viewer-fbx-selected-profile-source-name-invalid",
+                ));
+            }
+            let hierarchy_path = scene
+                .nodes
+                .iter()
+                .find(|node| node.geometry_ids.contains(&mesh.source_id))
+                .map(|node| format!("fbx/model/{}/geometry/{}", node.source_id, mesh.source_id));
+            targets.push(ViewerManifestTarget {
+                id: target_id.to_string(),
+                kind: "mesh-primitive",
+                source_name,
+                hierarchy_path,
+                source_span: None,
+                bounds: ViewerTargetBounds {
+                    min: mesh_bounds.0,
+                    max: mesh_bounds.1,
+                },
+                supported_operations: vec!["inspect", "tint", "visibility", "emphasis", "reset"],
+            });
+            all_positions.extend_from_slice(&prepared_mesh.positions);
+            pick_targets.push(PickTarget {
+                id: target_id.to_string(),
+                triangle_positions: prepared_mesh.positions.clone(),
+            });
+            target_ids.push(target_id);
+            prepared.push(prepared_mesh);
+        }
+        let (bounds_min, bounds_max) = bounds(&all_positions)?;
+        let center = Vec3::new(
+            (bounds_min[0] + bounds_max[0]) * 0.5,
+            (bounds_min[1] + bounds_max[1]) * 0.5,
+            (bounds_min[2] + bounds_max[2]) * 0.5,
+        );
+        let extent = Vec3::new(
+            bounds_max[0] - bounds_min[0],
+            bounds_max[1] - bounds_min[1],
+            bounds_max[2] - bounds_min[2],
+        );
+        let camera_profile = SurfaceCameraProfile::RigidModel {
+            center: center.to_array(),
+            distance: extent.length().max(1.0) * 1.6,
+            yaw: core::f32::consts::FRAC_PI_4,
+            pitch: (0.65_f32 / 2.0_f32.sqrt()).atan(),
+        };
+        let camera = camera_for_profile(camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-fbx-camera-basis-invalid"))?;
+        let warnings = target_ids
+            .iter()
+            .map(|target| ViewerManifestWarning {
+                code: "fbx-static-shape-preview-incomplete",
+                stage: "preparation",
+                target_id: target.to_string(),
+                message: file_warning.to_owned(),
+            })
+            .collect::<Vec<_>>();
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "fbx".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "fbx-corpus-bounded-source-to-static-triangle-evidence",
+            }),
+            presentation_status: "partial",
+            warnings,
+            targets,
+            authority: MANIFEST_AUTHORITY,
+        };
+
+        let model_pipeline = Pipeline::new("asset-viewer-mvp7-fbx", PipelineKind::LitColor3d)
+            .with_render_state(opaque_model_render_state())
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        let model_color = PresentationColor::new_unchecked(0.72, 0.78, 0.84);
+        let mut presentation_draws = Vec::with_capacity(prepared.len());
+        renderer
+            .replace_resource_set(|candidate| {
+                let pipeline = candidate.register_pipeline(&model_pipeline)?;
+                candidate.upload_camera(CAMERA, camera);
+                let mut commands = vec![RenderCommand::Clear(ClearCommand {
+                    color: Color::rgb(0.025, 0.035, 0.05),
+                })];
+                for (index, mesh) in prepared.iter().enumerate() {
+                    let handle = (index + 1) as u64;
+                    let mesh_handle = MeshHandle(handle);
+                    let material_handle = MaterialHandle(handle);
+                    candidate.upload_mesh(mesh_handle, mesh);
+                    candidate.upload_material(
+                        material_handle,
+                        &Material::new(
+                            format!("asset-viewer-mvp7-fbx-{index}"),
+                            Color::rgb(0.72, 0.78, 0.84),
+                        ),
+                    )?;
+                    let draw = DrawMeshCommand {
+                        mesh: mesh_handle,
+                        material: material_handle,
+                        pipeline,
+                        instance: Instance2d::identity(),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    };
+                    presentation_draws.push(draw);
+                    commands.push(RenderCommand::DrawMesh(draw));
+                }
+                candidate.begin_frame();
+                candidate.submit(&commands);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = camera_profile;
+        self.fit_camera_profile = camera_profile;
+        self.manifest = candidate_manifest;
+        self.pick_targets = pick_targets;
+        let mut control = PresentationControl::default();
+        let mut bindings = Vec::with_capacity(target_ids.len());
+        for (target, draw) in target_ids.into_iter().zip(presentation_draws) {
+            control
+                .register_target(
+                    target.clone(),
+                    SourcePresentation::new(model_color, 1.0, true)
+                        .map_err(|error| JsValue::from_str(&error.to_string()))?,
+                )
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            bindings.push(PresentationBinding { target, draw });
+        }
+        self.presentation = Some(ScenePresentation {
+            control,
+            bindings,
+            clear_color: Color::rgb(0.025, 0.035, 0.05),
+        });
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=fbx; status=partial; file={file_name}; source-bytes={}; meshes={}; triangles={triangle_count}; warnings={}; resource-set={resource_set:?}; authority=mvp7-selected-static-fbx-source-to-prepared-triangle-adapter",
+            bytes.len(),
+            prepared.len(),
+            self.manifest.warnings.len(),
+        ))
+    }
+
     #[wasm_bindgen(js_name = loadSvg)]
     pub fn load_svg(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
         validate_file_name(file_name)?;
@@ -1941,12 +2180,54 @@ fn prepare_triangle_mesh(
 }
 
 #[cfg(target_arch = "wasm32")]
+fn prepare_fbx_source(
+    document: &impl FbxRecordDocument,
+) -> Result<(FbxSourceScene, FbxGeometryEvidence), JsValue> {
+    let scene = resolve_source_scene(document)
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-fbx-source-scene:{error}")))?;
+    let geometry = lower_static_geometry(document, &scene)
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-fbx-geometry:{error}")))?;
+    Ok((scene, geometry))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn prepare_fbx_triangle_mesh(source: &FbxStaticMesh) -> Result<Mesh, JsValue> {
+    if source.triangles.is_empty() {
+        return Err(JsValue::from_str(
+            "asset-viewer-fbx-profile-requires-nonempty-triangles",
+        ));
+    }
+    let mut positions = Vec::with_capacity(source.triangles.len() * 3);
+    let mut normals = Vec::with_capacity(source.triangles.len() * 3);
+    for triangle in &source.triangles {
+        let [a, b, c] = triangle.map(|index| {
+            let point = source.control_points.get(index as usize).ok_or_else(|| {
+                JsValue::from_str("asset-viewer-fbx-index-outside-control-points")
+            })?;
+            let converted = [point[0] as f32, point[1] as f32, point[2] as f32];
+            converted
+                .into_iter()
+                .all(f32::is_finite)
+                .then_some(converted)
+                .ok_or_else(|| JsValue::from_str("asset-viewer-fbx-coordinate-outside-f32"))
+        });
+        let points = [a?, b?, c?];
+        let normal = normalized_cross(points[0], points[1], points[2])?;
+        positions.extend(points);
+        normals.extend([normal; 3]);
+    }
+    Ok(Mesh::new(positions, normals))
+}
+
+#[cfg(target_arch = "wasm32")]
 fn normalized_cross(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> Result<[f32; 3], JsValue> {
     let ab = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     let ac = Vec3::new(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
     let normal = ab.cross(ac).normalize_or_zero();
     if normal.length_squared() == 0.0 || !normal.is_finite() {
-        return Err(JsValue::from_str("asset-viewer-glb-degenerate-triangle"));
+        return Err(JsValue::from_str(
+            "asset-viewer-degenerate-prepared-triangle",
+        ));
     }
     Ok(normal.to_array())
 }

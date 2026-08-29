@@ -2,7 +2,7 @@ const protocolVersion = "tokimu-asset-viewer-mvp1-v1";
 const sessionsByHost = new WeakMap();
 let nextSessionScope = 1;
 const mvp1Capabilities = Object.freeze({
-  formats: Object.freeze(["svg", "glb", "png", "cgm"]),
+  formats: Object.freeze(["svg", "glb", "png", "cgm", "fbx"]),
   load: true,
   replace: true,
   unload: true,
@@ -179,7 +179,7 @@ class AssetViewerSession {
         pointerReleases: this.#pointerReleases,
         activePointerCaptures: this.#capturedPointers.size,
       }),
-      authority: "mvp7-host-webgpu-session-with-incubating-svg-glb-and-png-profiles",
+      authority: "mvp7-host-webgpu-session-with-incubating-multi-format-profiles",
     });
   }
 
@@ -540,7 +540,13 @@ class AssetViewerSession {
         throw new TypeError("asset-viewer-load-request-required");
       }
       const format = String(request.format ?? "").toLowerCase();
-      if (format !== "glb" && format !== "svg" && format !== "png" && format !== "cgm") {
+      if (
+        format !== "glb" &&
+        format !== "svg" &&
+        format !== "png" &&
+        format !== "cgm" &&
+        format !== "fbx"
+      ) {
         throw new Error(`asset-viewer-mvp1-format-unsupported:${format || "unspecified"}`);
       }
       if (!(request.bytes instanceof Uint8Array)) {
@@ -560,7 +566,9 @@ class AssetViewerSession {
           ? this.#surface.loadSvg(fileName, request.bytes)
           : format === "png"
             ? this.#surface.loadPng(fileName, request.bytes)
-            : this.#surface.loadCgm(fileName, request.bytes));
+            : format === "cgm"
+              ? this.#surface.loadCgm(fileName, request.bytes)
+              : this.#surface.loadFbx(fileName, request.bytes));
       this.#contentObservation = candidateObservation;
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
@@ -780,7 +788,9 @@ class AssetViewerSession {
   }
 
   #refreshToolbar() {
-    const orbitAvailable = this.#manifestObservation?.source?.format === "glb";
+    const orbitAvailable = ["glb", "fbx"].includes(
+      this.#manifestObservation?.source?.format,
+    );
     for (const button of this.#orbitButtons) button.disabled = !orbitAvailable;
   }
 
@@ -832,7 +842,9 @@ class AssetViewerSession {
         !event.ctrlKey && !event.metaKey && !event.altKey
       ) {
         event.preventDefault?.();
-        const threeDimensional = this.#manifestObservation?.source?.format === "glb";
+        const threeDimensional = ["glb", "fbx"].includes(
+          this.#manifestObservation?.source?.format,
+        );
         this.#dragGesture = {
           pointerId: event.pointerId,
           x: event.offsetX,

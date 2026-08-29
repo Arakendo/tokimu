@@ -3931,6 +3931,7 @@ version = "0.1.0"
 dependencies = [
  "cgm-corpus",
  "console_error_panic_hook",
+ "fbx-corpus",
  "gltf-corpus",
  "presentation-control",
  "raster-image-corpus",

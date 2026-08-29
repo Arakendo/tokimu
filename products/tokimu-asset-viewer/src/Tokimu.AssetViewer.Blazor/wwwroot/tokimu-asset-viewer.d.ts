@@ -18,7 +18,7 @@ export type AssetViewerSessionObservation = Readonly<{
   presentation: string | null;
   console: Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
   capabilities: Readonly<{
-    formats: readonly ["svg", "glb", "png", "cgm"];
+    formats: readonly ["svg", "glb", "png", "cgm", "fbx"];
     load: true;
     replace: true;
     unload: true;
@@ -47,7 +47,7 @@ export type AssetViewerSessionObservation = Readonly<{
     pointerReleases: number;
     activePointerCaptures: number;
   }>;
-  authority: "mvp7-host-webgpu-session-with-incubating-svg-glb-and-png-profiles";
+  authority: "mvp7-host-webgpu-session-with-incubating-multi-format-profiles";
 }>;
 
 export type AssetViewerManifest = Readonly<{
@@ -56,7 +56,7 @@ export type AssetViewerManifest = Readonly<{
   sessionScope: number;
   contentRevision: number;
   source: Readonly<{
-    format: "svg" | "glb" | "png";
+    format: "svg" | "glb" | "png" | "cgm" | "fbx";
     fileName: string;
     sourceBytes: number;
     importerAuthority: string;
@@ -179,7 +179,7 @@ export type AssetViewerTargetPresentationObservation = Readonly<{
 
 export type AssetViewerLoadRequest = {
   fileName: string;
-  format: "glb" | "svg" | "png";
+  format: "glb" | "svg" | "png" | "cgm" | "fbx";
   bytes: Uint8Array;
 };
 

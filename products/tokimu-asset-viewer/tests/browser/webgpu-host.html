@@ -59,9 +59,9 @@
       { label: "PNG — event reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.png" },
       { label: "PNG — pick reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.png" },
       { label: "PNG — styles reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.png" },
-      { label: "FBX — Maya cube 6.1", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/maya_cube_6100_ascii.fbx" },
       { label: "FBX — Maya cube 7.5", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/maya_cube_7500_ascii.fbx" },
       { label: "FBX — edge visibility", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/max_edge_visibility_7500_ascii.fbx" },
+      { label: "FBX — Suzanne with multiple materials", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/blender_suzanne_multimaterial_7400_binary.fbx" },
     ];
     for (const [index, sample] of samples.entries()) {
       const option = document.createElement("option");
@@ -74,7 +74,7 @@
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
       if (
-        initialObservation.capabilities.formats.join(",") !== "svg,glb,png,cgm" ||
+        initialObservation.capabilities.formats.join(",") !== "svg,glb,png,cgm,fbx" ||
         !initialObservation.capabilities.canvasFocusPointerCapture ||
         !initialObservation.capabilities.manifest ||
         !initialObservation.capabilities.targetIds ||
@@ -201,7 +201,7 @@
       }
       const consoleOpened = viewer.openConsole();
       const consoleFormats = viewer.executeConsoleCommand("FORMATS");
-      if (consoleFormats !== "svg\nglb\npng\ncgm") throw new Error("console-formats-mismatch");
+      if (consoleFormats !== "svg\nglb\npng\ncgm\nfbx") throw new Error("console-formats-mismatch");
       const consoleItems = viewer.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
@@ -298,14 +298,32 @@
         }
         cgmExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
       }
-      const unavailableSampleObservations = [];
+      const fbxExpected = new Map([
+        ["maya_cube_7500_ascii.fbx", { targets: 1, triangles: 12 }],
+        ["max_edge_visibility_7500_ascii.fbx", { targets: 2, triangles: 48 }],
+        ["blender_suzanne_multimaterial_7400_binary.fbx", { targets: 1, triangles: 968 }],
+      ]);
+      const fbxExerciseObservations = [];
       for (const sample of samples.filter((candidate) => candidate.format === "fbx")) {
-        const previousContent = viewer.observe().content;
         const result = await loadSample(sample, false);
-        if (result.status !== "not-viewable-yet" || viewer.observe().content !== previousContent) {
-          throw new Error(`${sample.label} did not preserve the displayed SVG after a viewability warning.`);
+        if (result.status !== "shown") throw new Error(`${sample.label} was not shown.`);
+        const manifest = viewer.getManifest();
+        const expected = fbxExpected.get(manifest.source.fileName);
+        if (
+          manifest.source.format !== "fbx" ||
+          expected === undefined ||
+          manifest.targets.length !== expected.targets ||
+          manifest.presentationStatus !== "partial" ||
+          manifest.warnings.length !== expected.targets ||
+          !result.observation.includes(`triangles=${expected.triangles}`)
+        ) {
+          throw new Error(`fbx-static-profile-mismatch:${JSON.stringify(manifest)}`);
         }
-        unavailableSampleObservations.push(result);
+        const camera = viewer.observeCamera();
+        if (camera.mode !== "3d") throw new Error(`fbx-camera-profile-mismatch:${camera.mode}`);
+        viewer.orbitView(0.1, -0.05);
+        viewer.fitView();
+        fbxExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
       }
       const glbExerciseObservations = [];
       for (const sample of samples.filter(
@@ -471,7 +489,7 @@
         initialObservation,
         svgExerciseObservations,
         cgmExerciseObservations,
-        unavailableSampleObservations,
+        fbxExerciseObservations,
         glbExerciseObservations,
         svgLoadObservation,
         svgManifest,
@@ -529,7 +547,12 @@
           targets: manifest.targets.length,
           warningCodes: [...new Set(manifest.warnings.map((warning) => warning.code))],
         })),
-        unsupportedSamples: unavailableSampleObservations.map(({ label, status }) => ({ label, status })),
+        fbx: fbxExerciseObservations.map(({ manifest }) => ({
+          fileName: manifest.source.fileName,
+          presentationStatus: manifest.presentationStatus,
+          targets: manifest.targets.length,
+          warningCodes: [...new Set(manifest.warnings.map((warning) => warning.code))],
+        })),
         replacementPressure: pressureObservation.lifecycle,
         pressureFailureCount: pressureFailures.length,
         partialMaterial: {

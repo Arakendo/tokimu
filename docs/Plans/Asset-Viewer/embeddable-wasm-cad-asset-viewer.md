@@ -884,19 +884,19 @@ open, but it must not be described as proving cross-format replacement.
 
 - [ ] Every enabled format names its inspect/preview/manifest/override/capture
       capabilities independently.
-- [ ] The sample exposes one viewport and several selectable SVG, GLB, PNG,
+- [x] The sample exposes one viewport and several selectable SVG, GLB, PNG,
       CGM, and FBX witnesses; it does not imply that a placeholder or diagnostic
       canvas is the asset presentation.
-- [ ] At least one PNG, one demonstrated CGM picture, and one static FBX mesh
+- [x] At least one PNG, one demonstrated CGM picture, and one static FBX mesh
       produce visible pixels through Tokimu-owned Rust/WASM preparation and the
       ordinary WebGPU presentation path.
-- [ ] Failed and partial loads use common-language notices, preserve structured
+- [x] Failed and partial loads use common-language notices, preserve structured
       owner/stage diagnostics, and do not erase the last-known-good view.
 - [ ] Terminal-observed mixed-format replacement completes without unexplained
       heartbeat loss, page disappearance, provider diagnostic, or stale-set
       aliasing before the sample claims format switching is reliable.
-- [ ] Unsupported source meaning remains visible in the manifest/diagnostics.
-- [ ] Adding a format does not add source grammar to TypeScript or C#.
+- [x] Unsupported source meaning remains visible in the manifest/diagnostics.
+- [x] Adding a format does not add source grammar to TypeScript or C#.
 - [ ] No triangulated preview is described as preserving CAD B-rep semantics.
 
 ### MVP 7 progress — 2026-08-29
@@ -913,16 +913,25 @@ open, but it must not be described as proving cross-format replacement.
       evidence, not mixed-replacement evidence.
 - [ ] Visual maintainer acceptance, malformed/oversized browser containment,
       resize refitting, and mixed replacement remain open for PNG.
-- [ ] FBX product presentation remains paused while its ordinary format corpus
-      closes the exact importer-owned source-to-prepared evidence required by
-      this consumer. Product wiring must reuse demonstrated corpus operations;
-      it must not recreate source interpretation in the viewer.
+- [x] FBX product presentation reuses the exact importer-owned source-to-
+      prepared operations demonstrated by the corpus. Product wiring accepts
+      only the three selected profiles; TypeScript and C# contain no FBX source
+      interpretation.
 - [x] FBX corpus pressure identifies three distinct static-triangle-ready
       fixtures for later consumer wiring: Maya 7500 cube (12 triangles), 3ds
       Max edge-visibility source (48 triangles), and Blender Suzanne
       multi-material source (968 triangles). Materials and edges remain
       unrendered source facts. The Maya 6100 ASCII fixture is source-only and
       must be removed from the preview-success picker.
+- [x] All three selected FBX witnesses now produce partial static-shape
+      presentation through ordinary WebGPU. Terminal-observed mixed-format run
+      `28828-1788040443602881500` verifies their mesh/triangle inventories,
+      manifest targets, plain-language limitations, orbit/fit controls, and
+      continued 38-attempt replacement pressure. See
+      `Evidence/mvp-7-fbx-static-presentation.md`.
+- [ ] FBX appearance, hierarchy evaluation, transforms, edges, deformation,
+      and animation remain outside the product profile. No model abstraction
+      or wider FBX support is implied.
 - [x] CGM corpus pressure and AR-0034 Cycle 25 authorize a three-file,
       eleven-item fill profile through existing generic nonzero fill:
       `INTSTL01` is the

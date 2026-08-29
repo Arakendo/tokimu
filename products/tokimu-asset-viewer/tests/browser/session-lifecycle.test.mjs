@@ -270,6 +270,11 @@ function surfaceFactory(label) {
         commit();
         return `${label}:${fileName}:${bytes.length}`;
       },
+      loadFbx: (fileName, bytes) => {
+        sourceFormat = "fbx";
+        commit();
+        return `${label}:${fileName}:${bytes.length}`;
+      },
       unload: () => {
         revision += 1;
         targets = [];
@@ -445,6 +450,22 @@ test("CGM requests route through the Rust surface instead of browser source inte
   session.dispose();
 });
 
+test("FBX requests route through the Rust surface instead of browser source interpretation", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  const observation = await session.load({
+    fileName: "maya_cube_7500_ascii.fbx",
+    format: "fbx",
+    bytes: new Uint8Array([1, 2, 3]),
+  });
+
+  assert.equal(observation, "surface:maya_cube_7500_ascii.fbx:3");
+  assert.equal(session.getManifest().source.format, "fbx");
+  assert.equal(session.getManifest().targets.length, 1);
+  session.dispose();
+});
+
 test("pointer focus and capture stay canvas-local and listeners are removed on disposal", async () => {
   const host = new FakeHost();
   const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
@@ -465,7 +486,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     activePointerCaptures: 0,
   });
   assert.deepEqual(session.observe().capabilities, {
-    formats: ["svg", "glb", "png", "cgm"],
+    formats: ["svg", "glb", "png", "cgm", "fbx"],
     load: true,
     replace: true,
     unload: true,
@@ -735,7 +756,7 @@ test("bounded console reuses manifest, view, and presentation operations", async
   assert.equal(consoleTranscript.style.overflowWrap, "anywhere");
   assert.match(session.executeConsoleCommand("STATUS"), /\n  "kind":/);
   assert.match(session.executeConsoleCommand("HELP"), /ITEMS/);
-  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb\npng\ncgm");
+  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb\npng\ncgm\nfbx");
   assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
   assert.match(session.executeConsoleCommand(`ITEM ${targetId}`), /"kind": "vector-record"/);
   assert.equal(session.executeConsoleCommand("SELECTION"), "selection=none");

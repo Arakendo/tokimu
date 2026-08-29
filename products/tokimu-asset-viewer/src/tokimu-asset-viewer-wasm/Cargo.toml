@@ -11,6 +11,7 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 cgm-corpus = { path = "../../../../corpus/lib/cgm-corpus" }
 console_error_panic_hook.workspace = true
+fbx-corpus = { path = "../../../../corpus/lib/fbx-corpus" }
 gltf-corpus = { path = "../../../../corpus/lib/gltf-corpus", default-features = false, features = ["decode"] }
 presentation-control = { path = "../../../../corpus/lib/presentation-control" }
 raster-image-corpus = { path = "../../../../corpus/lib/raster-image-corpus" }
