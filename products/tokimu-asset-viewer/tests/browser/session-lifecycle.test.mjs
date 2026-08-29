@@ -135,7 +135,7 @@ function target(sessionScope, contentRevision, suffix = "svg/record/0", sourceNa
     hierarchyPath: null,
     sourceSpan: { start: 0, end: 5 },
     bounds: { min: [0, 0, 0], max: [1, 1, 0] },
-    supportedOperations: ["inspect"],
+    supportedOperations: ["inspect", "tint", "visibility", "emphasis", "reset"],
   };
 }
 
@@ -143,9 +143,15 @@ function surfaceFactory(label) {
   return async (canvas, sessionScope) => {
     let revision = 0;
     let targets = [];
+    const presentation = new Map();
     const commit = () => {
       revision += 1;
       targets = [target(sessionScope, revision)];
+      presentation.clear();
+    };
+    const layersFor = (id) => {
+      if (!presentation.has(id)) presentation.set(id, new Map());
+      return presentation.get(id);
     };
     return {
       observe: () => `${label}:${canvas.width}x${canvas.height}`,
@@ -164,6 +170,43 @@ function surfaceFactory(label) {
       orbitView: (yaw, pitch) => `${label}:orbit:${yaw}:${pitch}`,
       fitView: () => `${label}:fit`,
       resetView: () => `${label}:reset`,
+      setTargetTint: (id, layer, red, green, blue) => {
+        layersFor(id).set(layer, { color: { red, green, blue } });
+        return `${label}:tint:${id}:${layer}:${red}:${green}:${blue}`;
+      },
+      setTargetVisibility: (id, layer, visible) => {
+        layersFor(id).set(layer, { visible });
+        return `${label}:visibility:${id}:${layer}:${visible}`;
+      },
+      setTargetEmphasis: (id, emphasis) => {
+        const layer = emphasis === "selected" ? "selection" : emphasis === "hovered" ? "hover" : emphasis;
+        layersFor(id).set(layer, { emphasis });
+        return `${label}:emphasis:${id}:${emphasis}`;
+      },
+      clearTargetLayer: (id, layer) => {
+        layersFor(id).delete(layer);
+        return `${label}:clear:${id}:${layer}`;
+      },
+      resetTargetPresentation: (id) => {
+        layersFor(id).clear();
+        return `${label}:reset-target:${id}`;
+      },
+      observeTargetPresentation: (id) => {
+        const layers = layersFor(id);
+        const resolved = { color: { red: 1, green: 1, blue: 1 }, opacity: 1, visible: true, emphasis: null };
+        for (const layer of ["application", "selection", "hover", "warning", "hotspot"]) {
+          Object.assign(resolved, layers.get(layer) ?? {});
+        }
+        return JSON.stringify({
+          kind: "tokimu-asset-viewer-target-presentation",
+          targetId: id,
+          contentRevision: revision,
+          resolved,
+          activeLayers: [...layers.keys()],
+          opacityAuthority: "source-only-update-unavailable",
+          authority: "mvp2-presentation-control-resolved-observation",
+        });
+      },
       resize: (width, height) => {
         canvas.width = width;
         canvas.height = height;
@@ -343,6 +386,8 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     picking: true,
     viewControls: true,
     toolbarKeyboardBindings: true,
+    presentationOverrides: true,
+    opacity: false,
     pngCapture: false,
     console: false,
   });
@@ -422,6 +467,53 @@ test("bounded view commands remain session-local and do not change the manifest"
   assert.equal(session.getManifest(), manifest);
   assert.equal(session.observe().view, "surface:reset");
   assert.throws(() => session.panView(Number.NaN, 0), /view-values-must-be-finite/);
+});
+
+test("target presentation resolves current identity and leaves the manifest unchanged", async () => {
+  const first = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("first"),
+  });
+  const second = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("second"),
+  });
+  await first.initialize();
+  await second.initialize();
+  await first.load({ fileName: "first.svg", format: "svg", bytes: new Uint8Array([1]) });
+  await second.load({ fileName: "second.svg", format: "svg", bytes: new Uint8Array([2]) });
+  const manifest = first.getManifest();
+  const targetId = manifest.targets[0].id;
+
+  assert.match(
+    first.setTargetTint(targetId, "application", { red: 0.1, green: 0.2, blue: 0.3 }),
+    /:tint:.*:application:0.1:0.2:0.3$/,
+  );
+  assert.match(first.setTargetVisibility(targetId, "warning", false), /:visibility:.*:warning:false$/);
+  assert.match(first.setTargetEmphasis(targetId, "hotspot"), /:emphasis:.*:hotspot$/);
+  assert.match(first.setTargetEmphasis(targetId, "selected"), /:emphasis:.*:selected$/);
+  assert.equal(first.observeTargetPresentation(targetId).resolved.emphasis, "hotspot");
+  assert.deepEqual(
+    first.observeTargetPresentation(targetId).activeLayers,
+    ["application", "warning", "hotspot", "selection"],
+  );
+  assert.match(first.clearTargetLayer(targetId, "selection"), /:clear:.*:selection$/);
+  assert.equal(first.observeTargetPresentation(targetId).resolved.emphasis, "hotspot");
+  assert.match(first.clearTargetLayer(targetId, "warning"), /:clear:.*:warning$/);
+  assert.match(first.resetTargetPresentation(targetId), /:reset-target:/);
+  assert.equal(first.getManifest(), manifest);
+  assert.match(first.observe().presentation, /:reset-target:/);
+  assert.throws(
+    () => first.setTargetTint(second.getManifest().targets[0].id, "application", { red: 1, green: 0, blue: 0 }),
+    /asset-viewer-target-foreign-session/,
+  );
+  assert.throws(() => first.setTargetOpacity(targetId, 0.5), /opacity-unavailable/);
+
+  await first.load({ fileName: "replacement.svg", format: "svg", bytes: new Uint8Array([3]) });
+  assert.throws(
+    () => first.setTargetVisibility(targetId, "application", false),
+    /asset-viewer-target-stale-revision/,
+  );
+  first.dispose();
+  second.dispose();
 });
 
 test("toolbar and keyboard controls preserve browser-reserved modifier chords", async () => {

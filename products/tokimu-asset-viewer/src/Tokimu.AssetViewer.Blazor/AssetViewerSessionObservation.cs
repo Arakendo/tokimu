@@ -14,6 +14,7 @@ public sealed record AssetViewerSessionObservation(
     [property: JsonPropertyName("manifest")] AssetViewerManifest? Manifest,
     [property: JsonPropertyName("selectedTargetId")] string? SelectedTargetId,
     [property: JsonPropertyName("view")] string? View,
+    [property: JsonPropertyName("presentation")] string? Presentation,
     [property: JsonPropertyName("capabilities")] AssetViewerCapabilityObservation Capabilities,
     [property: JsonPropertyName("lifecycle")] AssetViewerLifecycleObservation Lifecycle,
     [property: JsonPropertyName("input")] AssetViewerInputObservation Input,
@@ -35,6 +36,8 @@ public sealed record AssetViewerCapabilityObservation(
     [property: JsonPropertyName("picking")] bool Picking,
     [property: JsonPropertyName("viewControls")] bool ViewControls,
     [property: JsonPropertyName("toolbarKeyboardBindings")] bool ToolbarKeyboardBindings,
+    [property: JsonPropertyName("presentationOverrides")] bool PresentationOverrides,
+    [property: JsonPropertyName("opacity")] bool Opacity,
     [property: JsonPropertyName("pngCapture")] bool PngCapture,
     [property: JsonPropertyName("console")] bool Console);
 
@@ -57,3 +60,37 @@ public sealed record AssetViewerInputObservation(
     [property: JsonPropertyName("pointerCaptures")] int PointerCaptures,
     [property: JsonPropertyName("pointerReleases")] int PointerReleases,
     [property: JsonPropertyName("activePointerCaptures")] int ActivePointerCaptures);
+
+public enum AssetViewerPresentationLayer
+{
+    Application,
+    Selection,
+    Hover,
+    Warning,
+    Hotspot
+}
+
+public enum AssetViewerEmphasis
+{
+    Selected,
+    Hovered,
+    Warning,
+    Hotspot
+}
+
+public sealed record AssetViewerColor(double Red, double Green, double Blue);
+
+public sealed record AssetViewerTargetPresentationObservation(
+    [property: JsonPropertyName("kind")] string Kind,
+    [property: JsonPropertyName("targetId")] string TargetId,
+    [property: JsonPropertyName("contentRevision")] long ContentRevision,
+    [property: JsonPropertyName("resolved")] AssetViewerResolvedPresentation Resolved,
+    [property: JsonPropertyName("activeLayers")] IReadOnlyList<string> ActiveLayers,
+    [property: JsonPropertyName("opacityAuthority")] string OpacityAuthority,
+    [property: JsonPropertyName("authority")] string Authority);
+
+public sealed record AssetViewerResolvedPresentation(
+    [property: JsonPropertyName("color")] AssetViewerColor Color,
+    [property: JsonPropertyName("opacity")] double Opacity,
+    [property: JsonPropertyName("visible")] bool Visible,
+    [property: JsonPropertyName("emphasis")] string? Emphasis);

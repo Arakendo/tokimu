@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 manifest slice complete |
+| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 manifest, picking, view, and opaque presentation slices complete; opacity gated |
 | Opened | 2026-08-29 |
 | Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
 | Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
@@ -641,21 +641,21 @@ parked at Gate A.
 - [x] Add pointer picking and selection observations without parsing source
       data in TypeScript.
 - [x] Add 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset controls.
-- [ ] Add tint, visibility, selection, hover, hotspot, and reset through the
+- [x] Add tint, visibility, selection, hover, hotspot, and reset through the
       existing presentation-control layers.
 - [ ] Add opacity only for the bounded profile whose ordering/depth behavior is
       explicitly reported.
 - [x] Add toolbar and keyboard controls with browser-reserved binding tests.
-- [ ] Prove the imported source observation remains unchanged after overrides.
+- [x] Prove the imported source observation remains unchanged after overrides.
 
 ### Acceptance criteria
 
 - [x] Authors can enumerate available items and address one without knowing the
       source grammar.
 - [x] Selection by pointer and by ID names the same target.
-- [ ] Two items sharing source material may receive independent overrides.
-- [ ] Clearing one layer preserves independently owned hotspot/warning state.
-- [ ] Unsupported effects reject visibly rather than falling back.
+- [x] Two items sharing source material may receive independent overrides.
+- [x] Clearing one layer preserves independently owned hotspot/warning state.
+- [x] Unsupported effects reject visibly rather than falling back.
 
 ## MVP 3: Scrollable Embedded Console And Diagnostics
 

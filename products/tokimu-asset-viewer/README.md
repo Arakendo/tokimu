@@ -2,7 +2,8 @@
 
 ## Status
 
-MVP 0 and MVP 1 are complete; the bounded MVP 2 manifest slice is active under the
+MVP 0 and MVP 1 are complete; bounded MVP 2 manifest, picking, view-control,
+and presentation-override slices are complete under the
 [Asset Viewer campaign](../../docs/Plans/Asset-Viewer/README.md).
 
 ## Product Role
@@ -50,11 +51,14 @@ rectangle witness and the single-primitive rigid-affine GLB Box witness through
 ADR-0018. The decoded Box parent rotation is baked into prepared positions and
 normals; scale, shear, reflection, and multiple instances remain outside the
 profile. The session reports logical replacement counts, but does not
-claim physical GPU reclamation. The first product-private manifest provides
+claim physical GPU reclamation. The product-private manifest provides
 session/revision-scoped presentation target IDs for these two profiles and an
 attributed partial-lowering warning for the textured GLB witness. It is not a
-durable asset/model contract. A general format surface, picking, overrides,
-and capture API remain unavailable.
+durable asset/model contract. Current targets support set-scoped tint,
+visibility, semantic emphasis, and reset without changing source observations;
+opacity remains explicitly unavailable pending a proven transparent ordering
+profile. A general format surface, PNG capture, and embedded console remain
+unavailable.
 
 ## Evidence Boundary
 

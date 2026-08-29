@@ -115,7 +115,8 @@ asserting the visible target-attributed warning for `BoxTextured.glb`.
 - six Rust product-adapter tests pass, including session/revision identity;
 - strict product-adapter Clippy passes (Cargo reports only its filesystem
   hard-link cache fallback);
-- eleven browser-session tests pass, including failure preservation and all
+- sixteen browser-session tests pass, including failure preservation, layered
+  presentation operations, and all
   target-resolution rejection classes;
 - the release WASM binding build and Blazor project build pass;
 - the local NuGet candidate contains the version-matched JavaScript, TypeScript
@@ -153,3 +154,16 @@ selection and are not prevented. Edge/WebGPU run
 `35876-1788027461681446200` completed after asserting SVG orbit controls were
 disabled, GLB orbit controls were enabled, an ordinary Arrow key was owned,
 and Ctrl+W remained browser-owned without changing view state.
+
+The presentation refinement composes the existing provider-neutral
+`presentation-control` layers with set-scoped per-draw material overrides. It
+does not mutate imported source facts, replace source materials, or expose a
+raw renderer/backend route. Equal SVG source colors deliberately share one
+source material (four records, two materials), while two targets using that
+shared material receive independent tint overrides. The live witness also
+proves visibility, reset, hotspot-over-selection precedence, and that clearing
+selection preserves independently owned hotspot state. Opacity rejects
+explicitly because transparent ordering and depth behavior remain unproven.
+Edge/WebGPU run `45888-1788028643927446600` completed through the outside-page
+observer with reason
+`asset-viewer-mvp2-live-manifest-picking-warning-view-and-presentation-witness`.

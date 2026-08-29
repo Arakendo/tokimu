@@ -119,6 +119,92 @@
 
     public ValueTask<string> ResetViewAsync() => InvokeViewAsync("resetView");
 
+    public ValueTask<string> SetTargetTintAsync(
+        string targetId,
+        AssetViewerPresentationLayer layer,
+        AssetViewerColor color)
+    {
+        ArgumentNullException.ThrowIfNull(color);
+        ValidateUnitColor(color);
+        return InvokePresentationAsync(
+            "setTargetTint",
+            new { id = targetId },
+            layer.ToString().ToLowerInvariant(),
+            color);
+    }
+
+    public ValueTask<string> SetTargetVisibilityAsync(
+        string targetId,
+        AssetViewerPresentationLayer layer,
+        bool visible) => InvokePresentationAsync(
+            "setTargetVisibility",
+            new { id = targetId },
+            layer.ToString().ToLowerInvariant(),
+            visible);
+
+    public ValueTask<string> SetTargetEmphasisAsync(
+        string targetId,
+        AssetViewerEmphasis emphasis) => InvokePresentationAsync(
+            "setTargetEmphasis",
+            new { id = targetId },
+            emphasis.ToString().ToLowerInvariant());
+
+    public ValueTask<string> ClearTargetLayerAsync(
+        string targetId,
+        AssetViewerPresentationLayer layer) => InvokePresentationAsync(
+            "clearTargetLayer",
+            new { id = targetId },
+            layer.ToString().ToLowerInvariant());
+
+    public ValueTask<string> ResetTargetPresentationAsync(string targetId) =>
+        InvokePresentationAsync("resetTargetPresentation", new { id = targetId });
+
+    public async ValueTask<AssetViewerTargetPresentationObservation>
+        ObserveTargetPresentationAsync(string targetId)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetId);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<AssetViewerTargetPresentationObservation>(
+            "observeTargetPresentation",
+            new { id = targetId });
+    }
+
+    public ValueTask<string> SetTargetOpacityAsync(string targetId, double opacity) =>
+        throw new NotSupportedException(
+            "Target opacity is unavailable until transparent ordering and depth semantics are proven.");
+
+    private async ValueTask<string> InvokePresentationAsync(
+        string operation,
+        object targetQuery,
+        params object[] values)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        var arguments = new object[values.Length + 1];
+        arguments[0] = targetQuery;
+        values.CopyTo(arguments, 1);
+        return await _session.InvokeAsync<string>(operation, arguments);
+    }
+
+    private static void ValidateUnitColor(AssetViewerColor color)
+    {
+        if (!double.IsFinite(color.Red) || !double.IsFinite(color.Green) ||
+            !double.IsFinite(color.Blue) || color.Red is < 0 or > 1 ||
+            color.Green is < 0 or > 1 || color.Blue is < 0 or > 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(color), "Color channels must be finite values from zero through one.");
+        }
+    }
+
     private async ValueTask<string> InvokeViewAsync(string operation, params double[] values)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

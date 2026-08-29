@@ -15,6 +15,7 @@ export type AssetViewerSessionObservation = Readonly<{
   manifest: AssetViewerManifest | null;
   selectedTargetId: string | null;
   view: string | null;
+  presentation: string | null;
   capabilities: Readonly<{
     formats: readonly ["svg", "glb"];
     load: true;
@@ -27,6 +28,8 @@ export type AssetViewerSessionObservation = Readonly<{
     picking: true;
     viewControls: true;
     toolbarKeyboardBindings: true;
+    presentationOverrides: true;
+    opacity: false;
     pngCapture: false;
     console: false;
   }>;
@@ -76,7 +79,7 @@ export type AssetViewerManifestTarget = Readonly<{
   hierarchyPath: string | null;
   sourceSpan: Readonly<{ start: number; end: number }> | null;
   bounds: Readonly<{ min: readonly [number, number, number]; max: readonly [number, number, number] }>;
-  supportedOperations: readonly ["inspect"];
+  supportedOperations: readonly ["inspect", "tint", "visibility", "emphasis", "reset"];
 }>;
 
 export type AssetViewerTargetQuery =
@@ -123,8 +126,33 @@ export interface AssetViewerSession {
   orbitView(yawDelta: number, pitchDelta: number): string;
   fitView(): string;
   resetView(): string;
+  setTargetTint(query: AssetViewerTargetQuery, layer: AssetViewerPresentationLayer, color: AssetViewerColor): string;
+  setTargetVisibility(query: AssetViewerTargetQuery, layer: AssetViewerPresentationLayer, visible: boolean): string;
+  setTargetEmphasis(query: AssetViewerTargetQuery, emphasis: AssetViewerEmphasis): string;
+  clearTargetLayer(query: AssetViewerTargetQuery, layer: AssetViewerPresentationLayer): string;
+  resetTargetPresentation(query: AssetViewerTargetQuery): string;
+  observeTargetPresentation(query: AssetViewerTargetQuery): AssetViewerTargetPresentationObservation;
+  setTargetOpacity(query: AssetViewerTargetQuery, opacity: number): never;
   dispose(): void;
 }
+
+export type AssetViewerPresentationLayer = "application" | "selection" | "hover" | "warning" | "hotspot";
+export type AssetViewerEmphasis = "selected" | "hovered" | "warning" | "hotspot";
+export type AssetViewerColor = Readonly<{ red: number; green: number; blue: number }>;
+export type AssetViewerTargetPresentationObservation = Readonly<{
+  kind: "tokimu-asset-viewer-target-presentation";
+  targetId: string;
+  contentRevision: number;
+  resolved: Readonly<{
+    color: AssetViewerColor;
+    opacity: number;
+    visible: boolean;
+    emphasis: AssetViewerEmphasis | null;
+  }>;
+  activeLayers: readonly AssetViewerPresentationLayer[];
+  opacityAuthority: "source-only-update-unavailable";
+  authority: "mvp2-presentation-control-resolved-observation";
+}>;
 
 export type AssetViewerLoadRequest = {
   fileName: string;

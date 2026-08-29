@@ -20,7 +20,7 @@ function emit(event, detail = "") {
       subjectId,
       sequence,
       event,
-      operation: "asset-viewer-mvp2-live-manifest-picking-warning-and-view-controls-witness",
+      operation: "asset-viewer-mvp2-live-manifest-picking-warning-view-and-presentation-witness",
       detail: String(detail).slice(0, 4096),
     }),
   }).catch(() => {

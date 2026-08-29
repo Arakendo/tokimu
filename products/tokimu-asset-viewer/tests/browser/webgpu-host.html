@@ -46,6 +46,8 @@
         !firstObservation.capabilities.picking ||
         !firstObservation.capabilities.viewControls ||
         !firstObservation.capabilities.toolbarKeyboardBindings ||
+        !firstObservation.capabilities.presentationOverrides ||
+        firstObservation.capabilities.opacity ||
         firstObservation.capabilities.pngCapture ||
         firstObservation.capabilities.console
       ) {
@@ -67,6 +69,9 @@
         format: "svg",
         bytes: new Uint8Array(await svgResponse.arrayBuffer()),
       });
+      if (!svgLoadObservation.includes("records=4; source-materials=2")) {
+        throw new Error(`svg-shared-source-material-witness-mismatch:${svgLoadObservation}`);
+      }
       const svgManifest = first.getManifest();
       if (svgManifest.targets.length !== 4) {
         throw new Error(`svg-manifest-target-count:${svgManifest.targets.length}`);
@@ -83,6 +88,52 @@
       });
       if (svgPick.target?.id !== svgResolvedTarget.id) {
         throw new Error(`svg-pick-target-mismatch:${svgPick.target?.id}`);
+      }
+      const secondSvgTarget = svgManifest.targets[1];
+      const svgFirstTint = first.setTargetTint(svgResolvedTarget.id, "application", {
+        red: 0.95, green: 0.15, blue: 0.2,
+      });
+      const svgSecondTint = first.setTargetTint(secondSvgTarget.id, "application", {
+        red: 0.15, green: 0.8, blue: 0.3,
+      });
+      first.setTargetEmphasis(svgResolvedTarget.id, "hotspot");
+      first.setTargetEmphasis(svgResolvedTarget.id, "selected");
+      const svgLayeredPresentation = first.observeTargetPresentation(svgResolvedTarget.id);
+      if (
+        svgLayeredPresentation.resolved.emphasis !== "hotspot" ||
+        !svgLayeredPresentation.activeLayers.includes("selection") ||
+        !svgLayeredPresentation.activeLayers.includes("hotspot")
+      ) {
+        throw new Error("svg-layered-presentation-mismatch");
+      }
+      first.clearTargetLayer(svgResolvedTarget.id, "selection");
+      const svgAfterSelectionClear = first.observeTargetPresentation(svgResolvedTarget.id);
+      if (
+        svgAfterSelectionClear.resolved.emphasis !== "hotspot" ||
+        svgAfterSelectionClear.activeLayers.includes("selection")
+      ) {
+        throw new Error("svg-selection-clear-removed-hotspot");
+      }
+      first.setTargetVisibility(secondSvgTarget.id, "application", false);
+      const svgHiddenPresentation = first.observeTargetPresentation(secondSvgTarget.id);
+      if (svgHiddenPresentation.resolved.visible) {
+        throw new Error("svg-target-visibility-override-not-applied");
+      }
+      first.resetTargetPresentation(secondSvgTarget.id);
+      const svgResetPresentation = first.observeTargetPresentation(secondSvgTarget.id);
+      if (!svgResetPresentation.resolved.visible || svgResetPresentation.activeLayers.length !== 0) {
+        throw new Error("svg-target-reset-did-not-restore-source-presentation");
+      }
+      let opacityRejection = null;
+      try {
+        first.setTargetOpacity(svgResolvedTarget.id, 0.5);
+        throw new Error("svg-opacity-unexpectedly-accepted");
+      } catch (error) {
+        opacityRejection = String(error);
+        if (!opacityRejection.includes("asset-viewer-opacity-unavailable")) throw error;
+      }
+      if (first.getManifest() !== svgManifest) {
+        throw new Error("svg-presentation-overrides-changed-manifest");
       }
       const svgPanObservation = first.panView(0.1, -0.05);
       const svgZoomObservation = first.zoomView(1.25);
@@ -218,13 +269,20 @@
       const disposalProbeDisposed = disposalProbe.observe();
       report.textContent = JSON.stringify({
         status: "complete",
-        authority: "mvp2-live-browser-manifest-picking-partial-and-logical-replacement-pressure",
+        authority: "mvp2-live-browser-manifest-picking-view-presentation-and-logical-replacement-pressure",
         firstObservation,
         secondObservation,
         svgLoadObservation,
         svgManifest,
         svgResolvedTarget,
         svgPick,
+        svgFirstTint,
+        svgSecondTint,
+        svgLayeredPresentation,
+        svgAfterSelectionClear,
+        svgHiddenPresentation,
+        svgResetPresentation,
+        opacityRejection,
         svgPanObservation,
         svgZoomObservation,
         svgFitObservation,

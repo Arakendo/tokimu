@@ -2,6 +2,11 @@
 use gltf_corpus::TransformMatrix;
 #[cfg(target_arch = "wasm32")]
 use gltf_corpus::{decode_glb, DecodedPrimitive};
+#[cfg(target_arch = "wasm32")]
+use presentation_control::{
+    PresentationColor, PresentationControl, PresentationEmphasis, PresentationLayer,
+    PresentationOverride, PresentationTint, SourcePresentation,
+};
 #[cfg(any(target_arch = "wasm32", test))]
 use presentation_control::{
     PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
@@ -16,9 +21,9 @@ use tokimu::math::{try_view_look_at_rh, Mat4, Vec3};
 use tokimu::{BlendMode, Camera, ColorWriteMask, CullMode, DepthTest, PipelineRenderState};
 #[cfg(target_arch = "wasm32")]
 use tokimu::{
-    CameraHandle, ClearCommand, Color, DrawMeshCommand, Instance2d, Material, MaterialHandle, Mesh,
-    MeshHandle, Pipeline, PipelineKind, RenderCommand, RenderResourceSetLifecycle, WgpuBackend,
-    WgpuResourceSetSession,
+    CameraHandle, ClearCommand, Color, DrawMeshCommand, DrawMeshMaterialOverrideCommand,
+    Instance2d, Material, MaterialHandle, MaterialOverride, Mesh, MeshHandle, Pipeline,
+    PipelineKind, RenderCommand, RenderResourceSetLifecycle, WgpuBackend, WgpuResourceSetSession,
 };
 #[cfg(target_arch = "wasm32")]
 use ui_tools::lowering::{tessellate_general_fill_with_rule, VectorFillRule};
@@ -149,6 +154,19 @@ struct PickTarget {
 }
 
 #[cfg(target_arch = "wasm32")]
+struct PresentationBinding {
+    target: PresentationTargetId,
+    draw: DrawMeshCommand,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct ScenePresentation {
+    control: PresentationControl,
+    bindings: Vec<PresentationBinding>,
+    clear_color: Color,
+}
+
+#[cfg(target_arch = "wasm32")]
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ViewerPickObservation {
@@ -230,6 +248,7 @@ pub struct AssetViewerSurface {
     fit_camera_profile: SurfaceCameraProfile,
     manifest: ViewerManifest,
     pick_targets: Vec<PickTarget>,
+    presentation: Option<ScenePresentation>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -428,6 +447,199 @@ impl AssetViewerSurface {
         ))
     }
 
+    #[wasm_bindgen(js_name = setTargetTint)]
+    pub fn set_target_tint(
+        &mut self,
+        target_id: &str,
+        layer: &str,
+        red: f32,
+        green: f32,
+        blue: f32,
+    ) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let color = PresentationColor::new(red, green, blue)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        let override_value =
+            PresentationOverride::default().with_tint(PresentationTint::replace(color));
+        let mut candidate = self.presentation_control_candidate()?;
+        candidate
+            .set_override(&target, presentation_layer(layer)?, override_value)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.commit_presentation(candidate, "set-tint", target_id, layer)
+    }
+
+    #[wasm_bindgen(js_name = setTargetVisibility)]
+    pub fn set_target_visibility(
+        &mut self,
+        target_id: &str,
+        layer: &str,
+        visible: bool,
+    ) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let mut candidate = self.presentation_control_candidate()?;
+        candidate
+            .set_override(
+                &target,
+                presentation_layer(layer)?,
+                PresentationOverride::default().with_visibility(visible),
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.commit_presentation(candidate, "set-visibility", target_id, layer)
+    }
+
+    #[wasm_bindgen(js_name = setTargetEmphasis)]
+    pub fn set_target_emphasis(
+        &mut self,
+        target_id: &str,
+        emphasis: &str,
+    ) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let (layer, emphasis, color) = presentation_emphasis(emphasis)?;
+        let mut candidate = self.presentation_control_candidate()?;
+        candidate
+            .set_override(
+                &target,
+                layer,
+                PresentationOverride::default()
+                    .with_tint(PresentationTint::replace(color))
+                    .with_emphasis(emphasis),
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.commit_presentation(
+            candidate,
+            "set-emphasis",
+            target_id,
+            emphasis_name(emphasis),
+        )
+    }
+
+    #[wasm_bindgen(js_name = clearTargetLayer)]
+    pub fn clear_target_layer(&mut self, target_id: &str, layer: &str) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let mut candidate = self.presentation_control_candidate()?;
+        candidate
+            .clear_override(&target, presentation_layer(layer)?)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.commit_presentation(candidate, "clear-layer", target_id, layer)
+    }
+
+    #[wasm_bindgen(js_name = resetTargetPresentation)]
+    pub fn reset_target_presentation(&mut self, target_id: &str) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let mut candidate = self.presentation_control_candidate()?;
+        candidate
+            .clear_target_overrides(&target)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.commit_presentation(candidate, "reset-target", target_id, "all")
+    }
+
+    #[wasm_bindgen(js_name = observeTargetPresentation)]
+    pub fn observe_target_presentation(&self, target_id: &str) -> Result<String, JsValue> {
+        let target = self.current_presentation_target(target_id)?;
+        let presentation = self
+            .presentation
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-content-unavailable"))?;
+        let state = presentation.control.target_state(&target).ok_or_else(|| {
+            JsValue::from_str("asset-viewer-presentation-target-unknown-after-lookup")
+        })?;
+        let resolved = state.resolve();
+        serde_json::to_string(&serde_json::json!({
+            "kind": "tokimu-asset-viewer-target-presentation",
+            "targetId": target_id,
+            "contentRevision": self.manifest.content_revision,
+            "resolved": resolved,
+            "activeLayers": state
+                .overrides()
+                .keys()
+                .copied()
+                .map(presentation_layer_name)
+                .collect::<Vec<_>>(),
+            "opacityAuthority": "source-only-update-unavailable",
+            "authority": "mvp2-presentation-control-resolved-observation",
+        }))
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-presentation-encode:{error}")))
+    }
+
+    fn current_presentation_target(
+        &self,
+        requested: &str,
+    ) -> Result<PresentationTargetId, JsValue> {
+        let presentation = self
+            .presentation
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-content-unavailable"))?;
+        presentation
+            .bindings
+            .iter()
+            .find(|binding| binding.target.to_string() == requested)
+            .map(|binding| binding.target.clone())
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-target-unknown"))
+    }
+
+    fn presentation_control_candidate(&self) -> Result<PresentationControl, JsValue> {
+        self.presentation
+            .as_ref()
+            .map(|presentation| presentation.control.clone())
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-content-unavailable"))
+    }
+
+    fn commit_presentation(
+        &mut self,
+        candidate: PresentationControl,
+        operation: &str,
+        target_id: &str,
+        layer: &str,
+    ) -> Result<String, JsValue> {
+        let presentation = self
+            .presentation
+            .as_ref()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-content-unavailable"))?;
+        let mut commands = vec![RenderCommand::Clear(ClearCommand {
+            color: presentation.clear_color,
+        })];
+        for binding in &presentation.bindings {
+            let resolved = candidate
+                .resolve(&binding.target)
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            if !resolved.visible {
+                continue;
+            }
+            let color = Color::rgba(
+                resolved.color.red,
+                resolved.color.green,
+                resolved.color.blue,
+                1.0,
+            );
+            let material_override = MaterialOverride::with_replacement_color(color)
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            commands.push(RenderCommand::DrawMeshMaterialOverride(
+                DrawMeshMaterialOverrideCommand {
+                    draw: binding.draw,
+                    material_override,
+                },
+            ));
+        }
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        let scoped = renderer.scope_render_commands(&commands);
+        renderer.begin_frame();
+        renderer
+            .submit_render_command_set(&scoped)
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        self.presentation
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-presentation-content-unavailable"))?
+            .control = candidate;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-presentation; operation={operation}; target={target_id}; layer={layer}; content-revision={}; source-unchanged=true; opacity=unavailable; authority=mvp2-presentation-control-to-set-scoped-per-draw-override",
+            self.manifest.content_revision,
+        ))
+    }
+
     #[wasm_bindgen(js_name = loadGlb)]
     pub fn load_glb(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
         validate_file_name(file_name)?;
@@ -549,7 +761,7 @@ impl AssetViewerSurface {
                     min: bounds_min,
                     max: bounds_max,
                 },
-                supported_operations: vec!["inspect"],
+                supported_operations: vec!["inspect", "tint", "visibility", "emphasis", "reset"],
             }],
             authority: MANIFEST_AUTHORITY,
         };
@@ -560,6 +772,8 @@ impl AssetViewerSurface {
             .renderer
             .as_mut()
             .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        let model_color = PresentationColor::new_unchecked(0.72, 0.78, 0.84);
+        let mut presentation_draw = None;
         renderer
             .replace_resource_set(|candidate| {
                 candidate.upload_mesh(MESH, &mesh);
@@ -570,18 +784,20 @@ impl AssetViewerSurface {
                 candidate.upload_camera(CAMERA, camera);
                 let pipeline = candidate.register_pipeline(&model_pipeline)?;
                 candidate.begin_frame();
+                let draw = DrawMeshCommand {
+                    mesh: MESH,
+                    material: MATERIAL,
+                    pipeline,
+                    instance: Instance2d::identity(),
+                    camera: Some(CAMERA),
+                    viewport: None,
+                };
+                presentation_draw = Some(draw);
                 candidate.submit(&[
                     RenderCommand::Clear(ClearCommand {
                         color: Color::rgb(0.025, 0.035, 0.05),
                     }),
-                    RenderCommand::DrawMesh(DrawMeshCommand {
-                        mesh: MESH,
-                        material: MATERIAL,
-                        pipeline,
-                        instance: Instance2d::identity(),
-                        camera: Some(CAMERA),
-                        viewport: None,
-                    }),
+                    RenderCommand::DrawMesh(draw),
                 ]);
                 Ok(())
             })
@@ -595,6 +811,23 @@ impl AssetViewerSurface {
             id: target_identity.to_string(),
             triangle_positions: pick_positions,
         }];
+        let mut control = PresentationControl::default();
+        control
+            .register_target(
+                target_identity.clone(),
+                SourcePresentation::new(model_color, 1.0, true)
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?,
+            )
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        self.presentation = Some(ScenePresentation {
+            control,
+            bindings: vec![PresentationBinding {
+                target: target_identity,
+                draw: presentation_draw
+                    .ok_or_else(|| JsValue::from_str("asset-viewer-glb-draw-not-staged"))?,
+            }],
+            clear_color: Color::rgb(0.025, 0.035, 0.05),
+        });
         Ok(format!(
             "kind=tokimu-asset-viewer-load; format=glb; status=complete; file={file_name}; source-bytes={}; triangles={triangle_count}; resource-set={:?}; authority=mvp1-single-static-rigid-affine-glb-incubating-adapter",
             bytes.len(),
@@ -632,6 +865,7 @@ impl AssetViewerSurface {
             .next_revision()
             .map_err(|error| JsValue::from_str(&error))?;
         let mut prepared = Vec::with_capacity(records.len());
+        let mut target_identities = Vec::with_capacity(records.len());
         let mut targets = Vec::with_capacity(records.len());
         let mut pick_targets = Vec::with_capacity(records.len());
         let mut total_triangles = 0usize;
@@ -687,12 +921,13 @@ impl AssetViewerSurface {
                     min: bounds_min,
                     max: bounds_max,
                 },
-                supported_operations: vec!["inspect"],
+                supported_operations: vec!["inspect", "tint", "visibility", "emphasis", "reset"],
             });
             pick_targets.push(PickTarget {
                 id: id.to_string(),
                 triangle_positions: positions.clone(),
             });
+            target_identities.push(id);
             prepared.push((
                 Mesh::uniform_normal(positions, [0.0, 0.0, 1.0]),
                 Color::rgb(rgba[0], rgba[1], rgba[2]),
@@ -716,10 +951,26 @@ impl AssetViewerSurface {
             authority: MANIFEST_AUTHORITY,
         };
 
+        let mut source_material_colors = Vec::<Color>::new();
+        let source_material_handles = prepared
+            .iter()
+            .map(|(_, color)| {
+                let index = source_material_colors
+                    .iter()
+                    .position(|candidate| candidate == color)
+                    .unwrap_or_else(|| {
+                        source_material_colors.push(*color);
+                        source_material_colors.len() - 1
+                    });
+                MaterialHandle((index + 1) as u64)
+            })
+            .collect::<Vec<_>>();
+
         let renderer = self
             .renderer
             .as_mut()
             .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        let mut presentation_draws = Vec::with_capacity(prepared.len());
         renderer
             .replace_resource_set(|candidate| {
                 let pipeline = candidate.register_pipeline(&Pipeline::new(
@@ -727,24 +978,28 @@ impl AssetViewerSurface {
                     PipelineKind::SolidColor2d,
                 ))?;
                 candidate.upload_camera(CAMERA, Camera::default());
+                for (index, color) in source_material_colors.iter().enumerate() {
+                    candidate.upload_material(
+                        MaterialHandle((index + 1) as u64),
+                        &Material::new(format!("asset-viewer-mvp1-svg-source-{index}"), *color),
+                    )?;
+                }
                 let mut commands = vec![RenderCommand::Clear(ClearCommand {
                     color: Color::rgb(0.96, 0.97, 0.98),
                 })];
-                for (index, (mesh, color)) in prepared.iter().enumerate() {
+                for (index, (mesh, _)) in prepared.iter().enumerate() {
                     let handle = (index + 1) as u64;
                     candidate.upload_mesh(MeshHandle(handle), mesh);
-                    candidate.upload_material(
-                        MaterialHandle(handle),
-                        &Material::new(format!("asset-viewer-mvp1-svg-{index}"), *color),
-                    )?;
-                    commands.push(RenderCommand::DrawMesh(DrawMeshCommand {
+                    let draw = DrawMeshCommand {
                         mesh: MeshHandle(handle),
-                        material: MaterialHandle(handle),
+                        material: source_material_handles[index],
                         pipeline,
                         instance: Instance2d::identity(),
                         camera: Some(CAMERA),
                         viewport: None,
-                    }));
+                    };
+                    presentation_draws.push(draw);
+                    commands.push(RenderCommand::DrawMesh(draw));
                 }
                 candidate.begin_frame();
                 candidate.submit(&commands);
@@ -757,10 +1012,36 @@ impl AssetViewerSurface {
         self.fit_camera_profile = SurfaceCameraProfile::default();
         self.manifest = candidate_manifest;
         self.pick_targets = pick_targets;
+        let mut control = PresentationControl::default();
+        let mut bindings = Vec::with_capacity(target_identities.len());
+        for ((target, (_, color)), draw) in target_identities
+            .into_iter()
+            .zip(prepared.iter())
+            .zip(presentation_draws)
+        {
+            control
+                .register_target(
+                    target.clone(),
+                    SourcePresentation::new(
+                        PresentationColor::new_unchecked(color.r, color.g, color.b),
+                        1.0,
+                        true,
+                    )
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?,
+                )
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            bindings.push(PresentationBinding { target, draw });
+        }
+        self.presentation = Some(ScenePresentation {
+            control,
+            bindings,
+            clear_color: Color::rgb(0.96, 0.97, 0.98),
+        });
         Ok(format!(
-            "kind=tokimu-asset-viewer-load; format=svg; status=complete; file={file_name}; source-bytes={}; records={}; triangles={total_triangles}; resource-set={:?}; authority=mvp1-opaque-fill-only-svg-incubating-adapter",
+            "kind=tokimu-asset-viewer-load; format=svg; status=complete; file={file_name}; source-bytes={}; records={}; source-materials={}; triangles={total_triangles}; resource-set={:?}; authority=mvp1-opaque-fill-only-svg-incubating-adapter",
             bytes.len(),
             records.len(),
+            source_material_colors.len(),
             resource_set,
         ))
     }
@@ -789,6 +1070,7 @@ impl AssetViewerSurface {
         self.fit_camera_profile = SurfaceCameraProfile::default();
         self.manifest = ViewerManifest::empty(self.manifest.session_scope, content_revision);
         self.pick_targets.clear();
+        self.presentation = None;
         Ok(format!(
             "kind=tokimu-asset-viewer-unload; state=empty; resource-set={:?}; authority=mvp1-atomic-empty-resource-set",
             resource_set,
@@ -851,6 +1133,7 @@ pub async fn create_asset_viewer_surface(
         fit_camera_profile: SurfaceCameraProfile::default(),
         manifest: ViewerManifest::empty(session_scope, 0),
         pick_targets: Vec::new(),
+        presentation: None,
     })
 }
 
@@ -962,6 +1245,73 @@ fn validate_view_delta(horizontal: f32, vertical: f32) -> Result<(), JsValue> {
         return Err(JsValue::from_str("asset-viewer-view-delta-out-of-range"));
     }
     Ok(())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn presentation_layer(layer: &str) -> Result<PresentationLayer, JsValue> {
+    match layer {
+        "application" => Ok(PresentationLayer::Application),
+        "selection" => Ok(PresentationLayer::Selection),
+        "hover" => Ok(PresentationLayer::Hover),
+        "warning" => Ok(PresentationLayer::Warning),
+        "hotspot" => Ok(PresentationLayer::Hotspot),
+        _ => Err(JsValue::from_str(
+            "asset-viewer-presentation-layer-unsupported",
+        )),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+const fn presentation_layer_name(layer: PresentationLayer) -> &'static str {
+    match layer {
+        PresentationLayer::Theme => "theme",
+        PresentationLayer::Application => "application",
+        PresentationLayer::Selection => "selection",
+        PresentationLayer::Hover => "hover",
+        PresentationLayer::Warning => "warning",
+        PresentationLayer::Hotspot => "hotspot",
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn presentation_emphasis(
+    emphasis: &str,
+) -> Result<(PresentationLayer, PresentationEmphasis, PresentationColor), JsValue> {
+    match emphasis {
+        "selected" => Ok((
+            PresentationLayer::Selection,
+            PresentationEmphasis::Selected,
+            PresentationColor::new_unchecked(0.15, 0.75, 1.0),
+        )),
+        "hovered" => Ok((
+            PresentationLayer::Hover,
+            PresentationEmphasis::Hovered,
+            PresentationColor::new_unchecked(1.0, 0.9, 0.25),
+        )),
+        "warning" => Ok((
+            PresentationLayer::Warning,
+            PresentationEmphasis::Warning,
+            PresentationColor::new_unchecked(1.0, 0.2, 0.1),
+        )),
+        "hotspot" => Ok((
+            PresentationLayer::Hotspot,
+            PresentationEmphasis::Hotspot,
+            PresentationColor::new_unchecked(1.0, 0.45, 0.05),
+        )),
+        _ => Err(JsValue::from_str(
+            "asset-viewer-presentation-emphasis-unsupported",
+        )),
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+const fn emphasis_name(emphasis: PresentationEmphasis) -> &'static str {
+    match emphasis {
+        PresentationEmphasis::Selected => "selected",
+        PresentationEmphasis::Hovered => "hovered",
+        PresentationEmphasis::Warning => "warning",
+        PresentationEmphasis::Hotspot => "hotspot",
+    }
 }
 
 #[cfg(any(target_arch = "wasm32", test))]

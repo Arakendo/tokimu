@@ -13,6 +13,8 @@ const mvp1Capabilities = Object.freeze({
   picking: true,
   viewControls: true,
   toolbarKeyboardBindings: true,
+  presentationOverrides: true,
+  opacity: false,
   pngCapture: false,
   console: false,
 });
@@ -92,6 +94,7 @@ class AssetViewerSession {
   #capturedPointers = new Set();
   #selectedTargetId = null;
   #viewObservation = null;
+  #presentationObservation = null;
 
   constructor(host, canvas, previousMarker, sessionScope, options) {
     this.#host = host;
@@ -137,6 +140,7 @@ class AssetViewerSession {
       manifest: this.#manifestObservation,
       selectedTargetId: this.#selectedTargetId,
       view: this.#viewObservation,
+      presentation: this.#presentationObservation,
       capabilities: mvp1Capabilities,
       lifecycle: Object.freeze({
         loadAttempts: this.#loadAttempts,
@@ -264,6 +268,77 @@ class AssetViewerSession {
     return this.#commitView("resetView");
   }
 
+  setTargetTint(query, layer, color) {
+    const target = this.resolveTarget(query);
+    if (color === null || typeof color !== "object") {
+      throw new TypeError("asset-viewer-presentation-color-required");
+    }
+    return this.#commitPresentation(
+      "setTargetTint",
+      target.id,
+      String(layer),
+      Number(color.red),
+      Number(color.green),
+      Number(color.blue),
+    );
+  }
+
+  setTargetVisibility(query, layer, visible) {
+    const target = this.resolveTarget(query);
+    if (typeof visible !== "boolean") {
+      throw new TypeError("asset-viewer-presentation-visibility-must-be-boolean");
+    }
+    return this.#commitPresentation("setTargetVisibility", target.id, String(layer), visible);
+  }
+
+  setTargetEmphasis(query, emphasis) {
+    const target = this.resolveTarget(query);
+    return this.#commitPresentation("setTargetEmphasis", target.id, String(emphasis));
+  }
+
+  clearTargetLayer(query, layer) {
+    const target = this.resolveTarget(query);
+    return this.#commitPresentation("clearTargetLayer", target.id, String(layer));
+  }
+
+  resetTargetPresentation(query) {
+    const target = this.resolveTarget(query);
+    return this.#commitPresentation("resetTargetPresentation", target.id);
+  }
+
+  observeTargetPresentation(query) {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-observe-presentation-from-${this.#state}`);
+    }
+    const target = this.resolveTarget(query);
+    const observation = deepFreeze(JSON.parse(this.#surface.observeTargetPresentation(target.id)));
+    if (
+      observation.targetId !== target.id ||
+      observation.contentRevision !== this.getManifest().contentRevision
+    ) {
+      throw new Error("asset-viewer-presentation-observation-stale-or-foreign");
+    }
+    return observation;
+  }
+
+  setTargetOpacity() {
+    throw new Error(
+      "asset-viewer-opacity-unavailable:transparent-ordering-and-depth-profile-not-proven",
+    );
+  }
+
+  #commitPresentation(operation, ...values) {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-change-presentation-from-${this.#state}`);
+    }
+    if (values.some((value) => typeof value === "number" && !Number.isFinite(value))) {
+      throw new TypeError("asset-viewer-presentation-values-must-be-finite");
+    }
+    this.#presentationObservation = this.#surface[operation](...values);
+    this.#surfaceObservation = this.#surface.observe();
+    return this.#presentationObservation;
+  }
+
   #commitView(operation, ...values) {
     if (this.#state !== "ready" || this.#surface === null) {
       throw new Error(`asset-viewer-session-cannot-change-view-from-${this.#state}`);
@@ -308,6 +383,7 @@ class AssetViewerSession {
       this.#manifestObservation = this.#readManifest();
       this.#selectedTargetId = null;
       this.#viewObservation = null;
+      this.#presentationObservation = null;
       this.#refreshWarningPanel();
       this.#refreshToolbar();
       this.#loadsCommitted += 1;
@@ -328,6 +404,7 @@ class AssetViewerSession {
     this.#manifestObservation = this.#readManifest();
     this.#selectedTargetId = null;
     this.#viewObservation = null;
+    this.#presentationObservation = null;
     this.#refreshWarningPanel();
     this.#refreshToolbar();
     this.#unloadsCommitted += 1;
