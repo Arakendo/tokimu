@@ -15,6 +15,7 @@ public sealed record AssetViewerSessionObservation(
     [property: JsonPropertyName("selectedTargetId")] string? SelectedTargetId,
     [property: JsonPropertyName("view")] string? View,
     [property: JsonPropertyName("presentation")] string? Presentation,
+    [property: JsonPropertyName("console")] AssetViewerConsoleObservation Console,
     [property: JsonPropertyName("capabilities")] AssetViewerCapabilityObservation Capabilities,
     [property: JsonPropertyName("lifecycle")] AssetViewerLifecycleObservation Lifecycle,
     [property: JsonPropertyName("input")] AssetViewerInputObservation Input,
@@ -60,6 +61,11 @@ public sealed record AssetViewerInputObservation(
     [property: JsonPropertyName("pointerCaptures")] int PointerCaptures,
     [property: JsonPropertyName("pointerReleases")] int PointerReleases,
     [property: JsonPropertyName("activePointerCaptures")] int ActivePointerCaptures);
+
+public sealed record AssetViewerConsoleObservation(
+    [property: JsonPropertyName("open")] bool Open,
+    [property: JsonPropertyName("lines")] int Lines,
+    [property: JsonPropertyName("characters")] int Characters);
 
 public enum AssetViewerPresentationLayer
 {

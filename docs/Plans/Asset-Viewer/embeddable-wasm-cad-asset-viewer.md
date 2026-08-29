@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 manifest, picking, view, and opaque presentation slices complete; opacity gated |
+| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 opaque profile complete with opacity gated; MVP 3 bounded console active |
 | Opened | 2026-08-29 |
 | Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
 | Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
@@ -666,10 +666,10 @@ remain within Gate E and reuse bounded session semantics.
 
 ### Deliverables
 
-- [ ] Add a console toggle and a scrollable transcript independent of viewport
+- [x] Add a console toggle and a scrollable transcript independent of viewport
       size.
 - [ ] Implement the bounded command profile in this plan.
-- [ ] Route view/presentation commands through the same typed viewer methods.
+- [x] Route view/presentation commands through the same typed viewer methods.
 - [ ] Add history bounds, output bounds, copyable observations, and filters.
 - [ ] Surface importer, preparation, renderer/provider, interop, and host
       diagnostics with owner and stage attribution.
@@ -678,11 +678,11 @@ remain within Gate E and reuse bounded session semantics.
 
 ### Acceptance criteria
 
-- [ ] `ITEMS` agrees with the API manifest.
-- [ ] Console commands have no additional renderer/importer authority.
-- [ ] Long diagnostics scroll without resizing or corrupting the viewport.
+- [x] `ITEMS` agrees with the API manifest.
+- [x] Console commands have no additional renderer/importer authority.
+- [x] Long diagnostics scroll without resizing or corrupting the viewport.
 - [ ] Unknown commands and unavailable capabilities reject explicitly.
-- [ ] Opening, typing, submitting, scrolling, and closing survive browser
+- [x] Opening, typing, submitting, scrolling, and closing survive browser
       terminal observation.
 
 ## MVP 4: Browser PNG Capture And Thumbnail Workflow

@@ -8,3 +8,4 @@ small reviewed evidence.
 - [MVP 0 boundary readiness and packaging](mvp-0-boundary-readiness-and-packaging-evidence.md)
 - [MVP 1 host-session lifecycle](mvp-1-host-session-lifecycle-evidence.md)
 - [MVP 2 target-identity witness selection](mvp-2-target-identity-witness-selection.md)
+- [MVP 3 bounded console](mvp-3-bounded-console.md)

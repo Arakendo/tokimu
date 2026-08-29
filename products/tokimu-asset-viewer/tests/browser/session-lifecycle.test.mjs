@@ -48,6 +48,10 @@ class FakeCanvas {
   disabled = false;
   hidden = false;
   textContent = "";
+  value = "";
+  style = {};
+  scrollTop = 0;
+  scrollHeight = 0;
 
   setAttribute(name, value) {
     this.#attributes.set(name, String(value));
@@ -389,7 +393,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     presentationOverrides: true,
     opacity: false,
     pngCapture: false,
-    console: false,
+    console: true,
   });
 
   session.dispose();
@@ -551,6 +555,27 @@ test("toolbar and keyboard controls preserve browser-reserved modifier chords", 
   });
   assert.equal(prevented, false);
   assert.equal(session.observe().view, beforeReservedChord);
+});
+
+test("bounded console reuses manifest, view, and presentation operations", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+  const targetId = session.getManifest().targets[0].id;
+
+  assert.equal(session.openConsole().open, true);
+  assert.match(session.executeConsoleCommand("HELP"), /ITEMS/);
+  assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
+  assert.match(session.executeConsoleCommand("FIT"), /:fit$/);
+  assert.match(session.executeConsoleCommand(`SELECT ${targetId}`), /:emphasis:.*:selected$/);
+  assert.equal(session.observe().selectedTargetId, targetId);
+  assert.match(session.executeConsoleCommand(`HIDE ${targetId}`), /:visibility:.*:false$/);
+  assert.throws(() => session.executeConsoleCommand("SHELL rm"), /console-command-unknown/);
+  assert.match(session.getConsoleTranscript(), /console-command-unknown/);
+  assert.equal(session.closeConsole().open, false);
+  assert.equal(session.executeConsoleCommand("CLEAR"), "cleared");
+  assert.equal(session.getConsoleTranscript(), "");
 });
 
 test("repeated replacements retain bounded logical accounting and isolate sessions", async () => {

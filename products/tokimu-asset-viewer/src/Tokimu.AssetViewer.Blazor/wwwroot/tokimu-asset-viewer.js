@@ -16,7 +16,7 @@ const mvp1Capabilities = Object.freeze({
   presentationOverrides: true,
   opacity: false,
   pngCapture: false,
-  console: false,
+  console: true,
 });
 
 /**
@@ -95,6 +95,10 @@ class AssetViewerSession {
   #selectedTargetId = null;
   #viewObservation = null;
   #presentationObservation = null;
+  #consolePanel = null;
+  #consoleTranscript = null;
+  #consoleInput = null;
+  #consoleLines = [];
 
   constructor(host, canvas, previousMarker, sessionScope, options) {
     this.#host = host;
@@ -117,6 +121,7 @@ class AssetViewerSession {
       this.#manifestObservation = this.#readManifest();
       this.#installWarningPanel();
       this.#installToolbar();
+      this.#installConsole();
       this.#refreshWarningPanel();
       this.#refreshToolbar();
       this.#installResizeObserver();
@@ -141,6 +146,11 @@ class AssetViewerSession {
       selectedTargetId: this.#selectedTargetId,
       view: this.#viewObservation,
       presentation: this.#presentationObservation,
+      console: Object.freeze({
+        open: this.#consolePanel?.hidden === false,
+        lines: this.#consoleLines.length,
+        characters: this.#consoleLines.join("\n").length,
+      }),
       capabilities: mvp1Capabilities,
       lifecycle: Object.freeze({
         loadAttempts: this.#loadAttempts,
@@ -327,6 +337,108 @@ class AssetViewerSession {
     );
   }
 
+  openConsole() {
+    this.#requireReadyConsole();
+    this.#consolePanel.hidden = false;
+    this.#consoleInput.focus();
+    return this.observe().console;
+  }
+
+  closeConsole() {
+    this.#requireReadyConsole();
+    this.#consolePanel.hidden = true;
+    this.#canvas.focus();
+    return this.observe().console;
+  }
+
+  toggleConsole() {
+    return this.#consolePanel?.hidden === false ? this.closeConsole() : this.openConsole();
+  }
+
+  getConsoleTranscript() {
+    this.#requireReadyConsole();
+    return this.#consoleLines.join("\n");
+  }
+
+  executeConsoleCommand(command) {
+    this.#requireReadyConsole();
+    if (typeof command !== "string" || command.length > 1024) {
+      throw new TypeError("asset-viewer-console-command-invalid-or-too-long");
+    }
+    const normalized = command.trim();
+    if (normalized.length === 0) return "";
+    this.#appendConsoleLine(`> ${normalized}`);
+    const [name, ...arguments_] = normalized.split(/\s+/u);
+    let output;
+    try {
+      switch (name.toUpperCase()) {
+        case "HELP":
+          output = "commands: HELP CLEAR STATUS ITEMS FIT RESET SELECT <target-id> SHOW <target-id> HIDE <target-id>";
+          break;
+        case "CLEAR":
+          this.#consoleLines = [];
+          this.#refreshConsoleTranscript();
+          return "cleared";
+        case "STATUS":
+          output = JSON.stringify(this.observe());
+          break;
+        case "ITEMS":
+          output = this.getManifest().targets
+            .map((target) => `${target.id} kind=${target.kind} name=${target.sourceName ?? "-"}`)
+            .join("\n") || "no items";
+          break;
+        case "FIT":
+          output = this.fitView();
+          break;
+        case "RESET":
+          output = this.resetView();
+          break;
+        case "SELECT": {
+          const target = this.resolveTarget(arguments_.join(" "));
+          if (this.#selectedTargetId !== null && this.#selectedTargetId !== target.id) {
+            this.clearTargetLayer(this.#selectedTargetId, "selection");
+          }
+          output = this.setTargetEmphasis(target.id, "selected");
+          this.#selectedTargetId = target.id;
+          break;
+        }
+        case "SHOW":
+        case "HIDE": {
+          const target = this.resolveTarget(arguments_.join(" "));
+          output = this.setTargetVisibility(target.id, "application", name.toUpperCase() === "SHOW");
+          break;
+        }
+        default:
+          throw new Error(`asset-viewer-console-command-unknown:${name}`);
+      }
+      this.#appendConsoleLine(output);
+      return output;
+    } catch (error) {
+      this.#appendConsoleLine(`error: ${String(error)}`);
+      throw error;
+    }
+  }
+
+  #requireReadyConsole() {
+    if (this.#state !== "ready" || this.#consolePanel === null) {
+      throw new Error(`asset-viewer-session-cannot-use-console-from-${this.#state}`);
+    }
+  }
+
+  #appendConsoleLine(value) {
+    this.#consoleLines.push(String(value).slice(0, 4096));
+    while (this.#consoleLines.length > 200 || this.#consoleLines.join("\n").length > 32768) {
+      this.#consoleLines.shift();
+    }
+    this.#refreshConsoleTranscript();
+  }
+
+  #refreshConsoleTranscript() {
+    if (this.#consoleTranscript === null) return;
+    this.#consoleTranscript.textContent = this.#consoleLines.join("\n");
+    this.#consoleTranscript.scrollTop = this.#consoleTranscript.scrollHeight;
+  }
+
   #commitPresentation(operation, ...values) {
     if (this.#state !== "ready" || this.#surface === null) {
       throw new Error(`asset-viewer-session-cannot-change-presentation-from-${this.#state}`);
@@ -447,6 +559,43 @@ class AssetViewerSession {
     this.#warningPanel = panel;
   }
 
+  #installConsole() {
+    const document = this.#host.ownerDocument ?? globalThis.document;
+    const panel = document.createElement("section");
+    panel.className = "tokimu-asset-viewer-console";
+    panel.hidden = true;
+    panel.setAttribute("aria-label", "Tokimu Asset Viewer diagnostics console");
+    panel.style.maxHeight = "16rem";
+    panel.style.overflow = "hidden";
+    const transcript = document.createElement("pre");
+    transcript.className = "tokimu-asset-viewer-console-transcript";
+    transcript.setAttribute("aria-live", "polite");
+    transcript.style.maxHeight = "12rem";
+    transcript.style.overflowY = "auto";
+    const input = document.createElement("input");
+    input.className = "tokimu-asset-viewer-console-input";
+    input.setAttribute("aria-label", "Console command");
+    input.addEventListener("keydown", (event) => {
+      event.stopPropagation?.();
+      if (event.key === "Escape") {
+        event.preventDefault?.();
+        this.closeConsole();
+      } else if (event.key === "Enter") {
+        event.preventDefault?.();
+        const command = input.value;
+        input.value = "";
+        try { this.executeConsoleCommand(command); } catch { /* transcript owns rejection */ }
+      }
+    });
+    panel.appendChild(transcript);
+    panel.appendChild(input);
+    this.#host.appendChild(panel);
+    this.#consolePanel = panel;
+    this.#consoleTranscript = transcript;
+    this.#consoleInput = input;
+    this.#appendConsoleLine("Tokimu Asset Viewer console ready; HELP lists bounded commands");
+  }
+
   #refreshWarningPanel() {
     if (this.#warningPanel === null || this.#manifestObservation === null) return;
     const warnings = this.#manifestObservation.warnings;
@@ -554,7 +703,9 @@ class AssetViewerSession {
     const onKeyDown = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       let action = null;
-      if (event.shiftKey && event.key === "ArrowLeft") action = () => this.orbitView(-0.15, 0);
+      if (event.key === "`" || event.key === "Backquote") action = () => this.toggleConsole();
+      else if (event.key === "Escape" && this.#consolePanel?.hidden === false) action = () => this.closeConsole();
+      else if (event.shiftKey && event.key === "ArrowLeft") action = () => this.orbitView(-0.15, 0);
       else if (event.shiftKey && event.key === "ArrowRight") action = () => this.orbitView(0.15, 0);
       else if (event.shiftKey && event.key === "ArrowUp") action = () => this.orbitView(0, 0.12);
       else if (event.shiftKey && event.key === "ArrowDown") action = () => this.orbitView(0, -0.12);
@@ -599,6 +750,11 @@ class AssetViewerSession {
     this.#toolbar?.remove();
     this.#toolbar = null;
     this.#orbitButtons = [];
+    this.#consolePanel?.remove();
+    this.#consolePanel = null;
+    this.#consoleTranscript = null;
+    this.#consoleInput = null;
+    this.#consoleLines = [];
 
     if (sessionsByHost.get(this.#host) === this) {
       sessionsByHost.delete(this.#host);

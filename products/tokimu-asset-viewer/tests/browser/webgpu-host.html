@@ -13,6 +13,9 @@
     .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
     .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
     .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
+    .tokimu-asset-viewer-console { padding: .5rem; color: #7fffd4; background: #05090c; }
+    .tokimu-asset-viewer-console-transcript { overflow-y: auto; white-space: pre-wrap; }
+    .tokimu-asset-viewer-console-input { box-sizing: border-box; width: 100%; color: #7fffd4; background: #020405; }
     pre { white-space: pre-wrap; }
   </style>
 </head>
@@ -49,7 +52,7 @@
         !firstObservation.capabilities.presentationOverrides ||
         firstObservation.capabilities.opacity ||
         firstObservation.capabilities.pngCapture ||
-        firstObservation.capabilities.console
+        !firstObservation.capabilities.console
       ) {
         throw new Error("mvp1-capability-observation-mismatch");
       }
@@ -135,6 +138,35 @@
       if (first.getManifest() !== svgManifest) {
         throw new Error("svg-presentation-overrides-changed-manifest");
       }
+      const consoleOpened = first.openConsole();
+      const consoleItems = first.executeConsoleCommand("ITEMS");
+      if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
+        throw new Error("console-items-disagrees-with-manifest");
+      }
+      first.executeConsoleCommand(`SELECT ${svgResolvedTarget.id}`);
+      const consoleInput = document.querySelector("#first .tokimu-asset-viewer-console-input");
+      consoleInput.value = "STATUS";
+      consoleInput.dispatchEvent(new KeyboardEvent("keydown", {
+        key: "Enter", bubbles: true, cancelable: true,
+      }));
+      for (let index = 0; index < 205; index += 1) first.executeConsoleCommand("HELP");
+      const consoleBounded = first.observe().console;
+      if (consoleBounded.lines > 200 || consoleBounded.characters > 32768) {
+        throw new Error("console-transcript-bounds-exceeded");
+      }
+      let unknownConsoleRejection = null;
+      try {
+        first.executeConsoleCommand("SHELL echo nope");
+        throw new Error("console-unknown-command-unexpectedly-accepted");
+      } catch (error) {
+        unknownConsoleRejection = String(error);
+        if (!unknownConsoleRejection.includes("asset-viewer-console-command-unknown")) throw error;
+      }
+      const consoleTranscript = first.getConsoleTranscript();
+      if (!consoleTranscript.includes("console-command-unknown")) {
+        throw new Error("console-rejection-not-retained-in-transcript");
+      }
+      const consoleClosed = first.closeConsole();
       const svgPanObservation = first.panView(0.1, -0.05);
       const svgZoomObservation = first.zoomView(1.25);
       const svgFitObservation = first.fitView();
@@ -283,6 +315,11 @@
         svgHiddenPresentation,
         svgResetPresentation,
         opacityRejection,
+        consoleOpened,
+        consoleItems,
+        consoleBounded,
+        unknownConsoleRejection,
+        consoleClosed,
         svgPanObservation,
         svgZoomObservation,
         svgFitObservation,

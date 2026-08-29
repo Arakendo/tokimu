@@ -178,6 +178,53 @@
         throw new NotSupportedException(
             "Target opacity is unavailable until transparent ordering and depth semantics are proven.");
 
+    public ValueTask<AssetViewerConsoleObservation> OpenConsoleAsync() =>
+        InvokeConsoleStateAsync("openConsole");
+
+    public ValueTask<AssetViewerConsoleObservation> CloseConsoleAsync() =>
+        InvokeConsoleStateAsync("closeConsole");
+
+    public ValueTask<AssetViewerConsoleObservation> ToggleConsoleAsync() =>
+        InvokeConsoleStateAsync("toggleConsole");
+
+    public async ValueTask<string> ExecuteConsoleCommandAsync(string command)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.Length > 1024)
+        {
+            throw new ArgumentOutOfRangeException(nameof(command), "Console commands may not exceed 1024 characters.");
+        }
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<string>("executeConsoleCommand", command);
+    }
+
+    public async ValueTask<string> GetConsoleTranscriptAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<string>("getConsoleTranscript");
+    }
+
+    private async ValueTask<AssetViewerConsoleObservation> InvokeConsoleStateAsync(string operation)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<AssetViewerConsoleObservation>(operation);
+    }
+
     private async ValueTask<string> InvokePresentationAsync(
         string operation,
         object targetQuery,
