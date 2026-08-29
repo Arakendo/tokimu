@@ -104,9 +104,11 @@ The selected `BoxTextured.glb` witness is safely presented with
 under AR-0036, and deformation inputs remain outside the bounded GLB profile;
 neither is silently discarded behind a `complete` claim.
 
-This closes structured manifest attribution only. The plan's persistent
-viewport warning badge/panel remains open and must consume this same warning
-rather than inventing a second lowering-status source of truth.
+The session now also renders a persistent `role=status` viewport panel from
+this same committed warning. It remains visible while partial content is
+authoritative, clears on unload, and does not create a second lowering-status
+source of truth. Edge/WebGPU run `35640-1788026709600900400` completed after
+asserting the visible target-attributed warning for `BoxTextured.glb`.
 
 ## Validation Evidence
 
@@ -136,3 +138,18 @@ the same current target returned by exact manifest lookup. Edge/WebGPU run
 `37780-1788026318127570000` completed with the outside-page observer and the
 explicit reason `asset-viewer-mvp2-live-manifest-and-picking-witness` after
 exercising both hit paths, replacement pressure, and the partial GLB witness.
+
+The first view-control refinement keeps camera state product-private. It
+provides bounded 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset operations,
+updates the existing current-set camera, and leaves the source observation,
+manifest object, target IDs, and content revision unchanged. Edge/WebGPU run
+`34516-1788027006767420700` completed after executing the SVG and GLB control
+profiles and restoring each fit/reset view.
+
+The session-owned toolbar exposes pan, zoom, fit, reset, and GLB-only orbit
+buttons. Canvas-local unmodified arrow/zoom/fit/reset keys are handled; orbit
+uses Shift+Arrow. Ctrl, Meta, and Alt chords are ignored before command
+selection and are not prevented. Edge/WebGPU run
+`35876-1788027461681446200` completed after asserting SVG orbit controls were
+disabled, GLB orbit controls were enabled, an ordinary Arrow key was owned,
+and Ctrl+W remained browser-owned without changing view state.

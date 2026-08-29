@@ -44,9 +44,17 @@ class FakeCanvas {
   focused = false;
   capturedPointers = new Set();
   listeners = new Map();
+  children = [];
+  disabled = false;
+  hidden = false;
+  textContent = "";
 
   setAttribute(name, value) {
     this.#attributes.set(name, String(value));
+  }
+
+  getAttribute(name) {
+    return this.#attributes.get(name) ?? null;
   }
 
   remove() {
@@ -54,6 +62,11 @@ class FakeCanvas {
       this.parent.children = this.parent.children.filter((child) => child !== this);
       this.parent = null;
     }
+  }
+
+  appendChild(child) {
+    this.children.push(child);
+    child.parent = this;
   }
 
   addEventListener(type, handler) {
@@ -146,6 +159,11 @@ function surfaceFactory(label) {
         targetId: targets[0]?.id ?? null,
         authority: "mvp2-cpu-ray-against-current-prepared-triangles",
       }),
+      panView: (horizontal, vertical) => `${label}:pan:${horizontal}:${vertical}`,
+      zoomView: (factor) => `${label}:zoom:${factor}`,
+      orbitView: (yaw, pitch) => `${label}:orbit:${yaw}:${pitch}`,
+      fitView: () => `${label}:fit`,
+      resetView: () => `${label}:reset`,
       resize: (width, height) => {
         canvas.width = width;
         canvas.height = height;
@@ -301,7 +319,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
   const canvas = host.children[0];
 
   assert.equal(canvas.tabIndex, 0);
-  assert.equal(canvas.listenerCount(), 3);
+  assert.equal(canvas.listenerCount(), 4);
   canvas.dispatch("pointerdown", { pointerId: 7 });
   assert.equal(canvas.focused, true);
   assert.equal(canvas.hasPointerCapture(7), true);
@@ -323,6 +341,8 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     manifest: true,
     targetIds: true,
     picking: true,
+    viewControls: true,
+    toolbarKeyboardBindings: true,
     pngCapture: false,
     console: false,
   });
@@ -344,6 +364,101 @@ test("pointer picking resolves through the current manifest target", async () =>
 
   host.children[0].dispatch("pointerup", { pointerId: 8, offsetX: 160, offsetY: 90 });
   assert.equal(session.observe().selectedTargetId, result.target.id);
+});
+
+test("partial manifest warnings remain visibly attributed until unload", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: async (canvas, sessionScope) => {
+      const surface = await surfaceFactory("surface")(canvas, sessionScope);
+      return {
+        ...surface,
+        manifest: () => {
+          const manifest = JSON.parse(surface.manifest());
+          if (manifest.targets.length > 0) {
+            manifest.presentationStatus = "partial";
+            manifest.warnings = [{
+              code: "test-deferred",
+              stage: "preparation",
+              targetId: manifest.targets[0].id,
+              message: "test presentation meaning is deferred",
+            }];
+          }
+          return JSON.stringify(manifest);
+        },
+      };
+    },
+  });
+  await session.initialize();
+  const warningPanel = host.children[1];
+  assert.equal(warningPanel.hidden, true);
+
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+  assert.equal(warningPanel.hidden, false);
+  assert.match(warningPanel.textContent, /test presentation meaning is deferred/);
+  assert.equal(
+    warningPanel.getAttribute("data-tokimu-asset-viewer-presentation-status"),
+    "partial",
+  );
+
+  await session.unload();
+  assert.equal(warningPanel.hidden, true);
+  assert.equal(warningPanel.textContent, "");
+});
+
+test("bounded view commands remain session-local and do not change the manifest", async () => {
+  const session = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("surface"),
+  });
+  await session.initialize();
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+  const manifest = session.getManifest();
+
+  assert.equal(session.panView(0.25, -0.1), "surface:pan:0.25:-0.1");
+  assert.equal(session.zoomView(1.5), "surface:zoom:1.5");
+  assert.equal(session.orbitView(0.1, -0.2), "surface:orbit:0.1:-0.2");
+  assert.equal(session.fitView(), "surface:fit");
+  assert.equal(session.resetView(), "surface:reset");
+  assert.equal(session.getManifest(), manifest);
+  assert.equal(session.observe().view, "surface:reset");
+  assert.throws(() => session.panView(Number.NaN, 0), /view-values-must-be-finite/);
+});
+
+test("toolbar and keyboard controls preserve browser-reserved modifier chords", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+  const canvas = host.children[0];
+  const toolbar = host.children[2];
+  const zoomButton = toolbar.children.find((button) => button.textContent === "Zoom in");
+  zoomButton.dispatch("click", {});
+  assert.equal(session.observe().view, "surface:zoom:1.2");
+
+  let prevented = false;
+  canvas.dispatch("keydown", {
+    key: "ArrowLeft",
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.equal(session.observe().view, "surface:pan:-0.1:0");
+
+  prevented = false;
+  const beforeReservedChord = session.observe().view;
+  canvas.dispatch("keydown", {
+    key: "w",
+    ctrlKey: true,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, false);
+  assert.equal(session.observe().view, beforeReservedChord);
 });
 
 test("repeated replacements retain bounded logical accounting and isolate sessions", async () => {

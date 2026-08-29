@@ -11,6 +11,8 @@ const mvp1Capabilities = Object.freeze({
   manifest: true,
   targetIds: true,
   picking: true,
+  viewControls: true,
+  toolbarKeyboardBindings: true,
   pngCapture: false,
   console: false,
 });
@@ -75,6 +77,9 @@ class AssetViewerSession {
   #surfaceObservation = null;
   #contentObservation = null;
   #manifestObservation = null;
+  #warningPanel = null;
+  #toolbar = null;
+  #orbitButtons = [];
   #resizeObserver = null;
   #eventCleanup = [];
   #loadAttempts = 0;
@@ -86,6 +91,7 @@ class AssetViewerSession {
   #pointerReleases = 0;
   #capturedPointers = new Set();
   #selectedTargetId = null;
+  #viewObservation = null;
 
   constructor(host, canvas, previousMarker, sessionScope, options) {
     this.#host = host;
@@ -106,6 +112,10 @@ class AssetViewerSession {
       this.#surface = await factory(this.#canvas, this.#sessionScope);
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
+      this.#installWarningPanel();
+      this.#installToolbar();
+      this.#refreshWarningPanel();
+      this.#refreshToolbar();
       this.#installResizeObserver();
       this.#installLocalInputOwnership();
       this.#state = "ready";
@@ -126,6 +136,7 @@ class AssetViewerSession {
       content: this.#contentObservation,
       manifest: this.#manifestObservation,
       selectedTargetId: this.#selectedTargetId,
+      view: this.#viewObservation,
       capabilities: mvp1Capabilities,
       lifecycle: Object.freeze({
         loadAttempts: this.#loadAttempts,
@@ -233,6 +244,38 @@ class AssetViewerSession {
     return Object.freeze({ target, observation });
   }
 
+  panView(horizontal, vertical) {
+    return this.#commitView("panView", horizontal, vertical);
+  }
+
+  zoomView(factor) {
+    return this.#commitView("zoomView", factor);
+  }
+
+  orbitView(yawDelta, pitchDelta) {
+    return this.#commitView("orbitView", yawDelta, pitchDelta);
+  }
+
+  fitView() {
+    return this.#commitView("fitView");
+  }
+
+  resetView() {
+    return this.#commitView("resetView");
+  }
+
+  #commitView(operation, ...values) {
+    if (this.#state !== "ready" || this.#surface === null) {
+      throw new Error(`asset-viewer-session-cannot-change-view-from-${this.#state}`);
+    }
+    if (values.some((value) => !Number.isFinite(value))) {
+      throw new TypeError("asset-viewer-view-values-must-be-finite");
+    }
+    this.#viewObservation = this.#surface[operation](...values);
+    this.#surfaceObservation = this.#surface.observe();
+    return this.#viewObservation;
+  }
+
   async load(request) {
     if (this.#state !== "ready" || this.#surface === null) {
       throw new Error(`asset-viewer-session-cannot-load-from-${this.#state}`);
@@ -264,6 +307,9 @@ class AssetViewerSession {
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
       this.#selectedTargetId = null;
+      this.#viewObservation = null;
+      this.#refreshWarningPanel();
+      this.#refreshToolbar();
       this.#loadsCommitted += 1;
       return candidateObservation;
     } catch (error) {
@@ -281,6 +327,9 @@ class AssetViewerSession {
     this.#surfaceObservation = await this.#surface.observe();
     this.#manifestObservation = this.#readManifest();
     this.#selectedTargetId = null;
+    this.#viewObservation = null;
+    this.#refreshWarningPanel();
+    this.#refreshToolbar();
     this.#unloadsCommitted += 1;
     return observation;
   }
@@ -305,6 +354,85 @@ class AssetViewerSession {
       throw new Error("asset-viewer-manifest-contract-invalid");
     }
     return deepFreeze(manifest);
+  }
+
+  #installWarningPanel() {
+    const document = this.#host.ownerDocument ?? globalThis.document;
+    if (document === undefined || typeof document.createElement !== "function") {
+      throw new Error("asset-viewer-host-document-unavailable");
+    }
+    const panel = document.createElement("div");
+    panel.className = "tokimu-asset-viewer-warning";
+    panel.setAttribute("role", "status");
+    panel.setAttribute("aria-live", "polite");
+    panel.hidden = true;
+    this.#host.appendChild(panel);
+    this.#warningPanel = panel;
+  }
+
+  #refreshWarningPanel() {
+    if (this.#warningPanel === null || this.#manifestObservation === null) return;
+    const warnings = this.#manifestObservation.warnings;
+    this.#warningPanel.hidden = warnings.length === 0;
+    this.#warningPanel.textContent = warnings.length === 0
+      ? ""
+      : `Partial presentation: ${warnings.map((warning) => warning.message).join(" | ")}`;
+    this.#warningPanel.setAttribute(
+      "data-tokimu-asset-viewer-presentation-status",
+      this.#manifestObservation.presentationStatus,
+    );
+  }
+
+  #installToolbar() {
+    const document = this.#host.ownerDocument ?? globalThis.document;
+    if (document === undefined || typeof document.createElement !== "function") {
+      throw new Error("asset-viewer-host-document-unavailable");
+    }
+    const toolbar = document.createElement("div");
+    toolbar.className = "tokimu-asset-viewer-toolbar";
+    toolbar.setAttribute("role", "toolbar");
+    toolbar.setAttribute("aria-label", "Asset view controls");
+    const controls = [
+      ["Pan left", () => this.panView(-0.1, 0), false],
+      ["Pan right", () => this.panView(0.1, 0), false],
+      ["Pan up", () => this.panView(0, -0.1), false],
+      ["Pan down", () => this.panView(0, 0.1), false],
+      ["Zoom in", () => this.zoomView(1.2), false],
+      ["Zoom out", () => this.zoomView(1 / 1.2), false],
+      ["Fit", () => this.fitView(), false],
+      ["Reset", () => this.resetView(), false],
+      ["Orbit left", () => this.orbitView(-0.15, 0), true],
+      ["Orbit right", () => this.orbitView(0.15, 0), true],
+      ["Orbit up", () => this.orbitView(0, 0.12), true],
+      ["Orbit down", () => this.orbitView(0, -0.12), true],
+    ];
+    for (const [label, action, orbitOnly] of controls) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-label", label);
+      button.addEventListener("click", () => this.#runControl(action));
+      toolbar.appendChild(button);
+      if (orbitOnly) this.#orbitButtons.push(button);
+    }
+    this.#host.appendChild(toolbar);
+    this.#toolbar = toolbar;
+  }
+
+  #refreshToolbar() {
+    const orbitAvailable = this.#manifestObservation?.source?.format === "glb";
+    for (const button of this.#orbitButtons) button.disabled = !orbitAvailable;
+  }
+
+  #runControl(action) {
+    try {
+      const observation = action();
+      this.#host.removeAttribute("data-tokimu-asset-viewer-control-error");
+      return observation;
+    } catch (error) {
+      this.#host.setAttribute("data-tokimu-asset-viewer-control-error", String(error));
+      return null;
+    }
   }
 
   #installResizeObserver() {
@@ -346,10 +474,30 @@ class AssetViewerSession {
         this.pick({ x: event.offsetX, y: event.offsetY, coordinateSpace: "canvas-css" });
       }
     };
+    const onKeyDown = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      let action = null;
+      if (event.shiftKey && event.key === "ArrowLeft") action = () => this.orbitView(-0.15, 0);
+      else if (event.shiftKey && event.key === "ArrowRight") action = () => this.orbitView(0.15, 0);
+      else if (event.shiftKey && event.key === "ArrowUp") action = () => this.orbitView(0, 0.12);
+      else if (event.shiftKey && event.key === "ArrowDown") action = () => this.orbitView(0, -0.12);
+      else if (event.key === "ArrowLeft") action = () => this.panView(-0.1, 0);
+      else if (event.key === "ArrowRight") action = () => this.panView(0.1, 0);
+      else if (event.key === "ArrowUp") action = () => this.panView(0, -0.1);
+      else if (event.key === "ArrowDown") action = () => this.panView(0, 0.1);
+      else if (event.key === "+" || event.key === "=") action = () => this.zoomView(1.2);
+      else if (event.key === "-" || event.key === "_") action = () => this.zoomView(1 / 1.2);
+      else if (event.key === "f" || event.key === "F") action = () => this.fitView();
+      else if (event.key === "r" || event.key === "R") action = () => this.resetView();
+      if (action === null) return;
+      event.preventDefault();
+      this.#runControl(action);
+    };
     for (const [type, handler] of [
       ["pointerdown", onPointerDown],
       ["pointerup", onPointerUp],
       ["pointercancel", onPointerUp],
+      ["keydown", onKeyDown],
     ]) {
       this.#canvas.addEventListener(type, handler);
       this.#eventCleanup.push(() => this.#canvas.removeEventListener(type, handler));
@@ -366,8 +514,14 @@ class AssetViewerSession {
     this.#surface = null;
     this.#manifestObservation = null;
     this.#selectedTargetId = null;
+    this.#viewObservation = null;
     this.#capturedPointers.clear();
     this.#canvas.remove();
+    this.#warningPanel?.remove();
+    this.#warningPanel = null;
+    this.#toolbar?.remove();
+    this.#toolbar = null;
+    this.#orbitButtons = [];
 
     if (sessionsByHost.get(this.#host) === this) {
       sessionsByHost.delete(this.#host);

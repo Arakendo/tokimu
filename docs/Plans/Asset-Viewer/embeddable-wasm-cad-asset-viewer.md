@@ -636,16 +636,16 @@ parked at Gate A.
 - [x] Emit a versioned viewer manifest with target identity, optional source
       name, kind, bounds, hierarchy facts where known, and capability flags.
 - [x] Add target lookup and deterministic unknown/ambiguous diagnostics.
-- [ ] Present safe partially lowered results with a persistent warning and
+- [x] Present safe partially lowered results with a persistent warning and
       target-scoped omitted/deferred facts.
 - [x] Add pointer picking and selection observations without parsing source
       data in TypeScript.
-- [ ] Add 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset controls.
+- [x] Add 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset controls.
 - [ ] Add tint, visibility, selection, hover, hotspot, and reset through the
       existing presentation-control layers.
 - [ ] Add opacity only for the bounded profile whose ordering/depth behavior is
       explicitly reported.
-- [ ] Add toolbar and keyboard controls with browser-reserved binding tests.
+- [x] Add toolbar and keyboard controls with browser-reserved binding tests.
 - [ ] Prove the imported source observation remains unchanged after overrides.
 
 ### Acceptance criteria

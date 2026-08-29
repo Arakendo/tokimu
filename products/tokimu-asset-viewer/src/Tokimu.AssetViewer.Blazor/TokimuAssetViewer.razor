@@ -106,6 +106,34 @@
             new { x, y, coordinateSpace = "canvas-css" });
     }
 
+    public ValueTask<string> PanViewAsync(double horizontal, double vertical) =>
+        InvokeViewAsync("panView", horizontal, vertical);
+
+    public ValueTask<string> ZoomViewAsync(double factor) =>
+        InvokeViewAsync("zoomView", factor);
+
+    public ValueTask<string> OrbitViewAsync(double yawDelta, double pitchDelta) =>
+        InvokeViewAsync("orbitView", yawDelta, pitchDelta);
+
+    public ValueTask<string> FitViewAsync() => InvokeViewAsync("fitView");
+
+    public ValueTask<string> ResetViewAsync() => InvokeViewAsync("resetView");
+
+    private async ValueTask<string> InvokeViewAsync(string operation, params double[] values)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (values.Any(value => !double.IsFinite(value)))
+        {
+            throw new ArgumentOutOfRangeException(nameof(values), "View values must be finite.");
+        }
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<string>(operation, values.Cast<object>().ToArray());
+    }
+
     public async ValueTask<string> LoadGlbAsync(
         string fileName,
         byte[] bytes,

@@ -14,6 +14,7 @@ export type AssetViewerSessionObservation = Readonly<{
   content: string | null;
   manifest: AssetViewerManifest | null;
   selectedTargetId: string | null;
+  view: string | null;
   capabilities: Readonly<{
     formats: readonly ["svg", "glb"];
     load: true;
@@ -24,6 +25,8 @@ export type AssetViewerSessionObservation = Readonly<{
     manifest: true;
     targetIds: true;
     picking: true;
+    viewControls: true;
+    toolbarKeyboardBindings: true;
     pngCapture: false;
     console: false;
   }>;
@@ -115,6 +118,11 @@ export interface AssetViewerSession {
   getManifest(): AssetViewerManifest;
   resolveTarget(query: AssetViewerTargetQuery): AssetViewerManifestTarget;
   pick(request: AssetViewerPickRequest): AssetViewerPickResult;
+  panView(horizontal: number, vertical: number): string;
+  zoomView(factor: number): string;
+  orbitView(yawDelta: number, pitchDelta: number): string;
+  fitView(): string;
+  resetView(): string;
   dispose(): void;
 }
 

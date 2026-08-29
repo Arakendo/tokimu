@@ -13,6 +13,7 @@ public sealed record AssetViewerSessionObservation(
     [property: JsonPropertyName("content")] string? Content,
     [property: JsonPropertyName("manifest")] AssetViewerManifest? Manifest,
     [property: JsonPropertyName("selectedTargetId")] string? SelectedTargetId,
+    [property: JsonPropertyName("view")] string? View,
     [property: JsonPropertyName("capabilities")] AssetViewerCapabilityObservation Capabilities,
     [property: JsonPropertyName("lifecycle")] AssetViewerLifecycleObservation Lifecycle,
     [property: JsonPropertyName("input")] AssetViewerInputObservation Input,
@@ -32,6 +33,8 @@ public sealed record AssetViewerCapabilityObservation(
     [property: JsonPropertyName("manifest")] bool Manifest,
     [property: JsonPropertyName("targetIds")] bool TargetIds,
     [property: JsonPropertyName("picking")] bool Picking,
+    [property: JsonPropertyName("viewControls")] bool ViewControls,
+    [property: JsonPropertyName("toolbarKeyboardBindings")] bool ToolbarKeyboardBindings,
     [property: JsonPropertyName("pngCapture")] bool PngCapture,
     [property: JsonPropertyName("console")] bool Console);
 

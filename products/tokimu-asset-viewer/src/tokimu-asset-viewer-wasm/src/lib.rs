@@ -8,10 +8,10 @@ use presentation_control::{
 };
 #[cfg(any(target_arch = "wasm32", test))]
 use serde::Serialize;
-#[cfg(any(target_arch = "wasm32", test))]
-use tokimu::math::{try_view_look_at_rh, Vec3};
 #[cfg(target_arch = "wasm32")]
 use tokimu::math::Vec4;
+#[cfg(any(target_arch = "wasm32", test))]
+use tokimu::math::{try_view_look_at_rh, Mat4, Vec3};
 #[cfg(any(target_arch = "wasm32", test))]
 use tokimu::{BlendMode, Camera, ColorWriteMask, CullMode, DepthTest, PipelineRenderState};
 #[cfg(target_arch = "wasm32")]
@@ -54,14 +54,28 @@ const MAX_TRIANGLES: usize = 20_000;
 const MAX_SVG_RECORDS: usize = 64;
 
 #[cfg(any(target_arch = "wasm32", test))]
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum SurfaceCameraProfile {
-    #[default]
-    Flat,
+    Flat {
+        center: [f32; 2],
+        zoom: f32,
+    },
     RigidModel {
         center: [f32; 3],
         distance: f32,
+        yaw: f32,
+        pitch: f32,
     },
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl Default for SurfaceCameraProfile {
+    fn default() -> Self {
+        Self::Flat {
+            center: [0.0, 0.0],
+            zoom: 1.0,
+        }
+    }
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -213,6 +227,7 @@ pub struct AssetViewerSurface {
     width: u32,
     height: u32,
     camera_profile: SurfaceCameraProfile,
+    fit_camera_profile: SurfaceCameraProfile,
     manifest: ViewerManifest,
     pick_targets: Vec<PickTarget>,
 }
@@ -301,6 +316,118 @@ impl AssetViewerSurface {
         present(renderer)
     }
 
+    #[wasm_bindgen(js_name = panView)]
+    pub fn pan_view(&mut self, horizontal: f32, vertical: f32) -> Result<String, JsValue> {
+        validate_view_delta(horizontal, vertical)?;
+        self.camera_profile = match self.camera_profile {
+            SurfaceCameraProfile::Flat { center, zoom } => SurfaceCameraProfile::Flat {
+                center: [center[0] - horizontal / zoom, center[1] + vertical / zoom],
+                zoom,
+            },
+            SurfaceCameraProfile::RigidModel {
+                center,
+                distance,
+                yaw,
+                pitch,
+            } => {
+                let center_vector = Vec3::from_array(center);
+                let direction = orbit_direction(yaw, pitch);
+                let right = direction.cross(Vec3::Y).normalize_or_zero();
+                let up = right.cross(direction).normalize_or_zero();
+                let shifted =
+                    center_vector + (right * -horizontal + up * vertical) * distance.max(0.01);
+                SurfaceCameraProfile::RigidModel {
+                    center: shifted.to_array(),
+                    distance,
+                    yaw,
+                    pitch,
+                }
+            }
+        };
+        self.commit_view("pan")
+    }
+
+    #[wasm_bindgen(js_name = zoomView)]
+    pub fn zoom_view(&mut self, factor: f32) -> Result<String, JsValue> {
+        if !factor.is_finite() || !(0.05..=20.0).contains(&factor) {
+            return Err(JsValue::from_str(
+                "asset-viewer-view-zoom-factor-out-of-range",
+            ));
+        }
+        self.camera_profile = match self.camera_profile {
+            SurfaceCameraProfile::Flat { center, zoom } => SurfaceCameraProfile::Flat {
+                center,
+                zoom: (zoom * factor).clamp(0.01, 100.0),
+            },
+            SurfaceCameraProfile::RigidModel {
+                center,
+                distance,
+                yaw,
+                pitch,
+            } => SurfaceCameraProfile::RigidModel {
+                center,
+                distance: (distance / factor).clamp(0.01, 1_000_000.0),
+                yaw,
+                pitch,
+            },
+        };
+        self.commit_view("zoom")
+    }
+
+    #[wasm_bindgen(js_name = orbitView)]
+    pub fn orbit_view(&mut self, yaw_delta: f32, pitch_delta: f32) -> Result<String, JsValue> {
+        validate_view_delta(yaw_delta, pitch_delta)?;
+        let SurfaceCameraProfile::RigidModel {
+            center,
+            distance,
+            yaw,
+            pitch,
+        } = self.camera_profile
+        else {
+            return Err(JsValue::from_str(
+                "asset-viewer-view-orbit-requires-3d-content",
+            ));
+        };
+        self.camera_profile = SurfaceCameraProfile::RigidModel {
+            center,
+            distance,
+            yaw: yaw + yaw_delta,
+            pitch: (pitch + pitch_delta).clamp(-1.45, 1.45),
+        };
+        self.commit_view("orbit")
+    }
+
+    #[wasm_bindgen(js_name = resetView)]
+    pub fn reset_view(&mut self) -> Result<String, JsValue> {
+        self.camera_profile = self.fit_camera_profile;
+        self.commit_view("reset")
+    }
+
+    #[wasm_bindgen(js_name = fitView)]
+    pub fn fit_view(&mut self) -> Result<String, JsValue> {
+        self.camera_profile = self.fit_camera_profile;
+        self.commit_view("fit")
+    }
+
+    fn commit_view(&mut self, operation: &str) -> Result<String, JsValue> {
+        let camera = camera_for_profile(self.camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-view-camera-invalid"))?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer.upload_camera(CAMERA, camera);
+        present(renderer)?;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-view; operation={operation}; mode={}; content-revision={}; authority=mvp2-product-private-camera-control",
+            match self.camera_profile {
+                SurfaceCameraProfile::Flat { .. } => "2d",
+                SurfaceCameraProfile::RigidModel { .. } => "3d",
+            },
+            self.manifest.content_revision,
+        ))
+    }
+
     #[wasm_bindgen(js_name = loadGlb)]
     pub fn load_glb(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
         validate_file_name(file_name)?;
@@ -361,6 +488,8 @@ impl AssetViewerSurface {
         let camera_profile = SurfaceCameraProfile::RigidModel {
             center: center.to_array(),
             distance,
+            yaw: core::f32::consts::FRAC_PI_4,
+            pitch: (0.65_f32 / 2.0_f32.sqrt()).atan(),
         };
         let camera = camera_for_profile(camera_profile, self.width, self.height)
             .ok_or_else(|| JsValue::from_str("asset-viewer-mvp1-glb-camera-basis-invalid"))?;
@@ -460,6 +589,7 @@ impl AssetViewerSurface {
         present(renderer)?;
         let resource_set = renderer.current_resource_set();
         self.camera_profile = camera_profile;
+        self.fit_camera_profile = camera_profile;
         self.manifest = candidate_manifest;
         self.pick_targets = vec![PickTarget {
             id: target_identity.to_string(),
@@ -623,7 +753,8 @@ impl AssetViewerSurface {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         present(renderer)?;
         let resource_set = renderer.current_resource_set();
-        self.camera_profile = SurfaceCameraProfile::Flat;
+        self.camera_profile = SurfaceCameraProfile::default();
+        self.fit_camera_profile = SurfaceCameraProfile::default();
         self.manifest = candidate_manifest;
         self.pick_targets = pick_targets;
         Ok(format!(
@@ -654,7 +785,8 @@ impl AssetViewerSurface {
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
         present(renderer)?;
         let resource_set = renderer.current_resource_set();
-        self.camera_profile = SurfaceCameraProfile::Flat;
+        self.camera_profile = SurfaceCameraProfile::default();
+        self.fit_camera_profile = SurfaceCameraProfile::default();
         self.manifest = ViewerManifest::empty(self.manifest.session_scope, content_revision);
         self.pick_targets.clear();
         Ok(format!(
@@ -715,7 +847,8 @@ pub async fn create_asset_viewer_surface(
         renderer: Some(renderer),
         width,
         height,
-        camera_profile: SurfaceCameraProfile::Flat,
+        camera_profile: SurfaceCameraProfile::default(),
+        fit_camera_profile: SurfaceCameraProfile::default(),
         manifest: ViewerManifest::empty(session_scope, 0),
         pick_targets: Vec::new(),
     })
@@ -819,6 +952,18 @@ fn validate_file_name(file_name: &str) -> Result<(), JsValue> {
     Ok(())
 }
 
+#[cfg(target_arch = "wasm32")]
+fn validate_view_delta(horizontal: f32, vertical: f32) -> Result<(), JsValue> {
+    if !horizontal.is_finite()
+        || !vertical.is_finite()
+        || horizontal.abs() > 2.0
+        || vertical.abs() > 2.0
+    {
+        return Err(JsValue::from_str("asset-viewer-view-delta-out-of-range"));
+    }
+    Ok(())
+}
+
 #[cfg(any(target_arch = "wasm32", test))]
 const fn opaque_model_render_state() -> PipelineRenderState {
     PipelineRenderState {
@@ -833,18 +978,43 @@ const fn opaque_model_render_state() -> PipelineRenderState {
 #[cfg(any(target_arch = "wasm32", test))]
 fn camera_for_profile(profile: SurfaceCameraProfile, width: u32, height: u32) -> Option<Camera> {
     match profile {
-        SurfaceCameraProfile::Flat => Some(Camera::default()),
-        SurfaceCameraProfile::RigidModel { center, distance } => {
+        SurfaceCameraProfile::Flat { center, zoom } => {
+            if !zoom.is_finite() || zoom <= 0.0 {
+                return None;
+            }
+            let camera = Camera {
+                view: Mat4::from_scale(Vec3::new(zoom, zoom, 1.0))
+                    * Mat4::from_translation(Vec3::new(-center[0], -center[1], 0.0)),
+                ..Camera::default()
+            };
+            camera.view.is_finite().then_some(camera)
+        }
+        SurfaceCameraProfile::RigidModel {
+            center,
+            distance,
+            yaw,
+            pitch,
+        } => {
             let center = Vec3::from_array(center);
             let mut camera = Camera::perspective_3d(width as f32, height as f32);
+            let radius = distance * (2.0_f32 + 0.65_f32.powi(2)).sqrt();
             camera.view = try_view_look_at_rh(
-                center + Vec3::new(distance, distance * 0.65, distance),
+                center + orbit_direction(yaw, pitch) * radius,
                 center,
                 Vec3::Y,
             )?;
             Some(camera)
         }
     }
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+fn orbit_direction(yaw: f32, pitch: f32) -> Vec3 {
+    Vec3::new(
+        yaw.sin() * pitch.cos(),
+        pitch.sin(),
+        yaw.cos() * pitch.cos(),
+    )
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -1111,6 +1281,8 @@ mod tests {
         let profile = SurfaceCameraProfile::RigidModel {
             center: [0.0, 0.0, 0.0],
             distance: 3.0,
+            yaw: core::f32::consts::FRAC_PI_4,
+            pitch: (0.65_f32 / 2.0_f32.sqrt()).atan(),
         };
         let wide = camera_for_profile(profile, 689, 240).expect("valid model camera");
         let square = camera_for_profile(profile, 240, 240).expect("valid model camera");

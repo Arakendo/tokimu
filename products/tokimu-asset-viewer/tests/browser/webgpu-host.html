@@ -9,6 +9,10 @@
     main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
     .viewer { min-height: 240px; border: 1px solid #4b6673; }
     .viewer canvas { display: block; width: 100%; height: 240px; }
+    .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; border-top: 1px solid #8b6414; }
+    .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
+    .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
+    .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
     pre { white-space: pre-wrap; }
   </style>
 </head>
@@ -40,6 +44,8 @@
         !firstObservation.capabilities.manifest ||
         !firstObservation.capabilities.targetIds ||
         !firstObservation.capabilities.picking ||
+        !firstObservation.capabilities.viewControls ||
+        !firstObservation.capabilities.toolbarKeyboardBindings ||
         firstObservation.capabilities.pngCapture ||
         firstObservation.capabilities.console
       ) {
@@ -78,6 +84,34 @@
       if (svgPick.target?.id !== svgResolvedTarget.id) {
         throw new Error(`svg-pick-target-mismatch:${svgPick.target?.id}`);
       }
+      const svgPanObservation = first.panView(0.1, -0.05);
+      const svgZoomObservation = first.zoomView(1.25);
+      const svgFitObservation = first.fitView();
+      if (first.getManifest() !== svgManifest) {
+        throw new Error("svg-view-controls-changed-manifest");
+      }
+      const svgToolbar = document.querySelector("#first .tokimu-asset-viewer-toolbar");
+      const svgOrbitButton = [...svgToolbar.querySelectorAll("button")]
+        .find((button) => button.textContent === "Orbit left");
+      if (!svgOrbitButton.disabled) throw new Error("svg-orbit-toolbar-unexpectedly-enabled");
+      svgToolbar.querySelector('button[aria-label="Zoom in"]').click();
+      const svgToolbarObservation = first.observe().view;
+      const arrowEvent = new KeyboardEvent("keydown", {
+        key: "ArrowLeft", bubbles: true, cancelable: true,
+      });
+      svgCanvas.dispatchEvent(arrowEvent);
+      if (!arrowEvent.defaultPrevented || !first.observe().view.includes("operation=pan")) {
+        throw new Error("svg-keyboard-pan-not-owned");
+      }
+      const beforeReservedChord = first.observe().view;
+      const reservedEvent = new KeyboardEvent("keydown", {
+        key: "w", ctrlKey: true, bubbles: true, cancelable: true,
+      });
+      svgCanvas.dispatchEvent(reservedEvent);
+      if (reservedEvent.defaultPrevented || first.observe().view !== beforeReservedChord) {
+        throw new Error("browser-reserved-ctrl-w-was-captured");
+      }
+      first.fitView();
       const boxResponse = await fetch("/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb");
       if (!boxResponse.ok) throw new Error(`Box fixture request failed: ${boxResponse.status}`);
       const loadObservation = await second.load({
@@ -96,6 +130,16 @@
       if (glbPick.target?.id !== glbResolvedTarget.id) {
         throw new Error(`glb-pick-target-mismatch:${glbPick.target?.id}`);
       }
+      const glbOrbitObservation = second.orbitView(0.2, -0.1);
+      const glbPanObservation = second.panView(0.05, -0.03);
+      const glbZoomObservation = second.zoomView(1.2);
+      const glbResetObservation = second.resetView();
+      if (second.getManifest() !== glbManifest) {
+        throw new Error("glb-view-controls-changed-manifest");
+      }
+      const glbOrbitButton = [...document.querySelectorAll("#second .tokimu-asset-viewer-toolbar button")]
+        .find((button) => button.textContent === "Orbit left");
+      if (glbOrbitButton.disabled) throw new Error("glb-orbit-toolbar-unexpectedly-disabled");
       let foreignTargetRejection = null;
       try {
         first.resolveTarget(glbManifest.targets[0].id);
@@ -161,6 +205,15 @@
       ) {
         throw new Error("glb-partial-material-warning-contract-mismatch");
       }
+      const partialWarningPanel = document.querySelector("#second .tokimu-asset-viewer-warning");
+      if (
+        partialWarningPanel === null ||
+        partialWarningPanel.hidden ||
+        partialWarningPanel.dataset.tokimuAssetViewerPresentationStatus !== "partial" ||
+        !partialWarningPanel.textContent.includes("referenced GLB material")
+      ) {
+        throw new Error("glb-partial-visible-warning-mismatch");
+      }
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
       report.textContent = JSON.stringify({
@@ -172,15 +225,25 @@
         svgManifest,
         svgResolvedTarget,
         svgPick,
+        svgPanObservation,
+        svgZoomObservation,
+        svgFitObservation,
+        svgToolbarObservation,
+        reservedCtrlWOwnedByBrowser: !reservedEvent.defaultPrevented,
         loadObservation,
         glbManifest,
         glbResolvedTarget,
         glbPick,
+        glbOrbitObservation,
+        glbPanObservation,
+        glbZoomObservation,
+        glbResetObservation,
         foreignTargetRejection,
         pressureObservation,
         pressureFailureCount: pressureFailures.length,
         partialLoadObservation,
         partialManifest,
+        partialWarning: partialWarningPanel.textContent,
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
         firstCanvasCount: document.querySelector("#first").querySelectorAll("canvas").length,
