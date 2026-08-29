@@ -62,7 +62,12 @@ modified browser chords remain unclaimed. The active MVP 3 slice adds a
 bounded, scrollable browser console
 projection whose commands reuse manifest, view, and presentation operations;
 its full diagnostic vocabulary, history, and filtering remain incomplete.
-Arbitrary source coverage and PNG capture remain unavailable.
+AR-0037 additionally admits provisional fixed-current-viewport browser PNG
+capture as a Blob or bounded C# byte result with committed revision,
+completeness, warnings, and camera observation. Requested dimensions,
+transparent-background policy, cancellation, renderer readback, and
+server/headless generation remain unavailable. Arbitrary source coverage also
+remains unavailable.
 
 ## Evidence Boundary
 

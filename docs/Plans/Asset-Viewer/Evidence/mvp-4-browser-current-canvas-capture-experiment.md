@@ -6,7 +6,7 @@
 | Authority | Corpus-private fixed-current-viewport experiment |
 | Browser run | `35872-1788043984916702600` |
 | Terminal outcome | `completed` |
-| Package API | Not admitted |
+| Package API | Provisional fixed-current-viewport transaction admitted |
 | Server/headless claim | None |
 
 The experiment encoded the already-presented, caller-mounted WebGPU canvas
@@ -54,3 +54,19 @@ launder an incomplete viewport into a complete thumbnail.
 - Canvas/browser output is not asserted to be pixel-identical across GPUs or
   browsers.
 
+## Package Promotion Evidence
+
+The accepted product adapter exposes one TypeScript Blob result and one bounded
+byte result for Blazor/C#. Both carry the same capture observation. Live package
+Blob run `16972-1788044944918764400` repeated the complete SVG and partial GLB
+cases. Clean NuGet-only Blazor run `51420-1788045068677628000` then received:
+
+- complete SVG: revision `1`, `1150x495`, 10,446 PNG bytes; and
+- partial GLB: revision `2`, 15,683 PNG bytes, with
+  `glb-material-presentation-deferred` retained.
+
+The consumer has no product project reference. Its pinned Khronos Box bytes are
+an attributed consumer-owned witness and are not included in the NuGet package.
+The earlier run `37324-1788044851543783700` is retained as a structured
+importer-stage failure: the first authored SVG omitted the importer-required
+`viewBox`; fixing that fixture did not alter capture semantics.

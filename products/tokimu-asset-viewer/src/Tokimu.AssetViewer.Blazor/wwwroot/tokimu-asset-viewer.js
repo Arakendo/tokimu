@@ -3,6 +3,8 @@ const sessionsByHost = new WeakMap();
 let nextSessionScope = 1;
 const twoDimensionalControls = Object.freeze(["pan", "zoom", "fit", "reset"]);
 const threeDimensionalControls = Object.freeze(["orbit", "pan", "zoom", "fit", "reset"]);
+const pngCaptureMaxPixels = 16_777_216;
+const pngCaptureMaxEncodedBytes = 32 * 1024 * 1024;
 const formatCapabilities = Object.freeze({
   svg: Object.freeze({
     coverage: "selected-files",
@@ -13,7 +15,7 @@ const formatCapabilities = Object.freeze({
     picking: true,
     appearanceOverrides: true,
     controls: twoDimensionalControls,
-    pngCapture: false,
+    pngCapture: true,
   }),
   glb: Object.freeze({
     coverage: "selected-files",
@@ -24,7 +26,7 @@ const formatCapabilities = Object.freeze({
     picking: true,
     appearanceOverrides: true,
     controls: threeDimensionalControls,
-    pngCapture: false,
+    pngCapture: true,
   }),
   png: Object.freeze({
     coverage: "selected-files",
@@ -35,7 +37,7 @@ const formatCapabilities = Object.freeze({
     picking: false,
     appearanceOverrides: false,
     controls: twoDimensionalControls,
-    pngCapture: false,
+    pngCapture: true,
   }),
   cgm: Object.freeze({
     coverage: "selected-files",
@@ -46,7 +48,7 @@ const formatCapabilities = Object.freeze({
     picking: true,
     appearanceOverrides: true,
     controls: twoDimensionalControls,
-    pngCapture: false,
+    pngCapture: true,
   }),
   fbx: Object.freeze({
     coverage: "selected-files",
@@ -57,7 +59,7 @@ const formatCapabilities = Object.freeze({
     picking: true,
     appearanceOverrides: true,
     controls: threeDimensionalControls,
-    pngCapture: false,
+    pngCapture: true,
   }),
 });
 const mvp1Capabilities = Object.freeze({
@@ -76,7 +78,7 @@ const mvp1Capabilities = Object.freeze({
   mouseViewControls: true,
   presentationOverrides: true,
   opacity: false,
-  pngCapture: false,
+  pngCapture: true,
   console: true,
 });
 
@@ -342,6 +344,84 @@ class AssetViewerSession {
       throw new Error(`asset-viewer-session-cannot-observe-camera-from-${this.#state}`);
     }
     return deepFreeze(JSON.parse(this.#surface.cameraObservation()));
+  }
+
+  async capturePng() {
+    if (this.#state !== "ready") {
+      throw new Error(`asset-viewer-session-cannot-capture-png-from-${this.#state}`);
+    }
+    const manifest = this.getManifest();
+    if (manifest.source === null || manifest.presentationStatus === "unavailable") {
+      throw new Error("asset-viewer-png-capture-current-presentation-unavailable");
+    }
+    const width = this.#canvas.width;
+    const height = this.#canvas.height;
+    const pixels = width * height;
+    if (!Number.isSafeInteger(pixels) || pixels <= 0 || pixels > pngCaptureMaxPixels) {
+      throw new Error(
+        `asset-viewer-png-capture-pixel-limit:actual=${pixels};maximum=${pngCaptureMaxPixels}`,
+      );
+    }
+    if (typeof this.#canvas.toBlob !== "function") {
+      throw new Error("asset-viewer-png-capture-browser-encoder-unavailable");
+    }
+    const capturedState = {
+      contentRevision: manifest.contentRevision,
+      presentationStatus: manifest.presentationStatus,
+      warnings: structuredClone(manifest.warnings),
+      camera: this.observeCamera(),
+    };
+    const blob = await new Promise((resolve, reject) => {
+      this.#canvas.toBlob(
+        (candidate) => candidate === null
+          ? reject(new Error("asset-viewer-png-capture-browser-encoder-returned-null"))
+          : resolve(candidate),
+        "image/png",
+      );
+    });
+    if (blob.type !== "image/png") {
+      throw new Error(`asset-viewer-png-capture-media-type:${blob.type}`);
+    }
+    if (blob.size <= 0 || blob.size > pngCaptureMaxEncodedBytes) {
+      throw new Error(
+        `asset-viewer-png-capture-encoded-byte-limit:actual=${blob.size};maximum=${pngCaptureMaxEncodedBytes}`,
+      );
+    }
+    const observation = deepFreeze({
+      kind: "tokimu-asset-viewer-png-capture",
+      schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v1",
+      contentRevision: capturedState.contentRevision,
+      presentationStatus: capturedState.presentationStatus,
+      warnings: capturedState.warnings,
+      camera: capturedState.camera,
+      width,
+      height,
+      pixels,
+      encodedBytes: blob.size,
+      mediaType: blob.type,
+      background: "current-presented-viewport",
+      alpha: "not-configurable-observed-opaque-profile",
+      colorSpace: "browser-canvas-encoding-default",
+      cancellation: "not-supported",
+      physicalGpuCompletion: "unobserved",
+      authority: "ar-0037-fixed-current-viewport-browser-canvas-encoding",
+    });
+    this.#recordDiagnostic(
+      "info",
+      "browser-adapter",
+      "capture",
+      "png-capture-complete",
+      JSON.stringify(observation),
+    );
+    return Object.freeze({ blob, observation });
+  }
+
+  async capturePngBytes() {
+    const result = await this.capturePng();
+    return Object.freeze({
+      bytes: new Uint8Array(await result.blob.arrayBuffer()),
+      observation: result.observation,
+    });
   }
 
   zoomView(factor) {

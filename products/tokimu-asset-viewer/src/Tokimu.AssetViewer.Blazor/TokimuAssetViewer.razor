@@ -120,6 +120,17 @@
         return await _session.InvokeAsync<AssetViewerCameraObservation>("observeCamera");
     }
 
+    public async ValueTask<AssetViewerPngCaptureByteResult> CapturePngAsync()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_session is null || !IsReady)
+        {
+            throw new InvalidOperationException("The asset viewer browser session is not ready.");
+        }
+
+        return await _session.InvokeAsync<AssetViewerPngCaptureByteResult>("capturePngBytes");
+    }
+
     public ValueTask<string> ZoomViewAsync(double factor) =>
         InvokeViewAsync("zoomView", factor);
 

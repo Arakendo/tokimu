@@ -72,29 +72,27 @@
     const captureCurrentCanvasExperiment = async (viewer, label) => {
       const manifest = viewer.getManifest();
       if (manifest.presentationStatus === "unavailable" || manifest.source === null) {
-        throw new Error("capture-experiment-current-presentation-unavailable");
+        return await viewer.capturePng();
       }
       const canvas = document.querySelector("#viewer canvas");
-      const pixels = canvas.width * canvas.height;
       const maxPixels = 16_777_216;
       const maxEncodedBytes = 32 * 1024 * 1024;
-      if (!Number.isSafeInteger(pixels) || pixels <= 0 || pixels > maxPixels) {
-        throw new Error(`capture-experiment-pixel-limit:${pixels}:${maxPixels}`);
-      }
       const stateBefore = {
         contentRevision: manifest.contentRevision,
         presentationStatus: manifest.presentationStatus,
         warnings: structuredClone(manifest.warnings),
         camera: viewer.observeCamera(),
       };
-      const blob = await new Promise((resolve, reject) => {
-        canvas.toBlob(
-          (candidate) => candidate === null
-            ? reject(new Error("capture-experiment-browser-encoder-returned-null"))
-            : resolve(candidate),
-          "image/png",
-        );
-      });
+      const packageResult = await viewer.capturePng();
+      const { blob, observation: packageObservation } = packageResult;
+      if (
+        packageObservation.contentRevision !== stateBefore.contentRevision ||
+        packageObservation.presentationStatus !== stateBefore.presentationStatus ||
+        JSON.stringify(packageObservation.warnings) !== JSON.stringify(stateBefore.warnings) ||
+        JSON.stringify(packageObservation.camera) !== JSON.stringify(stateBefore.camera)
+      ) {
+        throw new Error("capture-experiment-package-observation-state-mismatch");
+      }
       if (blob.type !== "image/png" || blob.size <= 0 || blob.size > maxEncodedBytes) {
         throw new Error(`capture-experiment-encoded-byte-limit:${blob.type}:${blob.size}:${maxEncodedBytes}`);
       }
@@ -147,14 +145,15 @@
       }
       return {
         label,
-        authority: "ar-0037-corpus-private-current-canvas-capture",
+        authority: "ar-0037-provisional-package-current-canvas-capture-conformance",
+        packageObservation,
         contentRevision: stateBefore.contentRevision,
         presentationStatus: stateBefore.presentationStatus,
         warnings: stateBefore.warnings,
         camera: stateBefore.camera,
         width: canvas.width,
         height: canvas.height,
-        pixels,
+        pixels: packageObservation.pixels,
         maxPixels,
         encodedBytes: bytes.length,
         maxEncodedBytes,
@@ -163,7 +162,7 @@
         decodedBackgroundRgba: background,
         decodedAlphaRange: [minimumAlpha, maximumAlpha],
         differingPixels,
-        browserEncodingCancellation: "not-supported-by-this-experiment",
+        browserEncodingCancellation: packageObservation.cancellation,
         physicalGpuCompletion: "unobserved",
       };
     };
@@ -177,7 +176,7 @@
         throw new Error("capture-experiment-unavailable-state-unexpectedly-succeeded");
       } catch (error) {
         unavailableCaptureRejection = String(error);
-        if (!unavailableCaptureRejection.includes("capture-experiment-current-presentation-unavailable")) {
+        if (!unavailableCaptureRejection.includes("asset-viewer-png-capture-current-presentation-unavailable")) {
           throw error;
         }
       }
@@ -192,7 +191,7 @@
         !initialObservation.capabilities.mouseViewControls ||
         !initialObservation.capabilities.presentationOverrides ||
         initialObservation.capabilities.opacity ||
-        initialObservation.capabilities.pngCapture ||
+        !initialObservation.capabilities.pngCapture ||
         !initialObservation.capabilities.console ||
         !initialObservation.capabilities.formatProfiles.png.preview ||
         initialObservation.capabilities.formatProfiles.png.itemManifest ||
@@ -1006,7 +1005,7 @@
         authority: finalObservation.authority,
         captureExperiment: {
           unavailableRejected: unavailableCaptureRejection.includes(
-            "capture-experiment-current-presentation-unavailable",
+            "asset-viewer-png-capture-current-presentation-unavailable",
           ),
           failedSuccessorRejected: captureFailedSuccessorRejection !== null,
           failedSuccessorPreservedFingerprint:

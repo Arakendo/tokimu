@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Under Review -- Alternative A experiment passed; package admission pending |
+| Status | Closed -- Accepted as a provisional product/browser-adapter transaction; no ADR |
 | Opened | 2026-08-29 |
 | Last reviewed | 2026-08-29 |
 | Scope | Asset Viewer browser adapter / capture transaction |
@@ -136,14 +136,26 @@ No browser canvas, Blob, or JavaScript promise may enter Tokimu engine crates.
     encoded fingerprint `8487ea31`.
 12. Browser canvas encoding offers no demonstrated cancellation mechanism, and
     physical GPU completion remains unobserved.
+13. The package implementation exposes Blob and bounded-byte transports over
+    the same capture observation. It does not add a renderer readback API.
+14. Edge run `16972-1788044944918764400` completed with the package Blob path
+    for complete SVG and partial GLB views. Edge run
+    `51420-1788045068677628000` completed through a clean NuGet-only Blazor
+    consumer: C# received a 10,446-byte complete SVG PNG and a 15,683-byte
+    partial GLB PNG carrying the deferred-material warning.
+15. The first clean-consumer attempt, `37324-1788044851543783700`, closed as a
+    structured importer-stage failure because its authored SVG omitted the
+    required `viewBox`. Correcting that fixture did not change capture behavior.
 
 ## Disposition
 
-Under Review. Alternative A has passed the corpus-private fixed-current-
-viewport experiment on live 2D and 3D WebGPU views. The review must now decide
-whether that narrow mechanism earns a provisional package transaction. No
-TypeScript, Blazor, NuGet, renderer, requested-size, or stable capture contract
-is admitted yet.
+Accepted as a provisional Asset Viewer product/browser-adapter transaction.
+`capturePng()` may encode only the current committed viewport at its existing
+canvas backing dimensions and must return bounded bytes plus revision, camera,
+completeness, and warning observations. No ADR is required because no renderer
+or engine contract changes. Requested sizing, transparent-background policy,
+cancellation, server/headless generation, renderer readback, and compatibility
+stability remain unadmitted.
 
 ## Consequences
 
@@ -164,7 +176,8 @@ is admitted yet.
       captured committed revision.
 - [x] Record browser terminal closure; provider diagnostics remain limited to
       the existing viewer observation rather than a new capture channel.
-- [ ] Review whether Alternative A earns a provisional package transaction.
+- [x] Review whether Alternative A earns a provisional package transaction.
+- [x] Admit the narrow Blob and C# bounded-byte package transports.
 
 ## Reopening Triggers
 
@@ -199,6 +212,20 @@ is admitted yet.
   unproven and separable.
 - Disposition: Under Review; package admission pending.
 - Resulting ADR or documentation change: none.
+
+### Cycle 3 -- 2026-08-29
+
+- Status entering review: Under Review
+- New evidence: package Blob run `16972-1788044944918764400`; clean NuGet-only
+  Blazor byte-transport run `51420-1788045068677628000`; 23 browser lifecycle
+  tests including unavailable and pixel-limit rejection.
+- Participants or reviewers: project maintainer and implementation agent.
+- Findings: the narrow fixed-current-viewport transaction survives both
+  TypeScript and C# package boundaries without renderer authority.
+- Disposition: Closed -- Accepted as a provisional product/browser-adapter
+  transaction; no ADR.
+- Resulting ADR or documentation change: Asset Viewer MVP 4 package API and
+  evidence updates.
 
 ## References
 

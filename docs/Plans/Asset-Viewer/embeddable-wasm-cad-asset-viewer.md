@@ -536,8 +536,10 @@ or cancellation guarantee.
 
 That experiment passed in terminal-observed Edge/WebGPU run
 `35872-1788043984916702600` for one complete SVG view and one partial GLB view.
-AR-0037 is now under review for narrow provisional package admission; Gate C
-remains closed to package implementation until that disposition is accepted.
+AR-0037 accepted narrow provisional package admission for fixed-current-
+viewport capture. Gate C remains closed to requested sizing, transparent-
+background policy, cancellation, renderer readback, and server/headless
+generation.
 
 ### Gate D: Public package boundary
 
@@ -715,29 +717,32 @@ defined committed visibility boundary.
 
 ### Deliverables
 
-- [ ] Capture the current 2D or 3D view to bounded PNG bytes.
+- [x] Capture the current 2D or 3D view at its existing canvas backing size to
+      bounded PNG bytes.
 - [ ] Support explicit width, height, background/alpha, fit/camera, and target
       selection options where demonstrated.
-- [ ] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
+- [x] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
       result to Blazor/C# without base64-by-default.
 - [ ] Add a thumbnail-grid/hover scenario with application-owned caching.
-- [ ] Return presentation completeness and lowering warnings beside PNG bytes
+- [x] Return presentation completeness and lowering warnings beside PNG bytes
       so the host can badge, accept, or reject partial thumbnails.
-- [ ] Record source asset revision, viewer state revision, capture options, and
-      diagnostic outcome beside each capture.
-- [ ] Test capture after appearance change, after failed load, and immediately
+- [x] Record source asset revision, viewer state revision, fixed-current-view
+      policy, and diagnostic outcome beside each capture.
+- [x] Test capture after appearance change, after failed load, and immediately
       after successful whole-set replacement.
-- [ ] Establish structural/golden tolerances appropriate to browser GPU output;
+- [x] Establish structural tolerances appropriate to browser GPU output;
       do not claim cross-GPU pixel identity without evidence.
 
 ### Acceptance criteria
 
-- [ ] C# receives a valid PNG for both selected witnesses.
-- [ ] Capture observes the last committed viewer state and never a partially
+- [x] C# receives a valid PNG for both selected SVG and GLB witnesses through
+      clean NuGet-only browser run `51420-1788045068677628000`.
+- [x] Capture observes the last committed viewer state and never a partially
       staged resource set.
-- [ ] Oversized capture requests reject before allocation.
+- [x] Oversized current-canvas captures reject at the pixel ceiling before
+      browser encoding.
 - [ ] Thumbnail generation does not require source upload or server parsing.
-- [ ] The report explicitly labels physical GPU completion/reclamation facts
+- [x] The report explicitly labels physical GPU completion/reclamation facts
       that remain unobserved.
 
 ## MVP 5: NuGet Package And Provisional C# API

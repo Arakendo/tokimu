@@ -277,6 +277,6 @@ across unrelated decisions.
   cannot lower through the current generic mesh, while a narrow aligned RGBA
   stream and broader vertex-layout alternatives remain unselected
 - [AR-0037: Browser Presented-View PNG Capture](AR-0037-browser-presented-view-png-capture.md)
-  — Incubating; authorizes only a corpus-private fixed-current-viewport canvas
-  capture experiment while package transaction shape, rescaling, cancellation,
-  and server/headless generation remain unselected
+  — Closed; accepts provisional fixed-current-viewport Blob and bounded C# byte
+  capture in the product/browser adapter while rescaling, transparency policy,
+  cancellation, renderer readback, and server/headless generation remain unselected

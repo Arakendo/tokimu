@@ -110,6 +110,12 @@ class FakeCanvas {
   getBoundingClientRect() {
     return { width: this.width, height: this.height };
   }
+
+  toBlob(callback, type) {
+    queueMicrotask(() => callback(new Blob([
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]),
+    ], { type })));
+  }
 }
 
 function manifestContract(
@@ -432,6 +438,41 @@ test("PNG loads as a targetless image presentation", async () => {
   session.dispose();
 });
 
+test("fixed-current-viewport PNG capture carries committed state and bounded bytes", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("capture") });
+  await session.initialize();
+
+  await assert.rejects(
+    () => session.capturePng(),
+    /asset-viewer-png-capture-current-presentation-unavailable/,
+  );
+  await session.load({
+    fileName: "shape.svg",
+    format: "svg",
+    bytes: new Uint8Array([60, 115, 118, 103, 62]),
+  });
+  const result = await session.capturePng();
+  assert.equal(result.blob.type, "image/png");
+  assert.equal(result.observation.contentRevision, session.getManifest().contentRevision);
+  assert.equal(result.observation.presentationStatus, "complete");
+  assert.equal(result.observation.width, 320);
+  assert.equal(result.observation.height, 180);
+  assert.equal(result.observation.pixels, 57_600);
+  assert.equal(result.observation.encodedBytes, 12);
+  assert.equal(result.observation.background, "current-presented-viewport");
+  assert.equal(result.observation.cancellation, "not-supported");
+  assert.equal(result.observation.physicalGpuCompletion, "unobserved");
+
+  const byteResult = await session.capturePngBytes();
+  assert.deepEqual(
+    [...byteResult.bytes.slice(0, 8)],
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+  );
+  assert.equal(byteResult.observation.contentRevision, result.observation.contentRevision);
+  session.dispose();
+});
+
 test("CGM requests route through the Rust surface instead of browser source interpretation", async () => {
   const session = createAssetViewerSession(new FakeHost(), {
     surfaceFactory: surfaceFactory("cgm"),
@@ -497,7 +538,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         picking: true,
         appearanceOverrides: true,
         controls: ["pan", "zoom", "fit", "reset"],
-        pngCapture: false,
+        pngCapture: true,
       },
       glb: {
         coverage: "selected-files",
@@ -508,7 +549,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         picking: true,
         appearanceOverrides: true,
         controls: ["orbit", "pan", "zoom", "fit", "reset"],
-        pngCapture: false,
+        pngCapture: true,
       },
       png: {
         coverage: "selected-files",
@@ -519,7 +560,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         picking: false,
         appearanceOverrides: false,
         controls: ["pan", "zoom", "fit", "reset"],
-        pngCapture: false,
+        pngCapture: true,
       },
       cgm: {
         coverage: "selected-files",
@@ -530,7 +571,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         picking: true,
         appearanceOverrides: true,
         controls: ["pan", "zoom", "fit", "reset"],
-        pngCapture: false,
+        pngCapture: true,
       },
       fbx: {
         coverage: "selected-files",
@@ -541,7 +582,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         picking: true,
         appearanceOverrides: true,
         controls: ["orbit", "pan", "zoom", "fit", "reset"],
-        pngCapture: false,
+        pngCapture: true,
       },
     },
     load: true,
@@ -557,7 +598,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     mouseViewControls: true,
     presentationOverrides: true,
     opacity: false,
-    pngCapture: false,
+    pngCapture: true,
     console: true,
   });
 

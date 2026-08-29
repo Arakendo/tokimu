@@ -18,8 +18,10 @@ terminal records when launched through `hello-browser-terminal-observer`.
 Package JS/WASM resolution, the cyan diagnostic triangle, and external terminal
 closure have passed in Edge. The current package-only gate additionally opens
 the bounded console, executes `HELP` and `STATUS`, and reads its transcript
-through the NuGet-provided C# component API before reporting terminal success;
-broader viewer features remain governed by the product plan.
+through the NuGet-provided C# component API. It then captures a complete SVG
+and partial Khronos Box GLB, validates both PNG signatures, and retains the GLB
+lowering warning before reporting terminal success. Broader viewer features
+remain governed by the product plan.
 
 The host also prints the package's explicit MVP 1 capability record. Press and
 release the pointer over the canvas, then choose **Refresh observation** to

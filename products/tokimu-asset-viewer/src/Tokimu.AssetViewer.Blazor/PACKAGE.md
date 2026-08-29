@@ -8,10 +8,14 @@ caller-element-scoped Tokimu WebGPU surface, including protocol agreement,
 exclusive host ownership, independent sessions, resize coordination,
 deterministic disposal, and a provisional Blazor component over that exact
 session. The surface accepts bounded, explicitly incubating SVG opaque-fill and
-single-static-primitive GLB profiles and replaces or unloads them through the
+selected multi-format profiles and replaces or unloads them through the
 ADR-0018 resource-set transaction. It now exposes an explicitly provisional,
 session/revision-scoped presentation manifest and exact/unique-name target
-lookup for those profiles. This is not general asset, model, durable identity,
-or cross-version manifest authority. Picking, PNG capture, and a compatibility
-guarantee remain gated by the
+lookup for those profiles, bounded picking and controls, and AR-0037 fixed-
+current-viewport browser PNG capture. Capture returns committed completeness,
+warnings, view metadata, and bounded bytes; it does not provide requested
+dimensions, transparent-background policy, cancellation, renderer readback,
+or server/headless generation. This is not general asset, model, durable
+identity, or cross-version manifest authority. A compatibility guarantee
+remains gated by the
 [Asset Viewer campaign](https://github.com/Arakendo/Tokimu/tree/main/docs/Plans/Asset-Viewer).
