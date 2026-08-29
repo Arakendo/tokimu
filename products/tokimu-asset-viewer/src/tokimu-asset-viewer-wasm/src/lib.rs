@@ -1369,6 +1369,7 @@ impl AssetViewerSurface {
         let mut targets = Vec::with_capacity(geometry.meshes.len());
         let mut target_ids = Vec::with_capacity(geometry.meshes.len());
         let mut pick_targets = Vec::with_capacity(geometry.meshes.len());
+        let mut source_name_warnings = Vec::new();
         let mut all_positions = Vec::new();
         for mesh in &geometry.meshes {
             let prepared_mesh = prepare_fbx_triangle_mesh(mesh)?;
@@ -1384,10 +1385,8 @@ impl AssetViewerSurface {
                 &target_id,
                 (!mesh.name.is_empty()).then(|| mesh.name.clone()),
             );
-            if source_name_warning.is_some() {
-                return Err(JsValue::from_str(
-                    "asset-viewer-fbx-selected-profile-source-name-invalid",
-                ));
+            if let Some(warning) = source_name_warning {
+                source_name_warnings.push(warning);
             }
             let hierarchy_path = scene
                 .nodes
@@ -1433,7 +1432,7 @@ impl AssetViewerSurface {
         };
         let camera = camera_for_profile(camera_profile, self.width, self.height)
             .ok_or_else(|| JsValue::from_str("asset-viewer-fbx-camera-basis-invalid"))?;
-        let warnings = target_ids
+        let mut warnings = target_ids
             .iter()
             .map(|target| ViewerManifestWarning {
                 code: "fbx-static-shape-preview-incomplete",
@@ -1442,6 +1441,7 @@ impl AssetViewerSurface {
                 message: file_warning.to_owned(),
             })
             .collect::<Vec<_>>();
+        warnings.extend(source_name_warnings);
         let candidate_manifest = ViewerManifest {
             kind: "tokimu-asset-viewer-manifest",
             schema_version: MANIFEST_SCHEMA_VERSION,

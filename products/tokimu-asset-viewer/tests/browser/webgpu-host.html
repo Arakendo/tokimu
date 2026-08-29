@@ -314,7 +314,9 @@
           expected === undefined ||
           manifest.targets.length !== expected.targets ||
           manifest.presentationStatus !== "partial" ||
-          manifest.warnings.length !== expected.targets ||
+          manifest.warnings.filter(
+            (warning) => warning.code === "fbx-static-shape-preview-incomplete",
+          ).length !== expected.targets ||
           !result.observation.includes(`triangles=${expected.triangles}`)
         ) {
           throw new Error(`fbx-static-profile-mismatch:${JSON.stringify(manifest)}`);
@@ -475,6 +477,139 @@
         detail: "partial-material-control:diagnostics-verified",
       }));
       viewer.closeConsole();
+
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "fbx-lifecycle:opening",
+      }));
+      const fbxLifecycleSample = samples.find(
+        (candidate) => candidate.path.endsWith("maya_cube_7500_ascii.fbx"),
+      );
+      const fbxLifecycleResponse = await fetch(fbxLifecycleSample.path);
+      if (!fbxLifecycleResponse.ok) throw new Error("FBX lifecycle sample could not be read.");
+      const fbxLifecycleBytes = new Uint8Array(await fbxLifecycleResponse.arrayBuffer());
+      const fbxLifecycleFileName = fbxLifecycleSample.path.split("/").at(-1);
+      const fbxLifecycleLoad = await disposalProbe.load({
+        fileName: fbxLifecycleFileName,
+        format: "fbx",
+        bytes: fbxLifecycleBytes,
+      });
+      const fbxLifecycleManifest = disposalProbe.getManifest();
+      const fbxLifecycleManifestBeforeControls = fbxLifecycleManifest;
+      const fbxLifecycleOrbit = disposalProbe.orbitView(0.1, -0.05);
+      const fbxLifecyclePan = disposalProbe.panView(0.05, -0.025);
+      const fbxLifecycleZoom = disposalProbe.zoomView(1.1);
+      const fbxLifecycleFit = disposalProbe.fitView();
+      const fbxLifecycleReset = disposalProbe.resetView();
+      if (disposalProbe.getManifest() !== fbxLifecycleManifestBeforeControls) {
+        throw new Error("FBX view controls changed the committed manifest.");
+      }
+
+      const fbxLifecycleHost = document.querySelector("#disposal-probe");
+      fbxLifecycleHost.hidden = false;
+      fbxLifecycleHost.classList.add("viewer");
+      fbxLifecycleHost.style.position = "absolute";
+      fbxLifecycleHost.style.left = "-10000px";
+      fbxLifecycleHost.style.visibility = "hidden";
+      fbxLifecycleHost.style.width = "480px";
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const fbxLifecycleCanvas = fbxLifecycleHost.querySelector("canvas");
+      const fbxInitialCanvas = {
+        width: fbxLifecycleCanvas.width,
+        height: fbxLifecycleCanvas.height,
+      };
+      fbxLifecycleHost.style.width = "640px";
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const fbxResizedCanvas = {
+        width: fbxLifecycleCanvas.width,
+        height: fbxLifecycleCanvas.height,
+      };
+      const fbxExpectedWidth = Math.max(
+        1,
+        Math.round(fbxLifecycleHost.clientWidth * devicePixelRatio),
+      );
+      const fbxExpectedHeight = Math.max(
+        1,
+        Math.round(fbxLifecycleHost.clientHeight * devicePixelRatio),
+      );
+      if (
+        fbxResizedCanvas.width === fbxInitialCanvas.width ||
+        fbxResizedCanvas.width !== fbxExpectedWidth ||
+        fbxResizedCanvas.height !== fbxExpectedHeight ||
+        disposalProbe.getManifest() !== fbxLifecycleManifestBeforeControls
+      ) {
+        throw new Error("FBX resize/DPI handling changed content or did not resize the backing surface.");
+      }
+
+      const fbxContentBeforeFailures = disposalProbe.observe().content;
+      let fbxMalformedRejection = null;
+      try {
+        await disposalProbe.load({
+          fileName: fbxLifecycleFileName,
+          format: "fbx",
+          bytes: new Uint8Array([0xff]),
+        });
+        throw new Error("Malformed FBX unexpectedly loaded.");
+      } catch (error) {
+        fbxMalformedRejection = String(error);
+        if (!fbxMalformedRejection.includes("asset-viewer-fbx-decode")) throw error;
+      }
+      let fbxOversizedRejection = null;
+      try {
+        await disposalProbe.load({
+          fileName: fbxLifecycleFileName,
+          format: "fbx",
+          bytes: new Uint8Array((64 * 1024 * 1024) + 1),
+        });
+        throw new Error("Oversized FBX unexpectedly loaded.");
+      } catch (error) {
+        fbxOversizedRejection = String(error);
+        if (!fbxOversizedRejection.includes("asset-viewer-source-byte-limit")) throw error;
+      }
+      if (
+        disposalProbe.getManifest() !== fbxLifecycleManifestBeforeControls ||
+        disposalProbe.observe().content !== fbxContentBeforeFailures
+      ) {
+        throw new Error("Rejected FBX changed the last-known-good presentation.");
+      }
+
+      const fbxLifecycleUnload = await disposalProbe.unload();
+      const fbxUnloadedManifest = disposalProbe.getManifest();
+      if (
+        fbxUnloadedManifest.source !== null ||
+        fbxUnloadedManifest.presentationStatus !== "unavailable" ||
+        fbxUnloadedManifest.targets.length !== 0 ||
+        disposalProbe.observe().content !== null
+      ) {
+        throw new Error("FBX unload did not commit an empty presentation.");
+      }
+      const fbxLifecycleReload = await disposalProbe.load({
+        fileName: fbxLifecycleFileName,
+        format: "fbx",
+        bytes: fbxLifecycleBytes,
+      });
+      const fbxReloadedManifest = disposalProbe.getManifest();
+      if (
+        fbxReloadedManifest.presentationStatus !== "partial" ||
+        fbxReloadedManifest.targets.length !== 1 ||
+        fbxReloadedManifest.contentRevision <= fbxUnloadedManifest.contentRevision
+      ) {
+        throw new Error("FBX reload did not commit the expected successor presentation.");
+      }
+      const fbxLifecycle = {
+        load: fbxLifecycleLoad,
+        orbit: fbxLifecycleOrbit,
+        pan: fbxLifecyclePan,
+        zoom: fbxLifecycleZoom,
+        fit: fbxLifecycleFit,
+        reset: fbxLifecycleReset,
+        initialCanvas: fbxInitialCanvas,
+        resizedCanvas: fbxResizedCanvas,
+        malformedRejection: fbxMalformedRejection,
+        oversizedRejection: fbxOversizedRejection,
+        unload: fbxLifecycleUnload,
+        reload: fbxLifecycleReload,
+        reloadedRevision: fbxReloadedManifest.contentRevision,
+      };
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
       sampleSelect.value = "5";
@@ -534,6 +669,7 @@
         partialManifest,
         partialWarning: partialWarningPanel.textContent,
         partialDiagnostics,
+        fbxLifecycle,
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
         viewerCanvasCount: document.querySelector("#viewer").querySelectorAll("canvas").length,
@@ -558,6 +694,13 @@
         partialMaterial: {
           presentationStatus: partialManifest.presentationStatus,
           warningCodes: partialManifest.warnings.map((warning) => warning.code),
+        },
+        fbxLifecycle: {
+          initialCanvas: fbxLifecycle.initialCanvas,
+          resizedCanvas: fbxLifecycle.resizedCanvas,
+          malformedRejected: fbxLifecycle.malformedRejection.includes("asset-viewer-fbx-decode"),
+          oversizedRejected: fbxLifecycle.oversizedRejection.includes("asset-viewer-source-byte-limit"),
+          reloadedRevision: fbxLifecycle.reloadedRevision,
         },
         disposalProbeCanvasCountAfterDispose: finalObservation.disposalProbeCanvasCountAfterDispose,
         viewerCanvasCount: finalObservation.viewerCanvasCount,

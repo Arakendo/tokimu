@@ -30,6 +30,9 @@ session identities, not durable asset, model, mesh, or provider identities.
 All three results are deliberately `partial`. The viewport and manifest use a
 plain-language warning that names the omitted meaning. No material, texture,
 edge, hierarchy evaluation, deformation, or animation behavior is invented.
+Suzanne's encoding-local source name is not safe for the provisional manifest;
+the display name is omitted with the existing `source-name-omitted` warning
+while its numeric-source-derived target ID remains stable for the revision.
 The legacy `maya_cube_6100_ascii.fbx` source remains excluded because its named
 connection graph is unresolved and therefore cannot authorize a successful
 preview.
@@ -55,6 +58,24 @@ are not attributed to FBX or rewritten as successful runs. The subsequent
 properly authorized GUI launch used a fresh profile and completed.
 
 Physical GPU reclamation and full FBX presentation remain unobserved.
+
+Fresh-session lifecycle runs `49368-1788040987439364100` and
+`23264-1788041046227246000` completed after
+exercising the Maya cube through orbit, pan, zoom, fit, reset, DPI-aware resize,
+malformed and 64 MiB-plus-one-byte rejection, unload, successor reload, and
+disposal. Both rejected candidates preserved the previous manifest and content.
+The latter retained the compact terminal summary: canvas width changed from
+`480` to `640` device pixels, both rejection flags were true, the reload
+committed revision `3`, disposal left zero probe canvases, and the page retained
+exactly one user-facing viewer canvas.
+
+Two structured failures during construction remain retained as ordinary test
+findings. Run `47428-1788040878719385900` showed that rejecting an entire file
+for an unsafe optional display name was too strong; the adapter now omits that
+name with an attributed warning. Run `46028-1788040947908746400` showed that a
+`hidden` disposal probe has no layout box and therefore cannot prove resize;
+the probe now receives an off-screen, invisible layout box during the check.
+Neither failure was counted as successful lifecycle evidence.
 
 ## Validation
 

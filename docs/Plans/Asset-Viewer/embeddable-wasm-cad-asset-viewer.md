@@ -929,6 +929,11 @@ open, but it must not be described as proving cross-format replacement.
       manifest targets, plain-language limitations, orbit/fit controls, and
       continued 38-attempt replacement pressure. See
       `Evidence/mvp-7-fbx-static-presentation.md`.
+- [x] Fresh-session FBX controls, DPI-aware resize, malformed and oversized
+      last-known-good preservation, unload/reload, and disposal completed in
+      terminal-observed runs `49368-1788040987439364100` and
+      `23264-1788041046227246000`; the latter retains the compact lifecycle
+      summary in the external terminal record.
 - [ ] FBX appearance, hierarchy evaluation, transforms, edges, deformation,
       and animation remain outside the product profile. No model abstraction
       or wider FBX support is implied.
