@@ -899,6 +899,25 @@ open, but it must not be described as proving cross-format replacement.
 - [ ] Adding a format does not add source grammar to TypeScript or C#.
 - [ ] No triangulated preview is described as preserving CAD B-rep semantics.
 
+### MVP 7 progress — 2026-08-29
+
+- [x] The first targetless PNG presentation profile decodes bounded PNG bytes
+      in Rust, uploads top-down RGBA8 through the ordinary texture path, and
+      presents one aspect-preserving 2D image without inventing selectable
+      vector/mesh parts.
+- [x] Three PNG fixtures completed in separate externally observed Edge runs:
+      `WebCGM_Event.png` (`41888-1788034061166326600`),
+      `interact-pick-BE-01.png` (`3324-1788034077321147500`), and
+      `xcf-styles.png` (`27408-1788034081763051500`). Each run used a fresh
+      session and terminated as `completed`; this is format-specific browser
+      evidence, not mixed-replacement evidence.
+- [ ] Visual maintainer acceptance, malformed/oversized browser containment,
+      resize refitting, and mixed replacement remain open for PNG.
+- [ ] CGM and FBX product presentation are paused while their ordinary format
+      corpora strengthen the exact importer-owned source-to-prepared evidence
+      required by this consumer. Resume product wiring only from demonstrated
+      corpus operations; do not recreate source interpretation in the viewer.
+
 ## MVP 8: Hardening, Admission, And Release Decision
 
 ### Start gate

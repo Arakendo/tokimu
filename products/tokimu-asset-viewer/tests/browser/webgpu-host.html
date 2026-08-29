@@ -74,7 +74,7 @@
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
       if (
-        initialObservation.capabilities.formats.join(",") !== "svg,glb" ||
+        initialObservation.capabilities.formats.join(",") !== "svg,glb,png" ||
         !initialObservation.capabilities.canvasFocusPointerCapture ||
         !initialObservation.capabilities.manifest ||
         !initialObservation.capabilities.targetIds ||
@@ -201,7 +201,7 @@
       }
       const consoleOpened = viewer.openConsole();
       const consoleFormats = viewer.executeConsoleCommand("FORMATS");
-      if (consoleFormats !== "svg\nglb") throw new Error("console-formats-mismatch");
+      if (consoleFormats !== "svg\nglb\npng") throw new Error("console-formats-mismatch");
       const consoleItems = viewer.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
@@ -276,7 +276,7 @@
       }
       viewer.fitView();
       const unavailableSampleObservations = [];
-      for (const sample of samples.filter((candidate) => ["cgm", "png", "fbx"].includes(candidate.format))) {
+      for (const sample of samples.filter((candidate) => ["cgm", "fbx"].includes(candidate.format))) {
         const previousContent = viewer.observe().content;
         const result = await loadSample(sample, false);
         if (result.status !== "not-viewable-yet" || viewer.observe().content !== previousContent) {

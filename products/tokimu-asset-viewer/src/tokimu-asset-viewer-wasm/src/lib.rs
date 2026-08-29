@@ -11,6 +11,8 @@ use presentation_control::{
 use presentation_control::{
     PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
 };
+#[cfg(target_arch = "wasm32")]
+use raster_image_corpus::{decode_png, DecodeLimits};
 #[cfg(any(target_arch = "wasm32", test))]
 use serde::Serialize;
 #[cfg(target_arch = "wasm32")]
@@ -23,7 +25,8 @@ use tokimu::{BlendMode, Camera, ColorWriteMask, CullMode, DepthTest, PipelineRen
 use tokimu::{
     CameraHandle, ClearCommand, Color, DrawMeshCommand, DrawMeshMaterialOverrideCommand,
     Instance2d, Material, MaterialHandle, MaterialOverride, Mesh, MeshHandle, Pipeline,
-    PipelineKind, RenderCommand, RenderResourceSetLifecycle, WgpuBackend, WgpuResourceSetSession,
+    PipelineKind, RenderCommand, RenderResourceSetLifecycle, Rgba8TextureColorSpace,
+    Rgba8TextureDescriptor, TextureHandle, WgpuBackend, WgpuResourceSetSession,
 };
 #[cfg(target_arch = "wasm32")]
 use ui_tools::lowering::{tessellate_general_fill_with_rule, VectorFillRule};
@@ -53,6 +56,8 @@ const MATERIAL: MaterialHandle = MaterialHandle(1);
 #[cfg(target_arch = "wasm32")]
 const CAMERA: CameraHandle = CameraHandle(1);
 #[cfg(target_arch = "wasm32")]
+const TEXTURE: TextureHandle = TextureHandle(1);
+#[cfg(target_arch = "wasm32")]
 const MAX_SOURCE_BYTES: usize = 64 * 1024 * 1024;
 #[cfg(target_arch = "wasm32")]
 const MAX_FILE_NAME_BYTES: usize = 1_024;
@@ -60,6 +65,10 @@ const MAX_FILE_NAME_BYTES: usize = 1_024;
 const MAX_TRIANGLES: usize = 20_000;
 #[cfg(target_arch = "wasm32")]
 const MAX_SVG_RECORDS: usize = 64;
+#[cfg(target_arch = "wasm32")]
+const MAX_RASTER_DIMENSION: u32 = 16_384;
+#[cfg(target_arch = "wasm32")]
+const MAX_DECODED_RASTER_BYTES: usize = 256 * 1024 * 1024;
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -702,6 +711,94 @@ impl AssetViewerSurface {
         Ok(format!(
             "kind=tokimu-asset-viewer-presentation; operation={operation}; target={target_id}; layer={layer}; content-revision={}; source-unchanged=true; opacity=unavailable; authority=mvp2-presentation-control-to-set-scoped-per-draw-override",
             self.manifest.content_revision,
+        ))
+    }
+
+    #[wasm_bindgen(js_name = loadPng)]
+    pub fn load_png(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        let limits = DecodeLimits {
+            max_source_bytes: MAX_SOURCE_BYTES,
+            max_width: MAX_RASTER_DIMENSION,
+            max_height: MAX_RASTER_DIMENSION,
+            max_decoded_bytes: MAX_DECODED_RASTER_BYTES,
+        };
+        let image = decode_png(bytes, limits)
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-png-decode:{error}")))?;
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "png".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "raster-image-corpus-bounded-png-decoder",
+            }),
+            presentation_status: "complete",
+            warnings: Vec::new(),
+            // A raster image has no independently addressable vector or mesh
+            // parts. Keep this first profile targetless instead of inventing a
+            // durable image/object identity for the provisional manifest.
+            targets: Vec::new(),
+            authority: MANIFEST_AUTHORITY,
+        };
+        let descriptor =
+            Rgba8TextureDescriptor::new(image.width, image.height, Rgba8TextureColorSpace::Srgb);
+        let scale = raster_fit_scale(image.width, image.height, self.width, self.height)?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                candidate.upload_mesh(MESH, &Mesh::quad());
+                candidate.create_texture_rgba8(TEXTURE, descriptor, &image.pixels)?;
+                candidate.upload_material(
+                    MATERIAL,
+                    &Material::new("asset-viewer-png", Color::rgb(1.0, 1.0, 1.0))
+                        .with_texture(TEXTURE),
+                )?;
+                let pipeline = candidate.register_pipeline(&Pipeline::new(
+                    "asset-viewer-png",
+                    PipelineKind::Texture2d,
+                ))?;
+                candidate.upload_camera(CAMERA, Camera::default());
+                candidate.begin_frame();
+                candidate.submit(&[
+                    RenderCommand::Clear(ClearCommand {
+                        color: Color::rgb(0.025, 0.035, 0.05),
+                    }),
+                    RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: MESH,
+                        material: MATERIAL,
+                        pipeline,
+                        instance: Instance2d::new([0.0, 0.0], scale, 0.0),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    }),
+                ]);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = SurfaceCameraProfile::default();
+        self.fit_camera_profile = SurfaceCameraProfile::default();
+        self.manifest = candidate_manifest;
+        self.pick_targets.clear();
+        self.presentation = None;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=png; status=complete; file={file_name}; source-bytes={}; dimensions={}x{}; decoded-bytes={}; targets=0; resource-set={resource_set:?}; authority=mvp7-targetless-bounded-png-presentation",
+            bytes.len(),
+            image.width,
+            image.height,
+            image.pixels.len(),
         ))
     }
 
@@ -1421,6 +1518,34 @@ fn camera_for_profile(profile: SurfaceCameraProfile, width: u32, height: u32) ->
             Some(camera)
         }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn raster_fit_scale(
+    image_width: u32,
+    image_height: u32,
+    surface_width: u32,
+    surface_height: u32,
+) -> Result<[f32; 2], JsValue> {
+    if image_width == 0 || image_height == 0 || surface_width == 0 || surface_height == 0 {
+        return Err(JsValue::from_str(
+            "asset-viewer-png-fit-requires-nonzero-dimensions",
+        ));
+    }
+    let image_aspect = image_width as f32 / image_height as f32;
+    let surface_aspect = surface_width as f32 / surface_height as f32;
+    let display_ratio = image_aspect / surface_aspect;
+    let maximum_extent = 1.7;
+    let scale = if display_ratio >= 1.0 {
+        [maximum_extent, maximum_extent / display_ratio]
+    } else {
+        [maximum_extent * display_ratio, maximum_extent]
+    };
+    scale
+        .iter()
+        .all(|value| value.is_finite() && *value > 0.0)
+        .then_some(scale)
+        .ok_or_else(|| JsValue::from_str("asset-viewer-png-fit-scale-invalid"))
 }
 
 #[cfg(any(target_arch = "wasm32", test))]

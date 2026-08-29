@@ -112,7 +112,13 @@ class FakeCanvas {
   }
 }
 
-function manifestContract(sessionScope, contentRevision, targets = [], sourceFormat = "svg") {
+function manifestContract(
+  sessionScope,
+  contentRevision,
+  targets = [],
+  sourceFormat = "svg",
+  presentationStatus = targets.length === 0 ? "unavailable" : "complete",
+) {
   return {
     kind: "tokimu-asset-viewer-manifest",
     schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1",
@@ -124,7 +130,7 @@ function manifestContract(sessionScope, contentRevision, targets = [], sourceFor
       sourceBytes: 5,
       importerAuthority: "test",
     },
-    presentationStatus: targets.length === 0 ? "unavailable" : "complete",
+    presentationStatus,
     warnings: [],
     targets,
     authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity",
@@ -148,10 +154,12 @@ function surfaceFactory(label) {
     let revision = 0;
     let targets = [];
     let sourceFormat = "svg";
+    let presentationStatus = "unavailable";
     const presentation = new Map();
     const commit = () => {
       revision += 1;
       targets = [target(sessionScope, revision)];
+      presentationStatus = "complete";
       presentation.clear();
     };
     const layersFor = (id) => {
@@ -177,7 +185,13 @@ function surfaceFactory(label) {
         zoom: 1,
         authority: "mvp3-read-only-current-view-profile-not-provider-camera-handle",
       }),
-      manifest: () => JSON.stringify(manifestContract(sessionScope, revision, targets, sourceFormat)),
+      manifest: () => JSON.stringify(manifestContract(
+        sessionScope,
+        revision,
+        targets,
+        sourceFormat,
+        presentationStatus,
+      )),
       pick: (x, y) => JSON.stringify({
         kind: "tokimu-asset-viewer-pick",
         sessionScope,
@@ -243,9 +257,18 @@ function surfaceFactory(label) {
         commit();
         return `${label}:${fileName}:${bytes.length}`;
       },
+      loadPng: (fileName, bytes) => {
+        sourceFormat = "png";
+        revision += 1;
+        targets = [];
+        presentationStatus = "complete";
+        presentation.clear();
+        return `${label}:${fileName}:${bytes.length}`;
+      },
       unload: () => {
         revision += 1;
         targets = [];
+        presentationStatus = "unavailable";
         return `${label}:empty`;
       },
       dispose: () => {},
@@ -379,6 +402,26 @@ test("a failed successor load preserves the last committed content observation",
   session.dispose();
 });
 
+test("PNG loads as a targetless image presentation", async () => {
+  const session = createAssetViewerSession(new FakeHost(), {
+    surfaceFactory: surfaceFactory("png"),
+  });
+  await session.initialize();
+
+  const observation = await session.load({
+    fileName: "image.png",
+    format: "png",
+    bytes: new Uint8Array([137, 80, 78, 71]),
+  });
+
+  assert.equal(observation, "png:image.png:4");
+  assert.equal(session.getManifest().source.format, "png");
+  assert.equal(session.getManifest().presentationStatus, "complete");
+  assert.deepEqual(session.getManifest().targets, []);
+  assert.equal(session.pick({ x: 10, y: 10 }).target, null);
+  session.dispose();
+});
+
 test("pointer focus and capture stay canvas-local and listeners are removed on disposal", async () => {
   const host = new FakeHost();
   const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
@@ -399,7 +442,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     activePointerCaptures: 0,
   });
   assert.deepEqual(session.observe().capabilities, {
-    formats: ["svg", "glb"],
+    formats: ["svg", "glb", "png"],
     load: true,
     replace: true,
     unload: true,
@@ -660,7 +703,7 @@ test("bounded console reuses manifest, view, and presentation operations", async
   assert.equal(consoleTranscript.style.overflowWrap, "anywhere");
   assert.match(session.executeConsoleCommand("STATUS"), /\n  "kind":/);
   assert.match(session.executeConsoleCommand("HELP"), /ITEMS/);
-  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb");
+  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb\npng");
   assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
   assert.match(session.executeConsoleCommand(`ITEM ${targetId}`), /"kind": "vector-record"/);
   assert.equal(session.executeConsoleCommand("SELECTION"), "selection=none");

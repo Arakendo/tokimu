@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer PNG witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 1000px; }
+    #viewer { min-height: 360px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 100%; height: 520px; }
+    .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; }
+    .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
+    .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
+    .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
+    .tokimu-asset-viewer-console { box-sizing: border-box; max-width: 100%; padding: .5rem; overflow: hidden; color: #7fffd4; background: #05090c; }
+    .tokimu-asset-viewer-console-transcript { overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .tokimu-asset-viewer-console-input { box-sizing: border-box; width: 100%; color: #7fffd4; background: #020405; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Tokimu Asset Viewer PNG witness</h1>
+  <p id="status">Opening a PNG through Tokimu’s raster decoder and WebGPU presentation path…</p>
+  <main><div id="viewer"></div></main>
+  <pre id="report">initializing</pre>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const fixtures = [
+      { label: "event reference", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.png" },
+      { label: "pick reference", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.png" },
+      { label: "styles reference", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.png" },
+    ];
+    const report = document.querySelector("#report");
+    const status = document.querySelector("#status");
+    try {
+      const requested = Number(new URLSearchParams(window.location.search).get("fixture") ?? "0");
+      if (!Number.isInteger(requested) || requested < 0 || requested >= fixtures.length) {
+        throw new Error(`PNG fixture index must be between 0 and ${fixtures.length - 1}.`);
+      }
+      const fixture = fixtures[requested];
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
+      const initial = await viewer.initialize();
+      const response = await fetch(fixture.path);
+      if (!response.ok) throw new Error(`${fixture.label} could not be read (${response.status}).`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const observation = await viewer.load({
+        fileName: fixture.path.split("/").at(-1),
+        format: "png",
+        bytes,
+      });
+      const manifest = viewer.getManifest();
+      if (
+        manifest.source?.format !== "png" ||
+        manifest.presentationStatus !== "complete" ||
+        manifest.targets.length !== 0
+      ) {
+        throw new Error("PNG targetless presentation manifest did not match the expected profile.");
+      }
+      const camera = viewer.observeCamera();
+      if (camera.mode !== "2d" || camera.contentRevision !== manifest.contentRevision) {
+        throw new Error("PNG view did not expose the expected 2D camera observation.");
+      }
+      status.textContent = `Showing PNG — ${fixture.label}. This image has no separately selectable parts.`;
+      report.textContent = JSON.stringify({
+        status: "complete",
+        authority: "mvp7-isolated-targetless-png-browser-presentation",
+        fixture,
+        sourceBytes: bytes.length,
+        observation,
+        manifest,
+        camera,
+        session: viewer.observe(),
+      }, null, 2);
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      status.textContent = `Could not show the PNG: ${String(error)}`;
+      report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

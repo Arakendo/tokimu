@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 console_error_panic_hook.workspace = true
 gltf-corpus = { path = "../../../../corpus/lib/gltf-corpus", default-features = false, features = ["decode"] }
 presentation-control = { path = "../../../../corpus/lib/presentation-control" }
+raster-image-corpus = { path = "../../../../corpus/lib/raster-image-corpus" }
 serde.workspace = true
 serde_json = "1"
 tokimu = { path = "../../../../crates/tokimu", features = ["render"] }

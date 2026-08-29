@@ -3932,6 +3932,7 @@ dependencies = [
  "console_error_panic_hook",
  "gltf-corpus",
  "presentation-control",
+ "raster-image-corpus",
  "serde",
  "serde_json",
  "tokimu",

@@ -2,7 +2,7 @@ const protocolVersion = "tokimu-asset-viewer-mvp1-v1";
 const sessionsByHost = new WeakMap();
 let nextSessionScope = 1;
 const mvp1Capabilities = Object.freeze({
-  formats: Object.freeze(["svg", "glb"]),
+  formats: Object.freeze(["svg", "glb", "png"]),
   load: true,
   replace: true,
   unload: true,
@@ -179,7 +179,7 @@ class AssetViewerSession {
         pointerReleases: this.#pointerReleases,
         activePointerCaptures: this.#capturedPointers.size,
       }),
-      authority: "mvp1-host-webgpu-session-with-incubating-svg-and-glb-profiles",
+      authority: "mvp7-host-webgpu-session-with-incubating-svg-glb-and-png-profiles",
     });
   }
 
@@ -540,7 +540,7 @@ class AssetViewerSession {
         throw new TypeError("asset-viewer-load-request-required");
       }
       const format = String(request.format ?? "").toLowerCase();
-      if (format !== "glb" && format !== "svg") {
+      if (format !== "glb" && format !== "svg" && format !== "png") {
         throw new Error(`asset-viewer-mvp1-format-unsupported:${format || "unspecified"}`);
       }
       if (!(request.bytes instanceof Uint8Array)) {
@@ -556,7 +556,9 @@ class AssetViewerSession {
       }
       const candidateObservation = await (format === "glb"
         ? this.#surface.loadGlb(fileName, request.bytes)
-        : this.#surface.loadSvg(fileName, request.bytes));
+        : format === "svg"
+          ? this.#surface.loadSvg(fileName, request.bytes)
+          : this.#surface.loadPng(fileName, request.bytes));
       this.#contentObservation = candidateObservation;
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
