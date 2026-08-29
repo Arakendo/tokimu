@@ -35,6 +35,11 @@ manifest targets, selected through the ordinary presentation operation, typed
 and submitted `STATUS` through the input element, forced transcript eviction
 past 200 lines, retained an unknown-command diagnostic, and closed the console.
 
+A follow-on input refinement adds wheel zoom, 2D middle-drag pan, 3D
+middle-drag orbit, and Shift+middle-drag 3D pan. Ctrl, Meta, and Alt modified
+wheel/drag gestures remain browser-owned. Pointer release after middle-drag
+does not invoke picking.
+
 ## Remaining Gate
 
 The complete planned vocabulary (`FORMATS`, `ITEM`, `SELECTION`, `CAMERA`, and

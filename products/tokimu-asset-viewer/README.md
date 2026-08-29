@@ -57,7 +57,11 @@ attributed partial-lowering warning for the textured GLB witness. It is not a
 durable asset/model contract. Current targets support set-scoped tint,
 visibility, semantic emphasis, and reset without changing source observations;
 opacity remains explicitly unavailable pending a proven transparent ordering
-profile. The active MVP 3 slice adds a bounded, scrollable browser console
+profile. Canvas-local wheel zoom, 2D middle-drag pan, 3D middle-drag orbit, and
+Shift+middle-drag 3D pan complement the toolbar and keyboard controls while
+using object-centric drag direction even though the adapter updates the camera;
+modified browser chords remain unclaimed. The active MVP 3 slice adds a
+bounded, scrollable browser console
 projection whose commands reuse manifest, view, and presentation operations;
 its full diagnostic vocabulary, history, and filtering remain incomplete. A
 general format surface and PNG capture remain unavailable.

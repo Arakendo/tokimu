@@ -112,14 +112,14 @@ class FakeCanvas {
   }
 }
 
-function manifestContract(sessionScope, contentRevision, targets = []) {
+function manifestContract(sessionScope, contentRevision, targets = [], sourceFormat = "svg") {
   return {
     kind: "tokimu-asset-viewer-manifest",
     schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1",
     sessionScope,
     contentRevision,
     source: contentRevision === 0 ? null : {
-      format: "svg",
+      format: sourceFormat,
       fileName: "fixture.svg",
       sourceBytes: 5,
       importerAuthority: "test",
@@ -147,6 +147,7 @@ function surfaceFactory(label) {
   return async (canvas, sessionScope) => {
     let revision = 0;
     let targets = [];
+    let sourceFormat = "svg";
     const presentation = new Map();
     const commit = () => {
       revision += 1;
@@ -159,7 +160,7 @@ function surfaceFactory(label) {
     };
     return {
       observe: () => `${label}:${canvas.width}x${canvas.height}`,
-      manifest: () => JSON.stringify(manifestContract(sessionScope, revision, targets)),
+      manifest: () => JSON.stringify(manifestContract(sessionScope, revision, targets, sourceFormat)),
       pick: (x, y) => JSON.stringify({
         kind: "tokimu-asset-viewer-pick",
         sessionScope,
@@ -216,10 +217,12 @@ function surfaceFactory(label) {
         canvas.height = height;
       },
       loadGlb: (fileName, bytes) => {
+        sourceFormat = "glb";
         commit();
         return `${label}:${fileName}:${bytes.length}`;
       },
       loadSvg: (fileName, bytes) => {
+        sourceFormat = "svg";
         commit();
         return `${label}:${fileName}:${bytes.length}`;
       },
@@ -366,7 +369,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
   const canvas = host.children[0];
 
   assert.equal(canvas.tabIndex, 0);
-  assert.equal(canvas.listenerCount(), 4);
+  assert.equal(canvas.listenerCount(), 6);
   canvas.dispatch("pointerdown", { pointerId: 7 });
   assert.equal(canvas.focused, true);
   assert.equal(canvas.hasPointerCapture(7), true);
@@ -390,6 +393,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     picking: true,
     viewControls: true,
     toolbarKeyboardBindings: true,
+    mouseViewControls: true,
     presentationOverrides: true,
     opacity: false,
     pngCapture: false,
@@ -557,6 +561,74 @@ test("toolbar and keyboard controls preserve browser-reserved modifier chords", 
   assert.equal(session.observe().view, beforeReservedChord);
 });
 
+test("mouse wheel and middle drag control the view without capturing modified wheel", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
+  const canvas = host.children[0];
+  let prevented = false;
+  canvas.dispatch("pointerdown", {
+    pointerId: 9, button: 1, offsetX: 100, offsetY: 80,
+    ctrlKey: false, metaKey: false, altKey: false, shiftKey: false,
+    preventDefault: () => { prevented = true; },
+  });
+  canvas.dispatch("pointermove", {
+    pointerId: 9, offsetX: 132, offsetY: 98,
+    preventDefault: () => { prevented = true; },
+  });
+  canvas.dispatch("pointerup", { pointerId: 9, button: 1, offsetX: 132, offsetY: 98 });
+  assert.equal(prevented, true);
+  assert.match(session.observe().view, /surface:pan:/);
+
+  prevented = false;
+  canvas.dispatch("wheel", {
+    deltaY: -120, ctrlKey: false, metaKey: false, altKey: false,
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.match(session.observe().view, /surface:zoom:/);
+
+  prevented = false;
+  const beforeModifiedWheel = session.observe().view;
+  canvas.dispatch("wheel", {
+    deltaY: -120, ctrlKey: true, metaKey: false, altKey: false,
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, false);
+  assert.equal(session.observe().view, beforeModifiedWheel);
+});
+
+test("3D mouse gestures use object-centric horizontal direction", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
+  await session.initialize();
+  await session.load({ fileName: "fixture.glb", format: "glb", bytes: new Uint8Array([1]) });
+  const canvas = host.children[0];
+
+  canvas.dispatch("pointerdown", {
+    pointerId: 10, button: 1, offsetX: 100, offsetY: 80,
+    ctrlKey: false, metaKey: false, altKey: false, shiftKey: false,
+    preventDefault: () => {},
+  });
+  canvas.dispatch("pointermove", {
+    pointerId: 10, offsetX: 132, offsetY: 80, preventDefault: () => {},
+  });
+  canvas.dispatch("pointerup", { pointerId: 10, button: 1, offsetX: 132, offsetY: 80 });
+  assert.equal(session.observe().view, "surface:orbit:-0.2:0");
+
+  canvas.dispatch("pointerdown", {
+    pointerId: 11, button: 1, offsetX: 100, offsetY: 80,
+    ctrlKey: false, metaKey: false, altKey: false, shiftKey: true,
+    preventDefault: () => {},
+  });
+  canvas.dispatch("pointermove", {
+    pointerId: 11, offsetX: 132, offsetY: 80, preventDefault: () => {},
+  });
+  canvas.dispatch("pointerup", { pointerId: 11, button: 1, offsetX: 132, offsetY: 80 });
+  assert.equal(session.observe().view, "surface:pan:-0.1:0");
+});
+
 test("bounded console reuses manifest, view, and presentation operations", async () => {
   const host = new FakeHost();
   const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("surface") });
@@ -565,6 +637,11 @@ test("bounded console reuses manifest, view, and presentation operations", async
   const targetId = session.getManifest().targets[0].id;
 
   assert.equal(session.openConsole().open, true);
+  const consolePanel = host.children[3];
+  const consoleTranscript = consolePanel.children[0];
+  assert.equal(consolePanel.style.minWidth, "0");
+  assert.equal(consoleTranscript.style.overflowWrap, "anywhere");
+  assert.match(session.executeConsoleCommand("STATUS"), /\n  "kind":/);
   assert.match(session.executeConsoleCommand("HELP"), /ITEMS/);
   assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
   assert.match(session.executeConsoleCommand("FIT"), /:fit$/);

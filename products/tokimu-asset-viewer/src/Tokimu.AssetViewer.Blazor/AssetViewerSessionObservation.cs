@@ -37,6 +37,7 @@ public sealed record AssetViewerCapabilityObservation(
     [property: JsonPropertyName("picking")] bool Picking,
     [property: JsonPropertyName("viewControls")] bool ViewControls,
     [property: JsonPropertyName("toolbarKeyboardBindings")] bool ToolbarKeyboardBindings,
+    [property: JsonPropertyName("mouseViewControls")] bool MouseViewControls,
     [property: JsonPropertyName("presentationOverrides")] bool PresentationOverrides,
     [property: JsonPropertyName("opacity")] bool Opacity,
     [property: JsonPropertyName("pngCapture")] bool PngCapture,

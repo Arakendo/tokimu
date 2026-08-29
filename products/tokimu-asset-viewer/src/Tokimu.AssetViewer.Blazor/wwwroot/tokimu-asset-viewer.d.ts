@@ -29,6 +29,7 @@ export type AssetViewerSessionObservation = Readonly<{
     picking: true;
     viewControls: true;
     toolbarKeyboardBindings: true;
+    mouseViewControls: true;
     presentationOverrides: true;
     opacity: false;
     pngCapture: false;

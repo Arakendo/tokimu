@@ -7,14 +7,14 @@
   <style>
     body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
     main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-    .viewer { min-height: 240px; border: 1px solid #4b6673; }
+    .viewer { min-width: 0; min-height: 240px; border: 1px solid #4b6673; }
     .viewer canvas { display: block; width: 100%; height: 240px; }
     .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; border-top: 1px solid #8b6414; }
     .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
     .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
     .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
-    .tokimu-asset-viewer-console { padding: .5rem; color: #7fffd4; background: #05090c; }
-    .tokimu-asset-viewer-console-transcript { overflow-y: auto; white-space: pre-wrap; }
+    .tokimu-asset-viewer-console { box-sizing: border-box; min-width: 0; max-width: 100%; padding: .5rem; overflow: hidden; color: #7fffd4; background: #05090c; }
+    .tokimu-asset-viewer-console-transcript { box-sizing: border-box; max-width: 100%; overflow: auto; overflow-wrap: anywhere; word-break: break-word; white-space: pre-wrap; }
     .tokimu-asset-viewer-console-input { box-sizing: border-box; width: 100%; color: #7fffd4; background: #020405; }
     pre { white-space: pre-wrap; }
   </style>
@@ -26,7 +26,7 @@
     <div id="second" class="viewer"></div>
   </main>
   <div id="disposal-probe" hidden></div>
-  <p>Input witness: press and release the pointer over either canvas.</p>
+  <p>Input witness: wheel zooms; middle-drag pans 2D or orbits 3D; Shift+middle-drag pans 3D.</p>
   <pre id="input-report">no live pointer gesture observed</pre>
   <pre id="report">initializing</pre>
   <script type="module" src="terminal-observer.js"></script>
@@ -49,6 +49,7 @@
         !firstObservation.capabilities.picking ||
         !firstObservation.capabilities.viewControls ||
         !firstObservation.capabilities.toolbarKeyboardBindings ||
+        !firstObservation.capabilities.mouseViewControls ||
         !firstObservation.capabilities.presentationOverrides ||
         firstObservation.capabilities.opacity ||
         firstObservation.capabilities.pngCapture ||

@@ -13,6 +13,7 @@ const mvp1Capabilities = Object.freeze({
   picking: true,
   viewControls: true,
   toolbarKeyboardBindings: true,
+  mouseViewControls: true,
   presentationOverrides: true,
   opacity: false,
   pngCapture: false,
@@ -95,6 +96,7 @@ class AssetViewerSession {
   #selectedTargetId = null;
   #viewObservation = null;
   #presentationObservation = null;
+  #dragGesture = null;
   #consolePanel = null;
   #consoleTranscript = null;
   #consoleInput = null;
@@ -380,7 +382,7 @@ class AssetViewerSession {
           this.#refreshConsoleTranscript();
           return "cleared";
         case "STATUS":
-          output = JSON.stringify(this.observe());
+          output = JSON.stringify(this.observe(), null, 2);
           break;
         case "ITEMS":
           output = this.getManifest().targets
@@ -567,11 +569,20 @@ class AssetViewerSession {
     panel.setAttribute("aria-label", "Tokimu Asset Viewer diagnostics console");
     panel.style.maxHeight = "16rem";
     panel.style.overflow = "hidden";
+    panel.style.minWidth = "0";
+    panel.style.maxWidth = "100%";
+    panel.style.boxSizing = "border-box";
     const transcript = document.createElement("pre");
     transcript.className = "tokimu-asset-viewer-console-transcript";
     transcript.setAttribute("aria-live", "polite");
     transcript.style.maxHeight = "12rem";
     transcript.style.overflowY = "auto";
+    transcript.style.overflowX = "auto";
+    transcript.style.whiteSpace = "pre-wrap";
+    transcript.style.overflowWrap = "anywhere";
+    transcript.style.wordBreak = "break-word";
+    transcript.style.maxWidth = "100%";
+    transcript.style.boxSizing = "border-box";
     const input = document.createElement("input");
     input.className = "tokimu-asset-viewer-console-input";
     input.setAttribute("aria-label", "Console command");
@@ -686,8 +697,26 @@ class AssetViewerSession {
           this.#pointerCaptures += 1;
         }
       }
+      if (
+        event.button === 1 &&
+        !event.ctrlKey && !event.metaKey && !event.altKey
+      ) {
+        event.preventDefault?.();
+        const threeDimensional = this.#manifestObservation?.source?.format === "glb";
+        this.#dragGesture = {
+          pointerId: event.pointerId,
+          x: event.offsetX,
+          y: event.offsetY,
+          moved: false,
+          pan: event.shiftKey || !threeDimensional,
+          threeDimensional,
+        };
+      }
     };
-    const onPointerUp = (event) => {
+    const releasePointer = (event, allowPick) => {
+      const gesture = this.#dragGesture?.pointerId === event.pointerId
+        ? this.#dragGesture
+        : null;
       if (
         typeof this.#canvas.hasPointerCapture === "function" &&
         this.#canvas.hasPointerCapture(event.pointerId)
@@ -696,9 +725,40 @@ class AssetViewerSession {
         this.#capturedPointers.delete(event.pointerId);
         this.#pointerReleases += 1;
       }
-      if (Number.isFinite(event.offsetX) && Number.isFinite(event.offsetY)) {
+      this.#dragGesture = null;
+      if (
+        allowPick && event.button === 0 && gesture === null &&
+        Number.isFinite(event.offsetX) && Number.isFinite(event.offsetY)
+      ) {
         this.pick({ x: event.offsetX, y: event.offsetY, coordinateSpace: "canvas-css" });
       }
+    };
+    const onPointerUp = (event) => releasePointer(event, true);
+    const onPointerCancel = (event) => releasePointer(event, false);
+    const onPointerMove = (event) => {
+      const gesture = this.#dragGesture;
+      if (gesture === null || gesture.pointerId !== event.pointerId) return;
+      const deltaX = event.offsetX - gesture.x;
+      const deltaY = event.offsetY - gesture.y;
+      gesture.x = event.offsetX;
+      gesture.y = event.offsetY;
+      if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return;
+      if (Math.abs(deltaX) + Math.abs(deltaY) < 0.5) return;
+      gesture.moved = true;
+      event.preventDefault?.();
+      const rect = this.#canvas.getBoundingClientRect();
+      const horizontal = deltaX / Math.max(1, rect.width);
+      const vertical = deltaY / Math.max(1, rect.height);
+      this.#runControl(() => gesture.pan
+        ? this.panView(gesture.threeDimensional ? -horizontal : horizontal, vertical)
+        : this.orbitView(-horizontal * 2, vertical * 2));
+    };
+    const onWheel = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || !Number.isFinite(event.deltaY)) return;
+      event.preventDefault?.();
+      const unboundedFactor = Math.exp(-event.deltaY * 0.001);
+      const factor = Math.min(5.0, Math.max(0.2, unboundedFactor));
+      this.#runControl(() => this.zoomView(factor));
     };
     const onKeyDown = (event) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -724,10 +784,12 @@ class AssetViewerSession {
     for (const [type, handler] of [
       ["pointerdown", onPointerDown],
       ["pointerup", onPointerUp],
-      ["pointercancel", onPointerUp],
+      ["pointercancel", onPointerCancel],
+      ["pointermove", onPointerMove],
+      ["wheel", onWheel],
       ["keydown", onKeyDown],
     ]) {
-      this.#canvas.addEventListener(type, handler);
+      this.#canvas.addEventListener(type, handler, type === "wheel" ? { passive: false } : undefined);
       this.#eventCleanup.push(() => this.#canvas.removeEventListener(type, handler));
     }
   }
@@ -744,6 +806,7 @@ class AssetViewerSession {
     this.#selectedTargetId = null;
     this.#viewObservation = null;
     this.#capturedPointers.clear();
+    this.#dragGesture = null;
     this.#canvas.remove();
     this.#warningPanel?.remove();
     this.#warningPanel = null;
