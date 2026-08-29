@@ -5,14 +5,14 @@
 MVP 0 was reopened on 2026-08-26 after the first authorized derived-corpus
 conversion failed semantic-fidelity review. The failure was traced to Web3D
 stylesheet revision 40046. Immutable revision 35289 preserves the selected
-authored values with the same Saxon-HE 10.9 processor, and eight named
+authored values with the same Saxon-HE 10.9 processor, and ten named
 source-to-derived sentinels now guard that bounded fidelity.
 
 MVP 1 has a working bounded corpus-private lexer and reduced diagnostic matrix,
-including native and WASM validation. Its selected-candidate test proves only
-that the derived bytes are structurally tokenizable; field-aware interpretation
-remains MVP 2 work. MVP 0 and the selected-source start gate for MVP 1 are now
-complete without claiming original NIST bytes or general conversion conformance.
+including native and WASM validation. MVP 2 now retains the selected source
+identity, declarations, fields, defaults, topology, URLs, and inert behavior
+without producing presentation geometry. MVP 0 through MVP 2 are complete
+without claiming original NIST bytes or general conversion conformance.
 
 ## Purpose
 
@@ -169,8 +169,8 @@ step would require a new shared ownership decision.
 | --- | --- | --- |
 | 0 | Provenance, license, archive inventory, bounded selection | Complete with bounded fidelity sentinels |
 | 1 | Bounded VRML97 syntax decode and diagnostics | Complete |
-| 2 | Importer-owned source scene observation | In progress: source identity slice complete |
-| 3 | Static geometry and transform lowering | Waiting on MVP 2 |
+| 2 | Importer-owned source scene observation | Complete |
+| 3 | Static geometry and transform lowering | Paused on per-vertex-colour contract finding |
 | 4 | Appearance and local resource lowering | Waiting on MVP 3 |
 | 5 | Routes, time, sensors, and behavior study | Architectural gate not satisfied |
 | 6 | Native/browser presentation and reference comparison | Waiting on static pipeline |
@@ -269,10 +269,12 @@ Subversion revision 35289. With the same Saxon-HE 10.9 processor it preserves
 all selected values. The defect was the initial revision-40046 stylesheet pin,
 not the parser or Saxon.
 
-Preparation and offline verification now require eight named source-to-derived
+Preparation and offline verification now require ten named source-to-derived
 sentinels covering an explicitly absent Box field, translations, indexed
 geometry and coordinates, texture URLs and repeat flags, all selected material
-fields, interpolator keys/key values, open-line topology, and point topology.
+fields, interpolator keys/key values, open-line topology, point topology, and
+complete per-vertex colour and normal arrays with selected binding fields
+proven absent.
 The Box sentinel proves that the selected Box exists while
 `size` is absent in both pinned X3D and derived VRML; the normative default is
 therefore not inferred from converter loss. The revision-40046
@@ -438,11 +440,13 @@ so diagnostic count is structurally bounded to one in this MVP.
 - [x] Proved a failed identity interpretation leaves the decoded syntax
       document available for diagnostics.
 
-This refinement does not claim general field schemas or node defaults,
-prototype expansion, external URL resolution, hierarchy, geometry, ordinary
-node URL fields, or behavior execution. Those remain MVP 2 work.
+This identity refinement alone did not claim general field schemas or node
+defaults, prototype expansion, external URL resolution, hierarchy, geometry,
+ordinary node URL fields, or behavior execution. The bounded profiles below
+subsequently close the selected MVP 2 denominator without making those broader
+claims.
 
-#### In-progress refinement: selected node/field profiles
+#### Completed refinement: selected node/field profiles
 
 - [x] Added an importer-private `Box` source profile backed by the selected
       `default_box` witness and the normative VRML97 node definition.
@@ -486,14 +490,23 @@ node URL fields, or behavior execution. Those remain MVP 2 work.
       offline provenance gate. The selected witnesses retain 102 points, with
       the line witness additionally retaining 800 raw indices and 200 ordered
       open polylines. Neither profile creates presentation lines or points.
-- [ ] Select and implement the remaining node/field profiles needed by the
+- [x] Added importer-private per-vertex `Color` and `Normal` array observation
+      for the two remaining geometry witnesses. Complete arrays and topology
+      are fidelity-gated; absent `colorIndex`, `normalIndex`,
+      `colorPerVertex`, and `normalPerVertex` fields are verified absent on
+      both sides before normative defaults are applied. No binding or geometry
+      is produced.
+- [x] Added an inert `Script` observation over the Tokimu-authored diagnostic.
+      String payloads and source extent remain visible, while execution and
+      resource resolution are explicitly false.
+- [x] Selected and implemented the remaining node/field profiles needed by the
       13-fixture MVP 2 denominator.
 
 The Box observation remains source-format meaning. It deliberately does not
 tessellate, lower, or imply a provider-neutral box primitive.
 
 The generated corpus is not generally released from quarantine. Revision
-35289 is trusted only for the eight named sentinel claims. In particular, an
+35289 is trusted only for the ten named sentinel claims. In particular, an
 authored Transform profile may use the selected translation witness because
 all nine translation values are counted in both evidence and derived output;
 rotation, scale, center, and scale-orientation require their own fidelity
@@ -524,24 +537,34 @@ arrays are compared numerically and in order across pinned X3D and derived
 VRML97, rather than sampled by a short substring. Stroke width, joins, caps,
 point size, clipping, and any provider realization remain unselected.
 
+The color and normal observations remain unbound source arrays. The selected
+fixtures prove the per-vertex flags are omitted and therefore use normative
+defaults, but do not authorize index binding, vertex expansion, normal
+generation, or presentation colour semantics. The Script diagnostic is
+Tokimu-authored rather than derived-corpus authority and proves only visible,
+inert retention of one bounded node.
+
 ### Completion Gate
 
 - [x] Shared source identity is not collapsed into duplicated geometry.
-- [ ] Source, semantic, prepared, persistence, and provider identities do not
-      alias implicitly.
-- [ ] Unsupported behavior remains visible and unexecuted. (`ROUTE` is proven;
-      `Script` and remaining behavior-bearing fields are pending.)
+- [x] Source identities use importer-private types and are never reused as
+      semantic, prepared, persistence, or provider identities; no later-stage
+      identity is manufactured in MVP 2.
+- [x] Unsupported behavior remains visible and unexecuted. `ROUTE` declarations
+      are inert, `Script` payloads are retained without execution or resource
+      resolution, and other unsupported content remains decoded source tokens.
 - [x] No public Tokimu scene/model graph is introduced.
 
 ## MVP 3: Static Geometry And Transform Lowering
 
 ### Start Gate
 
-- [ ] MVP 2 is complete.
-- [ ] Every selected lowering can be stated using existing provider-neutral
-      operations.
-- [ ] Fill, winding, normal, color, texture-coordinate, and index binding
-      policies are explicit for the chosen witnesses.
+- [x] MVP 2 is complete.
+- [x] The first selected lowering is stated using the existing provider-neutral
+      triangle-list `Mesh`; no new geometry contract is required.
+- [x] The first Box witness has explicit outward counter-clockwise winding and
+      flat face-normal policy. Fill, indexed binding, and texture policy are not
+      applicable to this primitive-only slice.
 
 ### Work
 
@@ -553,13 +576,57 @@ point size, clipping, and any provider realization remain unselected.
   and malformed indices only where a fixture establishes expected meaning.
 - Retain line and point topology instead of manufacturing triangle/fill meaning.
 
+#### Completed refinement: default Box preparation
+
+- [x] Lower the selected default Box observation into the existing generic
+      triangle-list `Mesh` without adding VRML vocabulary to `tokimu-render`.
+- [x] Preserve the source observation, source size, and an explicit preparation
+      policy beside the derived mesh.
+- [x] Prove deterministic 36-vertex output, outward flat normals, exact default
+      bounds, explicit-size scaling, and failure-without-partial-output when a
+      source-space value cannot be represented as finite `f32` geometry.
+
+This first slice remains in VRML97 source coordinates and does not select a
+world-space embedding. It does not authorize Cylinder lowering from the
+translation witness, hierarchy composition, indexed-face triangulation, or
+attribute binding.
+
+#### Completed refinement: default IndexedFaceSet preparation
+
+- [x] Extended the default IndexedFaceSet fidelity sentinel to prove `ccw`,
+      `solid`, `convex`, `creaseAngle`, `Color`, and `Normal` remain omitted in
+      both the pinned X3D source and derived VRML97 fixture.
+- [x] Applied only the normative selected defaults and lowered five retained
+      convex contours through deterministic counter-clockwise fan
+      triangulation into the existing generic `Mesh`.
+- [x] Produced 30 positions with normalized per-triangle flat normals while
+      retaining the eight source points, five contours, default policy, and
+      preparation-policy identity separately.
+- [x] Proved malformed, missing, unrepresentable, or degenerate preparation
+      fails before returning a partial mesh and leaves source truth unchanged.
+
+#### Architectural finding: per-vertex colour has no generic mesh operation
+
+The selected `per-vertex-color` witness now has complete, ordered, fidelity-
+gated topology and colour arrays. `tokimu-render::Mesh` currently carries
+positions, normals, and optional texture coordinates, but no provider-neutral
+per-vertex colour stream. Applying this witness would therefore require a
+stable renderer declaration change. Splitting faces into ad hoc materials or
+baking colours into an unrelated texture would erase the source binding and is
+not an authorized importer-local workaround.
+
+MVP 3 is paused under AR-0036 pending review of whether per-vertex colour is
+shared Tokimu mesh meaning, a narrower presentation attribute, or should remain
+unsupported. The normal witness and transform composition remain unattempted;
+neither result would resolve this contract gap.
+
 ### Completion Gate
 
 - [ ] Prepared results are deterministic, finite, validated, and linked to
       named source inputs and preparation policy.
 - [ ] Failed preparation preserves source truth and produces no partial mesh.
 - [ ] No VRML terms appear in generic renderer declarations.
-- [ ] Any missing generic geometry operation becomes an Architectural Review
+- [x] Any missing generic geometry operation becomes an Architectural Review
       finding rather than an importer-local workaround.
 
 ## MVP 4: Appearance And Bounded Resources

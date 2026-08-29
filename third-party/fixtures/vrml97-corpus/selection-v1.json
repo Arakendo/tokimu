@@ -47,11 +47,43 @@
     },
     {
       "fixture": "default-indexed-face-set",
-      "meaning": "explicit IndexedFaceSet topology and coordinates survive conversion",
+      "meaning": "explicit IndexedFaceSet topology and coordinates survive conversion while selected geometry-policy fields remain omitted",
       "source_contains": "coordIndex='0 1 2 3 -1",
       "additional_source_contains": ["point='-3 -2 2 3 -2 2"],
       "derived_contains": "coordIndex [ 0 1 2 3 -1 7 6 5 4 -1",
-      "additional_derived_contains": ["point [ -3 -2 2 3 -2 2"]
+      "additional_derived_contains": ["point [ -3 -2 2 3 -2 2"],
+      "absent_pattern_pairs": [
+        {
+          "field": "ccw",
+          "source_pattern": "\\bccw\\s*=",
+          "derived_pattern": "(?m)^\\s*ccw\\s+"
+        },
+        {
+          "field": "solid",
+          "source_pattern": "\\bsolid\\s*=",
+          "derived_pattern": "(?m)^\\s*solid\\s+"
+        },
+        {
+          "field": "convex",
+          "source_pattern": "\\bconvex\\s*=",
+          "derived_pattern": "(?m)^\\s*convex\\s+"
+        },
+        {
+          "field": "creaseAngle",
+          "source_pattern": "\\bcreaseAngle\\s*=",
+          "derived_pattern": "(?m)^\\s*creaseAngle\\s+"
+        },
+        {
+          "field": "color",
+          "source_pattern": "<Color\\b",
+          "derived_pattern": "(?m)^\\s*color Color \\{"
+        },
+        {
+          "field": "normal",
+          "source_pattern": "<Normal\\b",
+          "derived_pattern": "(?m)^\\s*normal Normal \\{"
+        }
+      ]
     },
     {
       "fixture": "image-texture-entire-face-set",
@@ -101,6 +133,81 @@
           "field": "Coordinate.point",
           "source_pattern": "(?s)<PointSet\\b.*?<Coordinate\\b[^>]*\\bpoint='([^']*)'",
           "derived_pattern": "(?s)geometry PointSet \\{.*?point \\[([^\\]]*)\\]"
+        }
+      ]
+    },
+    {
+      "fixture": "per-vertex-color",
+      "meaning": "complete selected topology and per-vertex colour arrays survive conversion while binding fields remain omitted",
+      "source_contains": "<Color color='1 0 0 1 0 0",
+      "derived_contains": "color Color {",
+      "numeric_sequence_pairs": [
+        {
+          "field": "coordIndex",
+          "source_pattern": "<IndexedFaceSet\\b[^>]*\\bcoordIndex='([^']*)'",
+          "derived_pattern": "(?s)geometry IndexedFaceSet \\{.*?coordIndex \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "Color.color",
+          "source_pattern": "<Color\\b[^>]*\\bcolor='([^']*)'",
+          "derived_pattern": "(?s)color Color \\{.*?color \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "Coordinate.point",
+          "source_pattern": "<Coordinate\\b[^>]*\\bpoint='([^']*)'",
+          "derived_pattern": "(?s)coord Coordinate \\{.*?point \\[([^\\]]*)\\]"
+        }
+      ],
+      "absent_pattern_pairs": [
+        {
+          "field": "colorIndex",
+          "source_pattern": "\\bcolorIndex\\s*=",
+          "derived_pattern": "(?m)^\\s*colorIndex\\s+"
+        },
+        {
+          "field": "colorPerVertex",
+          "source_pattern": "\\bcolorPerVertex\\s*=",
+          "derived_pattern": "(?m)^\\s*colorPerVertex\\s+"
+        }
+      ]
+    },
+    {
+      "fixture": "per-vertex-normal",
+      "meaning": "complete selected topology, normal vectors, and crease angle survive conversion while binding fields remain omitted",
+      "source_contains": "<Normal vector='0 0 1 0 0 1",
+      "derived_contains": "normal Normal {",
+      "numeric_sequence_pairs": [
+        {
+          "field": "coordIndex",
+          "source_pattern": "<IndexedFaceSet\\b[^>]*\\bcoordIndex='([^']*)'",
+          "derived_pattern": "(?s)geometry IndexedFaceSet \\{.*?coordIndex \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "Normal.vector",
+          "source_pattern": "<Normal\\b[^>]*\\bvector='([^']*)'",
+          "derived_pattern": "(?s)normal Normal \\{.*?vector \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "Coordinate.point",
+          "source_pattern": "<Coordinate\\b[^>]*\\bpoint='([^']*)'",
+          "derived_pattern": "(?s)coord Coordinate \\{.*?point \\[([^\\]]*)\\]"
+        },
+        {
+          "field": "creaseAngle",
+          "source_pattern": "\\bcreaseAngle='([^']*)'",
+          "derived_pattern": "(?m)^\\s*creaseAngle\\s+([^\\r\\n]+)"
+        }
+      ],
+      "absent_pattern_pairs": [
+        {
+          "field": "normalIndex",
+          "source_pattern": "\\bnormalIndex\\s*=",
+          "derived_pattern": "(?m)^\\s*normalIndex\\s+"
+        },
+        {
+          "field": "normalPerVertex",
+          "source_pattern": "\\bnormalPerVertex\\s*=",
+          "derived_pattern": "(?m)^\\s*normalPerVertex\\s+"
         }
       ]
     },

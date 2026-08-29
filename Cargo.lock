@@ -4376,7 +4376,9 @@ name = "vrml97-corpus"
 version = "0.1.0"
 dependencies = [
  "blake3",
+ "gltf-corpus",
  "thiserror 1.0.69",
+ "tokimu-render",
 ]
 
 [[package]]

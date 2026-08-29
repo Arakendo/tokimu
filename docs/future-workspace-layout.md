@@ -174,6 +174,25 @@ integrations.
 When a capability crate lands, the first backend proof should be paired with one
 example or one end-to-end test, not a broad demo suite.
 
+### 2.7 Maintained first-party products
+
+First-party applications and distributable integration packages that continue
+growing after a bounded proof belong under `products/`, not under `corpus/`.
+
+```text
+products/
+  tokimu-asset-viewer/
+```
+
+A product consumes Tokimu meaning and may provide sustained architectural
+pressure, but it does not move application meaning into engine crates. Its
+black-box package/application conformance belongs under `corpus/consumers/`.
+Repository ownership also means it is not independent external adoption.
+
+Do not create a product merely because a corpus example has a UI. Promotion is
+appropriate when packaging, release, support, handoff, and continued feature
+growth are explicit deliverables.
+
 ## 4. Recommended Future Tree
 
 Illustrative target shape once the first capability crates and backend adapters

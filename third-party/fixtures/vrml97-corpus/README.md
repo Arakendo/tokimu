@@ -46,14 +46,21 @@ original NIST `.wrl` files. The maintained Web3D catalog separately reports 761
 converted X3D models across 66 directories.
 
 That is a derived-corpus denominator, not a denominator of original NIST input.
-The manifest makes eight named fidelity checks executable. The checks guard one
+The manifest makes ten named fidelity checks executable. The checks guard one
 selected omission/default boundary plus the explicit fields that revision
 40046 previously erased: an empty Box with no `size`, nine translations,
 indexed topology and coordinates, texture URLs, material colour, and
 interpolator keys/key values, complete open-line topology, and complete point
-coordinates. The material check now covers every authored field in all three
-selected nodes. These checks grant only claim-specific authority, not general
-conversion equivalence.
+coordinates. The final two checks cover complete per-vertex colour and normal
+arrays plus their topology, and prove selected binding/index fields remain
+absent on both sides. The material check covers every authored field in all
+three selected nodes. These checks grant only claim-specific authority, not
+general conversion equivalence.
+
+The default IndexedFaceSet check also proves that its selected `ccw`, `solid`,
+`convex`, `creaseAngle`, colour, and normal fields remain omitted on both
+sides. That absence authorizes only the normative-default preparation profile;
+it does not establish general IndexedFaceSet conversion equivalence.
 
 ## Preparation
 

@@ -20,6 +20,11 @@ independent production consumers.
 
 ## Entries
 
+- [`tokimu-asset-viewer-conformance`](tokimu-asset-viewer-conformance/DESIGN.md)
+  is the scaffolded black-box ASP.NET / Blazor package consumer for the
+  maintained `products/tokimu-asset-viewer` deliverable. Its Tier 1 target does
+  not become active until a local NuGet candidate exists; prerelease and
+  incubating dependencies remain explicitly attributed.
 - [`aspnet-wasm-asset-workbench`](aspnet-wasm-asset-workbench/DESIGN.md) is a
   Tier 2 ASP.NET 10 and TypeScript host that transfers dropped asset bytes into
   a Rust/WASM inspection adapter.

@@ -6,6 +6,7 @@
 //! behavior execution. The importer-private [`source`] module adds a bounded
 //! identity observation without creating Tokimu scene or asset vocabulary.
 
+pub mod preparation;
 pub mod profile;
 pub mod source;
 

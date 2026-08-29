@@ -91,6 +91,11 @@ See the [UI corpus index](ui/README.md) for the conceptual grouping.
 Tokimu contracts from a downstream consumer's point of view. These entries are
 still repository-owned evidence, not independent production consumers.
 
+Maintained first-party deliverables that are expected to grow after a bounded
+claim is proven live under `products/`. A product may have a black-box package
+or application conformance consumer here, but product source must not be moved
+into corpus merely because its behavior also supplies architectural evidence.
+
 See the [consumer corpus index](consumers/README.md) for tier labels and current
 entries.
 

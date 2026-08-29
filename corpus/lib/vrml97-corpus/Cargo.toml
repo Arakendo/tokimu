@@ -8,3 +8,7 @@ repository.workspace = true
 [dependencies]
 blake3 = { workspace = true }
 thiserror = { workspace = true }
+tokimu-render = { path = "../../../crates/tokimu-render" }
+
+[dev-dependencies]
+gltf-corpus = { path = "../gltf-corpus" }

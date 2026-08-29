@@ -46,6 +46,21 @@ pub struct Vrml97IndexedFaceSetObservation {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub struct Vrml97IndexedFaceSetAttributeObservation {
+    pub topology: Vrml97IndexedFaceSetObservation,
+    pub colors: Vec<[f64; 3]>,
+    pub color_per_vertex: bool,
+    pub color_per_vertex_origin: Vrml97FieldOrigin,
+    pub normals: Vec<[f64; 3]>,
+    pub normal_per_vertex: bool,
+    pub normal_per_vertex_origin: Vrml97FieldOrigin,
+    pub crease_angle: f64,
+    pub crease_angle_origin: Vrml97FieldOrigin,
+    /// Attribute arrays remain source facts; no vertex binding is performed.
+    pub attribute_binding_applied: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub struct Vrml97ImageTextureObservation {
     /// Ordered source alternatives. No URL is resolved or fetched in MVP 2.
     pub urls: Vec<String>,
@@ -92,6 +107,17 @@ pub struct Vrml97PointSetObservation {
     pub presentation_points_created: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct Vrml97ScriptObservation {
+    /// String literals are retained as inert source payloads, not interpreted
+    /// as URLs, media types, or executable program text.
+    pub string_literals: Vec<String>,
+    pub body_token_count: usize,
+    pub span: Vrml97SourceSpan,
+    pub executed: bool,
+    pub resource_resolution_attempted: bool,
+}
+
 struct Vrml97PointTopologySource {
     indices: Vec<i64>,
     points: Vec<[f64; 3]>,
@@ -100,6 +126,11 @@ struct Vrml97PointTopologySource {
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub enum Vrml97ProfileError {
+    #[error("malformed VRML97 Script node at token {token_index}: {reason}")]
+    MalformedScript {
+        token_index: usize,
+        reason: &'static str,
+    },
     #[error("malformed VRML97 Box node at token {token_index}: {reason}")]
     MalformedBox {
         token_index: usize,
@@ -146,6 +177,14 @@ pub enum Vrml97ProfileError {
         index: i64,
         point_count: usize,
     },
+    #[error(
+        "VRML97 IndexedFaceSet attribute `{field}` is invalid at token {token_index}: {reason}"
+    )]
+    InvalidIndexedFaceSetAttribute {
+        field: &'static str,
+        token_index: usize,
+        reason: &'static str,
+    },
     #[error("malformed VRML97 ImageTexture at token {token_index}: {reason}")]
     MalformedImageTexture {
         token_index: usize,
@@ -183,6 +222,54 @@ pub enum Vrml97ProfileError {
         index: i64,
         point_count: usize,
     },
+}
+
+/// Retain syntactically bounded `Script` nodes without resolving or executing
+/// any of their contents.
+///
+/// VRML97 Script interfaces and language bindings are intentionally outside
+/// this profile. This observation exists only to make deferred behavior
+/// visible at the importer boundary.
+pub fn observe_vrml97_scripts(
+    document: &Vrml97SyntaxDocument,
+) -> Result<Vec<Vrml97ScriptObservation>, Vrml97ProfileError> {
+    let tokens = &document.tokens;
+    let mut observations = Vec::new();
+
+    for (index, token) in tokens.iter().enumerate() {
+        if token.kind.identifier() != Some("Script") {
+            continue;
+        }
+        if !matches!(
+            tokens.get(index + 1).map(|token| &token.kind),
+            Some(Vrml97TokenKind::LeftBrace)
+        ) {
+            continue;
+        }
+        let end = matching_brace(tokens, index + 1).ok_or(Vrml97ProfileError::MalformedScript {
+            token_index: index,
+            reason: "Script body is missing its closing brace",
+        })?;
+        let string_literals = tokens[index + 2..end]
+            .iter()
+            .filter_map(|token| match &token.kind {
+                Vrml97TokenKind::String(value) => Some(value.clone()),
+                _ => None,
+            })
+            .collect();
+        observations.push(Vrml97ScriptObservation {
+            string_literals,
+            body_token_count: end.saturating_sub(index + 2),
+            span: Vrml97SourceSpan {
+                start: token.span.start,
+                end: tokens[end].span.end,
+            },
+            executed: false,
+            resource_resolution_attempted: false,
+        });
+    }
+
+    Ok(observations)
 }
 
 /// Resolve the selected VRML97 `Box` profile without producing geometry.
@@ -608,6 +695,285 @@ pub fn observe_vrml97_indexed_face_sets(
         });
     }
     Ok(observations)
+}
+
+/// Retain selected per-vertex color/normal source arrays without binding them.
+pub fn observe_vrml97_indexed_face_set_attributes(
+    document: &Vrml97SyntaxDocument,
+) -> Result<Vec<Vrml97IndexedFaceSetAttributeObservation>, Vrml97ProfileError> {
+    let tokens = &document.tokens;
+    let mut observations = Vec::new();
+    for (index, token) in tokens.iter().enumerate() {
+        if token.kind.identifier() != Some("IndexedFaceSet")
+            || !matches!(
+                tokens.get(index + 1).map(|token| &token.kind),
+                Some(Vrml97TokenKind::LeftBrace)
+            )
+        {
+            continue;
+        }
+        let end = matching_brace(tokens, index + 1).ok_or(
+            Vrml97ProfileError::MalformedIndexedFaceSet {
+                token_index: index,
+                reason: "missing closing brace",
+            },
+        )?;
+        let mut coord_indices = None;
+        let mut point_components = None;
+        let mut color_components = None;
+        let mut normal_components = None;
+        let mut crease_angle = (0.0, Vrml97FieldOrigin::Default);
+        let mut cursor = index + 2;
+        while cursor < end {
+            let field = tokens[cursor].kind.identifier().ok_or(
+                Vrml97ProfileError::MalformedIndexedFaceSet {
+                    token_index: cursor,
+                    reason: "expected field name",
+                },
+            )?;
+            match field {
+                "coordIndex" => {
+                    if coord_indices.is_some() {
+                        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+                            token_index: cursor,
+                            reason: "duplicate coordIndex field",
+                        });
+                    }
+                    let (values, next) =
+                        indexed_face_set_integer_array(tokens, cursor + 1, cursor)?;
+                    coord_indices = Some(values);
+                    cursor = next;
+                }
+                "coord" => {
+                    let (values, next) = indexed_face_set_vector_node(
+                        tokens,
+                        cursor + 1,
+                        cursor,
+                        "Coordinate",
+                        "point",
+                    )?;
+                    if point_components.replace(values).is_some() {
+                        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+                            token_index: cursor,
+                            reason: "duplicate coord field",
+                        });
+                    }
+                    cursor = next;
+                }
+                "color" => {
+                    let (values, next) =
+                        indexed_face_set_vector_node(tokens, cursor + 1, cursor, "Color", "color")?;
+                    if color_components.replace(values).is_some() {
+                        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+                            token_index: cursor,
+                            reason: "duplicate color field",
+                        });
+                    }
+                    cursor = next;
+                }
+                "normal" => {
+                    let (values, next) = indexed_face_set_vector_node(
+                        tokens,
+                        cursor + 1,
+                        cursor,
+                        "Normal",
+                        "vector",
+                    )?;
+                    if normal_components.replace(values).is_some() {
+                        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+                            token_index: cursor,
+                            reason: "duplicate normal field",
+                        });
+                    }
+                    cursor = next;
+                }
+                "creaseAngle" => {
+                    if crease_angle.1 == Vrml97FieldOrigin::Explicit {
+                        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+                            token_index: cursor,
+                            reason: "duplicate creaseAngle field",
+                        });
+                    }
+                    let value = indexed_face_set_number(tokens, cursor + 1, cursor)?;
+                    if !value.is_finite() || !(0.0..=std::f64::consts::PI).contains(&value) {
+                        return Err(Vrml97ProfileError::InvalidIndexedFaceSetAttribute {
+                            field: "creaseAngle",
+                            token_index: cursor,
+                            reason: "expected a finite value in [0, pi]",
+                        });
+                    }
+                    crease_angle = (value, Vrml97FieldOrigin::Explicit);
+                    cursor += 2;
+                }
+                _ => {
+                    return Err(Vrml97ProfileError::UnsupportedIndexedFaceSetField {
+                        field: field.to_owned(),
+                        token_index: cursor,
+                    });
+                }
+            }
+        }
+
+        let points = indexed_face_set_vectors(
+            point_components.unwrap_or_default(),
+            "Coordinate.point",
+            index,
+        )?;
+        let colors =
+            indexed_face_set_vectors(color_components.unwrap_or_default(), "Color.color", index)?;
+        if colors
+            .iter()
+            .flatten()
+            .any(|value| !(0.0..=1.0).contains(value))
+        {
+            return Err(Vrml97ProfileError::InvalidIndexedFaceSetAttribute {
+                field: "Color.color",
+                token_index: index,
+                reason: "expected finite components in [0, 1]",
+            });
+        }
+        let normals = indexed_face_set_vectors(
+            normal_components.unwrap_or_default(),
+            "Normal.vector",
+            index,
+        )?;
+        let coord_indices = coord_indices.unwrap_or_default();
+        let contours = checked_indexed_face_set_contours(&coord_indices, points.len(), index)?;
+        observations.push(Vrml97IndexedFaceSetAttributeObservation {
+            topology: Vrml97IndexedFaceSetObservation {
+                coord_indices,
+                contours,
+                points,
+                span: Vrml97SourceSpan {
+                    start: token.span.start,
+                    end: tokens[end].span.end,
+                },
+                triangulated: false,
+            },
+            colors,
+            color_per_vertex: true,
+            color_per_vertex_origin: Vrml97FieldOrigin::Default,
+            normals,
+            normal_per_vertex: true,
+            normal_per_vertex_origin: Vrml97FieldOrigin::Default,
+            crease_angle: crease_angle.0,
+            crease_angle_origin: crease_angle.1,
+            attribute_binding_applied: false,
+        });
+    }
+    Ok(observations)
+}
+
+fn indexed_face_set_vector_node(
+    tokens: &[Vrml97Token],
+    start: usize,
+    field_token_index: usize,
+    node: &'static str,
+    field: &'static str,
+) -> Result<(Vec<f64>, usize), Vrml97ProfileError> {
+    if tokens.get(start).and_then(|token| token.kind.identifier()) != Some(node)
+        || !matches!(
+            tokens.get(start + 1).map(|token| &token.kind),
+            Some(Vrml97TokenKind::LeftBrace)
+        )
+    {
+        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+            token_index: field_token_index,
+            reason: "selected attribute profile requires an inline value node",
+        });
+    }
+    let end =
+        matching_brace(tokens, start + 1).ok_or(Vrml97ProfileError::MalformedIndexedFaceSet {
+            token_index: field_token_index,
+            reason: "attribute node is missing its closing brace",
+        })?;
+    if tokens
+        .get(start + 2)
+        .and_then(|token| token.kind.identifier())
+        != Some(field)
+    {
+        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+            token_index: field_token_index,
+            reason: "attribute node contains an unsupported field",
+        });
+    }
+    let (values, next) = indexed_face_set_number_array(tokens, start + 3, field_token_index)?;
+    if next != end {
+        return Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+            token_index: field_token_index,
+            reason: "attribute node contains a duplicate or unsupported field",
+        });
+    }
+    Ok((values, end + 1))
+}
+
+fn indexed_face_set_vectors(
+    components: Vec<f64>,
+    field: &'static str,
+    token_index: usize,
+) -> Result<Vec<[f64; 3]>, Vrml97ProfileError> {
+    if !components.len().is_multiple_of(3) || components.iter().any(|value| !value.is_finite()) {
+        return Err(Vrml97ProfileError::InvalidIndexedFaceSetAttribute {
+            field,
+            token_index,
+            reason: "expected groups of three finite numeric components",
+        });
+    }
+    Ok(components
+        .chunks_exact(3)
+        .map(|value| [value[0], value[1], value[2]])
+        .collect())
+}
+
+fn indexed_face_set_number(
+    tokens: &[Vrml97Token],
+    index: usize,
+    field_token_index: usize,
+) -> Result<f64, Vrml97ProfileError> {
+    match tokens.get(index).map(|token| &token.kind) {
+        Some(Vrml97TokenKind::Integer(value)) => Ok(*value as f64),
+        Some(Vrml97TokenKind::Float(value)) => Ok(*value),
+        _ => Err(Vrml97ProfileError::MalformedIndexedFaceSet {
+            token_index: field_token_index,
+            reason: "field requires a numeric value",
+        }),
+    }
+}
+
+fn checked_indexed_face_set_contours(
+    coord_indices: &[i64],
+    point_count: usize,
+    token_index: usize,
+) -> Result<Vec<Vec<usize>>, Vrml97ProfileError> {
+    let mut contours = Vec::new();
+    let mut contour = Vec::new();
+    for &source_index in coord_indices {
+        if source_index == -1 {
+            if !contour.is_empty() {
+                contours.push(std::mem::take(&mut contour));
+            }
+            continue;
+        }
+        let point_index = usize::try_from(source_index).map_err(|_| {
+            Vrml97ProfileError::InvalidCoordinateIndex {
+                token_index,
+                index: source_index,
+                point_count,
+            }
+        })?;
+        if point_index >= point_count {
+            return Err(Vrml97ProfileError::InvalidCoordinateIndex {
+                token_index,
+                index: source_index,
+                point_count,
+            });
+        }
+        contour.push(point_index);
+    }
+    if !contour.is_empty() {
+        contours.push(contour);
+    }
+    Ok(contours)
 }
 
 /// Retain selected open polyline topology without stroke realization.
@@ -1408,6 +1774,13 @@ mod tests {
         observe_vrml97_indexed_face_sets(&document)
     }
 
+    fn indexed_face_set_attributes(
+        source: &str,
+    ) -> Result<Vec<Vrml97IndexedFaceSetAttributeObservation>, Vrml97ProfileError> {
+        let document = decode_vrml97(source.as_bytes(), Vrml97DecodeLimits::default()).unwrap();
+        observe_vrml97_indexed_face_set_attributes(&document)
+    }
+
     fn image_textures(
         source: &str,
     ) -> Result<Vec<Vrml97ImageTextureObservation>, Vrml97ProfileError> {
@@ -1623,6 +1996,86 @@ mod tests {
     }
 
     #[test]
+    fn indexed_face_set_attributes_retain_defaults_without_binding() {
+        let observations = indexed_face_set_attributes(
+            "#VRML V2.0 utf8\nIndexedFaceSet { coordIndex [ 0 1 2 -1 ] color Color { color [ 1 0 0 0 1 0 0 0 1 ] } coord Coordinate { point [ 0 0 0 1 0 0 0 1 0 ] } normal Normal { vector [ 0 0 1 0 0 1 0 0 1 ] } }\n",
+        )
+        .unwrap();
+        let observation = &observations[0];
+        assert_eq!(observation.colors.len(), 3);
+        assert_eq!(observation.normals.len(), 3);
+        assert!(observation.color_per_vertex);
+        assert_eq!(
+            observation.color_per_vertex_origin,
+            Vrml97FieldOrigin::Default
+        );
+        assert!(observation.normal_per_vertex);
+        assert_eq!(
+            observation.normal_per_vertex_origin,
+            Vrml97FieldOrigin::Default
+        );
+        assert_eq!(observation.crease_angle, 0.0);
+        assert!(!observation.attribute_binding_applied);
+        assert!(!observation.topology.triangulated);
+    }
+
+    #[test]
+    fn indexed_face_set_attributes_reject_bad_values_and_unselected_binding_fields() {
+        assert!(matches!(
+            indexed_face_set_attributes(
+                "#VRML V2.0 utf8\nIndexedFaceSet { color Color { color [ 1.1 0 0 ] } }\n"
+            ),
+            Err(Vrml97ProfileError::InvalidIndexedFaceSetAttribute { .. })
+        ));
+        assert!(matches!(
+            indexed_face_set_attributes("#VRML V2.0 utf8\nIndexedFaceSet { creaseAngle 4 }\n"),
+            Err(Vrml97ProfileError::InvalidIndexedFaceSetAttribute { .. })
+        ));
+        assert!(matches!(
+            indexed_face_set_attributes(
+                "#VRML V2.0 utf8\nIndexedFaceSet { colorPerVertex FALSE }\n"
+            ),
+            Err(Vrml97ProfileError::UnsupportedIndexedFaceSetField { .. })
+        ));
+    }
+
+    #[test]
+    fn selected_color_and_normal_witnesses_retain_arrays_without_binding() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../third-party/fixtures/vrml97-corpus/derived-from-pinned-x3d/GeometricProperties",
+        );
+        let color_document = decode_vrml97_file(
+            root.join("Color/multicolor_indexedfaceset_vertices.wrl"),
+            Vrml97DecodeLimits::default(),
+        )
+        .unwrap();
+        let color = observe_vrml97_indexed_face_set_attributes(&color_document).unwrap();
+        assert_eq!(color.len(), 1);
+        assert_eq!(color[0].topology.points.len(), 8);
+        assert_eq!(color[0].topology.contours.len(), 6);
+        assert_eq!(color[0].colors.len(), 8);
+        assert!(color[0].normals.is_empty());
+        assert!(color[0].color_per_vertex);
+        assert!(!color[0].attribute_binding_applied);
+
+        let normal_document = decode_vrml97_file(
+            root.join("Normal/single_faceset_vertex_normals.wrl"),
+            Vrml97DecodeLimits::default(),
+        )
+        .unwrap();
+        let normal = observe_vrml97_indexed_face_set_attributes(&normal_document).unwrap();
+        assert_eq!(normal.len(), 1);
+        assert_eq!(normal[0].topology.points.len(), 8);
+        assert_eq!(normal[0].topology.contours.len(), 6);
+        assert_eq!(normal[0].normals.len(), 8);
+        assert!(normal[0].colors.is_empty());
+        assert_eq!(normal[0].crease_angle, 0.5);
+        assert_eq!(normal[0].crease_angle_origin, Vrml97FieldOrigin::Explicit);
+        assert!(normal[0].normal_per_vertex);
+        assert!(!normal[0].attribute_binding_applied);
+    }
+
+    #[test]
     fn image_texture_retains_ordered_urls_without_resolution() {
         let observations = image_textures(
             "#VRML V2.0 utf8\nImageTexture { url [ \"local.png\", \"https://example.invalid/fallback.png\" ] repeatS FALSE repeatT TRUE }\n",
@@ -1798,5 +2251,31 @@ mod tests {
         assert_eq!(points.len(), 1);
         assert_eq!(points[0].points.len(), 102);
         assert!(!points[0].presentation_points_created);
+    }
+
+    #[test]
+    fn script_payload_is_visible_but_never_executed_or_resolved() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../third-party/fixtures/vrml97-corpus/tokimu-reduced-diagnostics/unsupported-script-retained.wrl",
+        );
+        let document = decode_vrml97_file(path, Vrml97DecodeLimits::default()).unwrap();
+        let scripts = observe_vrml97_scripts(&document).unwrap();
+
+        assert_eq!(scripts.len(), 1);
+        assert_eq!(scripts[0].string_literals.len(), 1);
+        assert!(scripts[0].string_literals[0].starts_with("javascript:"));
+        assert!(scripts[0].body_token_count > 0);
+        assert!(!scripts[0].executed);
+        assert!(!scripts[0].resource_resolution_attempted);
+    }
+
+    #[test]
+    fn non_node_script_identifier_does_not_invent_behavior() {
+        let document = decode_vrml97(
+            b"#VRML V2.0 utf8\nShape { Script NULL }\n",
+            Vrml97DecodeLimits::default(),
+        )
+        .unwrap();
+        assert!(observe_vrml97_scripts(&document).unwrap().is_empty());
     }
 }

@@ -13,6 +13,7 @@ document location does not imply that work is active.
 
 | Campaign | Status | Controlling document | Current disposition or next action |
 | --- | --- | --- | --- |
+| [Asset Viewer](Asset-Viewer/README.md) | Active | [Embeddable WASM CAD Asset Viewer](Asset-Viewer/embeddable-wasm-cad-asset-viewer.md) | Begin MVP 0 boundary, readiness, and package-layout audit |
 | [DOOM](DOOM/README.md) | Active | [DOOM WAD Checklist](DOOM/DOOM%20WAD%20Checklist.md) | Continue the current WAD checklist slice and retain source-specific evidence |
 | [Native Math](Native-Math/README.md) | Parked | [Foreign-Type Case Study](Native-Math/native-math-vocabulary-foreign-type-case-study.md) | Alternative A retained; B and C remain executable incubation evidence |
 | [Coordinate Conformance](Coordinate-Conformance/README.md) | Complete | [Directional Conformance](Coordinate-Conformance/coordinate-frame-directional-conformance.md) | Reopen for a new adapter or contradictory directional evidence |

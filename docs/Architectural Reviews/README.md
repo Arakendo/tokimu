@@ -272,3 +272,7 @@ across unrelated decisions.
   — Accepted; resulted in ADR-0020 admitting atomic complete-payload replacement
   behind an existing current-set mesh identity without a raw-backend escape or
   general arena mutation API
+- [AR-0036: Provider-Neutral Per-Vertex Colour](AR-0036-provider-neutral-per-vertex-colour.md)
+  — Under Review; fidelity-gated VRML and GLB vertex-colour source evidence
+  cannot lower through the current generic mesh, while a narrow aligned RGBA
+  stream and broader vertex-layout alternatives remain unselected

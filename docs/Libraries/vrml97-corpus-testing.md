@@ -190,3 +190,49 @@ source topology. Their complete coordinate and index arrays pass ordered
 numeric-sequence equivalence checks between pinned X3D and derived VRML97. The
 profiles validate tuple and index bounds while leaving stroke and point
 realization false.
+
+The ninth and tenth bounded profiles retain the selected `Color.color` and
+`Normal.vector` arrays alongside their `IndexedFaceSet` topology. The manifest
+requires complete ordered numeric equivalence and proves that binding/index
+fields omitted by the selected X3D sources remain omitted in derived VRML97.
+The importer applies only the normative per-vertex defaults and performs no
+attribute binding, vertex expansion, normal generation, or presentation
+colour lowering.
+
+The Tokimu-authored `Script` diagnostic also has an explicit inert observation:
+its string payload and source extent remain visible, while execution and
+resource resolution remain false. This is diagnostic authority, not a claim
+about converted NIST script behavior.
+
+## MVP 3 Bounded Preparation
+
+The first preparation profile lowers only the selected default `Box`
+observation into `tokimu-render`'s existing provider-neutral triangle-list
+`Mesh`. It uses the generic cube topology, scales it to the retained source
+size, and records the corpus-private preparation policy
+`vrml97-box-source-space-triangle-list-outward-flat-normals-v1`.
+
+The source observation remains unchanged and authoritative. Preparation rejects
+before producing a mesh if a validated `f64` source size cannot be represented
+as finite positive `f32` geometry. This slice makes no hierarchy, transform,
+material, indexed-face, or world-space embedding claim.
+
+The second preparation profile covers the selected all-default
+`IndexedFaceSet`. Its sentinel additionally proves that `ccw`, `solid`,
+`convex`, `creaseAngle`, `Color`, and `Normal` are absent in both pinned and
+derived sources. Five retained convex contours lower by deterministic
+counter-clockwise fan triangulation to 30 generic mesh positions with
+normalized flat triangle normals. Source topology and applied defaults remain
+separate from the derived mesh.
+
+Preparation is intentionally paused before the per-vertex-colour witness.
+`tokimu-render::Mesh` has no provider-neutral colour stream, and inventing one
+or translating colours into unrelated material/texture mechanics would cross a
+stable presentation-contract boundary. This is retained as an architectural
+finding rather than hidden inside the VRML importer.
+
+AR-0036's first executable comparison keeps VRML and GLB observations in
+separate corpus-private report types. VRML retains eight RGB values against
+eight source coordinates and six contours; GLB retains 24 decoded RGBA values
+already aligned to 24 decoded positions. Both reach the same missing generic
+operation, but their source binding and alpha provenance are not collapsed.

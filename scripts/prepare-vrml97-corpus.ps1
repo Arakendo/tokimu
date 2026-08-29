@@ -67,6 +67,20 @@ function Assert-NumericSequencePairs {
     }
 }
 
+function Assert-AbsentPatternPairs {
+    param([object]$Sentinel, [string]$SourceText, [string]$DerivedText)
+    if ($null -eq $Sentinel.absent_pattern_pairs) {
+        return
+    }
+    foreach ($pair in @($Sentinel.absent_pattern_pairs)) {
+        $sourceCount = [regex]::Matches($SourceText, [string]$pair.source_pattern).Count
+        $derivedCount = [regex]::Matches($DerivedText, [string]$pair.derived_pattern).Count
+        if ($sourceCount -ne 0 -or $derivedCount -ne 0) {
+            throw "Expected omitted field appeared for $($Sentinel.fixture): $($pair.field) source=$sourceCount derived=$derivedCount"
+        }
+    }
+}
+
 if ($manifest.authority -ne "derived-from-pinned-x3d") {
     throw "Unexpected corpus authority: $($manifest.authority)"
 }
@@ -180,6 +194,7 @@ foreach ($sentinel in $manifest.conversion_fidelity_sentinels) {
         }
     }
     Assert-NumericSequencePairs $sentinel $sourceText $derivedText
+    Assert-AbsentPatternPairs $sentinel $sourceText $derivedText
     if ($null -ne $sentinel.source_pattern_count) {
         $count = [regex]::Matches($sourceText, [string]$sentinel.source_pattern).Count
         if ($count -ne [int]$sentinel.source_pattern_count) {

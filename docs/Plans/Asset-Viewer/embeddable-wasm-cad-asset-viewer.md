@@ -1,0 +1,976 @@
+# Embeddable WASM CAD Asset Viewer And Blazor Consumer
+
+## Status
+
+| Field | Value |
+| --- | --- |
+| Status | Active sustained-consumer plan; MVP 0 boundary and readiness audit is the start gate |
+| Opened | 2026-08-29 |
+| Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
+| Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
+| Product home | `products/tokimu-asset-viewer` |
+| Black-box evidence home | `corpus/consumers/tokimu-asset-viewer-conformance` |
+| Existing starting point | `corpus/consumers/aspnet-wasm-asset-workbench` |
+| Consumer tier | Tier 2 while importer and model boundaries remain incubating; Tier 1 is a later admission target |
+| Related plans | `consumer-corpora.md`, `typescript-shader-material-presentation-control.md`, `tokimu-console-command-window-corpus.md`, `vrml97-importer-corpus.md`, `step-importer-corpus.md` |
+| Related reviews | AR-0011, AR-0036 |
+| Related decisions | ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0013, ADR-0017, ADR-0018, ADR-0019 |
+
+## Purpose
+
+Build and validate an embeddable Tokimu viewer that an ASP.NET or Blazor
+application can place inside an ordinary page, feed with supported local asset
+bytes, inspect through a typed API, and use for both interactive viewing and
+browser-rendered PNG thumbnail generation.
+
+The motivating application is a CAD-oriented database UI:
+
+- a database record can show a small thumbnail on hover or in a result grid;
+- clicking the record opens an interactive two-dimensional vector or
+  three-dimensional mesh view;
+- application code can enumerate addressable items and identify them without
+  parsing the source format;
+- application code can select, highlight, recolor, hide, or apply bounded
+  opacity to an addressable item without mutating imported source truth;
+- users can pan, zoom, orbit where appropriate, fit the view, and reset it;
+- a scrollable embedded console exposes commands, diagnostics, importer state,
+  available items, and current presentation state; and
+- TypeScript and C# callers receive the same versioned observations rather
+  than maintaining competing semantic models.
+
+The final evidence must include:
+
+1. a locally packable NuGet package containing the Blazor integration and its
+   version-matched browser assets;
+2. a clean ASP.NET / Blazor sample that consumes that package rather than
+   repository-private source projects; and
+3. source suitable for handing to an integrator as the supported composition
+   example.
+
+This plan is not permission to call every current importer, rendering
+mechanism, or corpus-local schema a stable product API. Each later MVP has an
+explicit start gate so missing engine work is identified before the consumer
+quietly invents it.
+
+This is also not a disposable demonstration that stops exerting pressure after
+the first NuGet package builds. It is an actual Tokimu consumer and one of the
+reasons Tokimu exists. The viewer, sample, support matrix, and regression
+evidence are expected to evolve continuously as Tokimu admits more import,
+preparation, presentation, diagnostics, and hosting capability. Repository
+ownership does not make its findings less real; it does mean that claims of
+independent external adoption remain separate.
+
+## Repository Placement And Lifecycle
+
+The maintained viewer is a first-party Tokimu product, not a corpus entry.
+Its primary source and delivery assets live under:
+
+```text
+products/
+  tokimu-asset-viewer/
+    README.md
+    src/
+      Tokimu.AssetViewer.Blazor/     # Razor Class Library and NuGet package
+      tokimu-asset-viewer-wasm/      # Rust/WASM viewer adapter
+      client/                        # ES module and TypeScript declarations
+    samples/
+      Tokimu.AssetViewer.Blazor.Sample/
+    tests/
+      packaging/
+      browser/
+      integration/
+```
+
+The directories beneath `src`, `samples`, and `tests` are the intended MVP
+destinations, not permission to scaffold all implementation before its start
+gate. Product code may continue growing after the initial composition claim is
+proved because supported delivery and maintenance are part of its purpose.
+
+Black-box conformance remains corpus evidence:
+
+```text
+corpus/
+  consumers/
+    tokimu-asset-viewer-conformance/
+```
+
+That consumer must exercise a built NuGet package and published browser assets
+without project references, private Rust modules, renderer reach-through, or
+repo-relative runtime dependencies. It may own fixtures, host configuration,
+external terminal observation, expected reports, and package-consumer tests.
+It must stop growing when those conformance claims are proven; new product
+features receive bounded additions only when they change a package claim.
+
+The existing `corpus/consumers/aspnet-wasm-asset-workbench` remains the
+incubating implementation and behavioral control while MVP 0 identifies what
+can move. It is not renamed into the product wholesale. Evidence-only code,
+fixtures, and privileged workspace composition stay in corpus; reviewed
+delivery code moves into the product deliberately.
+
+A prerelease product build may consume specifically declared incubating
+adapters while this plan remains Tier 2. Such a dependency must be visible in
+package status and prevents stable Tier 1 admission. Engine or product crates
+must never depend on corpus fixtures, expected outputs, or test harnesses.
+
+The controlling plan and its future studies/evidence live under
+`docs/Plans/Asset-Viewer/`. This is a sustained campaign from its opening, not
+a standalone plan awaiting proof that sustained work exists.
+
+## Primary Composition Claim
+
+```text
+ASP.NET / Blazor application state
+        |
+        | C# component/service API or typed TypeScript API
+        v
+NuGet-delivered Blazor + JavaScript integration adapter
+        |
+        | names, bounded bytes, commands, and versioned observations
+        v
+Tokimu Rust/WASM viewer session
+        |
+        +--> source-format adapters
+        +--> provider-neutral prepared vector / mesh presentation
+        +--> provider-neutral diagnostics and presentation targets
+        v
+browser WebGPU/canvas presentation
+        |
+        +--> interactive viewport in a host-owned element
+        +--> bounded PNG capture returned to the host
+```
+
+The ASP.NET host owns application records, authorization, persistence,
+thumbnail caching, and page composition. Tokimu owns import interpretation,
+prepared presentation meaning, target identity within its declared scope,
+presentation commands, and diagnostics. Browser and WGPU mechanisms own pixels
+and GPU resources but do not redefine imported or application meaning.
+
+## Existing Evidence To Reuse
+
+This plan starts from existing corpus evidence rather than a new viewer stack.
+
+The ASP.NET WASM asset workbench already demonstrates:
+
+- an ASP.NET 10 host with a TypeScript browser shell and Rust/WASM adapter;
+- local byte intake without uploading source files to ASP.NET;
+- bounded SVG, CGM, glTF/GLB, FBX, archive, and raster inspection;
+- provider-neutral SVG/CGM contour previews;
+- interactive static GLB and FBX triangle previews;
+- orbit, wheel zoom, and view reset;
+- provider-neutral presentation target enumeration;
+- tint, opacity, visibility, reset, and higher-priority hotspot intent; and
+- explicit unsupported and malformed-input diagnostics.
+
+Other accepted or active evidence includes:
+
+- ADR-0018 resource-set replacement for repeated asset/session replacement;
+- ADR-0019 fixed-descriptor texture-content replacement for a rendered browser
+  console or other stable raster resource;
+- the Doom browser console's ordinary Tokimu presentation path;
+- the console command-window corpus's bounded transcript, scrolling, prompt,
+  and observation ownership work; and
+- browser terminal observation under ADR-0017.
+
+The current workbench is still a repository-owned Tier 2 corpus application.
+It is not a reusable package, does not provide a stable C# component API, does
+not prove multi-instance embedding, and does not yet return rendered PNG bytes
+to .NET.
+
+## Safe Attempt-To-View Policy
+
+The viewer should try to present a recognized input whenever Tokimu can produce
+a finite, safe, and honestly attributed partial result. A lowering limitation
+is not automatically a reason to show a blank viewport.
+
+```text
+recognized source bytes
+        |
+        v
+bounded inspect and semantic resolution
+        |
+        v
+attempt the best currently admitted preparation profile
+        |
+        +-- complete lowering --> present normally
+        |
+        +-- safe partial lowering --> present available geometry/image
+        |                            + persistent warning
+        |                            + structured omitted/deferred facts
+        |
+        +-- no honest safe lowering --> retain inspection/manifest
+                                       + explicit preview-unavailable outcome
+```
+
+A partial preview must never masquerade as complete source fidelity. When a
+source construct, picture, primitive, material, colour stream, clip operation,
+animation, topology fact, or dependency cannot be lowered:
+
+- the viewport displays a visible warning badge or panel while the partial
+  result is shown;
+- the manifest reports `complete`, `partial`, or `unavailable` presentation
+  status and identifies affected target IDs where possible;
+- diagnostics name the source owner, import/preparation stage, reason, and
+  omitted or substituted meaning;
+- the PNG capture result carries the same warning/status metadata so the .NET
+  application can badge or reject a thumbnail; and
+- the host may choose a policy such as allow, warn, or require-complete without
+  redefining Tokimu's semantic assessment.
+
+The viewer must refuse presentation when a partial result would be unsafe,
+unbounded, structurally invalid, or materially misleading. It must not invent
+geometry, browser-native source parsing, default materials, topology, or
+silently substituted semantics merely to produce pixels.
+
+This distinction applies to raster images, two-dimensional vectors, and
+three-dimensional geometry. “Attempt to view” means exercise Tokimu's best
+authorized path and report its fidelity; it does not mean every recognized
+file is guaranteed a preview.
+
+## Vocabulary And Ownership
+
+### Viewer session
+
+A browser-resident Tokimu session associated with one host element and one
+current imported presentation. It owns browser/WASM/provider resources and has
+an explicit asynchronous disposal operation. A page may own more than one
+session.
+
+### Source input
+
+A bounded primary file plus zero or more explicitly named dependencies. A
+source input is not a host path, database record, URL fetch permission, or
+persistent asset identity.
+
+### Viewer manifest
+
+A versioned observation describing what the current viewer session can
+address. The first manifest may include:
+
+- source format and importer/version/provenance observations;
+- session and content revision;
+- addressable presentation target ID, kind, optional source name, hierarchy
+  path when legitimately known, bounds, and capabilities;
+- available two-dimensional pictures/pages or three-dimensional views when the
+  importer has established them;
+- active diagnostics and unsupported/deferred facts;
+- presentation completeness (`complete`, `partial`, or `unavailable`) plus
+  target-scoped lowering warnings; and
+- supported operations for each target and for the viewer as a whole.
+
+The first manifest is a consumer observation, not a canonical Tokimu model or
+`.tasset` schema. Until AR-0011 selects broader asset identity, target IDs are
+promised only for the scope explicitly demonstrated by their producer. The
+host must use its own database identity for persistent records.
+
+### Presentation target
+
+The existing provider-neutral target identity used for a vector record, mesh
+primitive, imported node, or renderable. Source names are inspection metadata,
+not authoritative keys, because they may be absent or duplicated.
+
+### Presentation override
+
+Bounded application, selection, hover, warning, or hotspot intent resolved by
+Tokimu without mutating imported material/source facts. Supported effects must
+be reported as capabilities; a caller must not assume all target kinds support
+all effects.
+
+### PNG capture
+
+A browser-rendered image of a requested viewport, size, background, camera, and
+presentation state. It is not automatically a deterministic source conversion
+or a server-side/headless renderer result.
+
+### Console
+
+A bounded command and observation session presented inside the viewer. The
+console may use DOM/Blazor elements as its host projection, but command meaning,
+diagnostics, history bounds, and item observations remain Tokimu-owned. It must
+not become an operating-system shell or accept arbitrary JavaScript/WGSL.
+
+## Delivery Shape Under Study
+
+The working package name is **`Tokimu.AssetViewer.Blazor`**. The name and final
+namespace remain provisional until the package corpus proves them.
+
+The leading delivery shape is one Razor Class Library NuGet package containing:
+
+- a Blazor component and C# service/facade;
+- versioned C# DTOs for requests and observations;
+- an ES module, `.d.ts` declarations, Rust/WASM module, and required static web
+  assets exposed through Razor Class Library static-web-asset conventions;
+- a runtime protocol/version handshake between the C# wrapper, JavaScript
+  adapter, and WASM module; and
+- package metadata, license notices, README, and reproducible build inputs.
+
+This does not yet admit a separate npm package. A paired npm package should be
+created only if an independent non-Blazor TypeScript consumer demonstrates
+that NuGet-contained ES modules and declarations are an inadequate authoring
+surface.
+
+The package must not contain corpus fixtures, proprietary CAD data, WAD files,
+machine-specific paths, a Rust toolchain, or build-time access to the Tokimu
+source checkout.
+
+## Provisional Consumer API Shape
+
+The first implementation should keep these names provisional and corpus-local
+until MVP 4 selects the public package surface.
+
+### Blazor component
+
+```razor
+<TokimuAssetViewer @ref="viewer"
+                   Class="asset-viewer"
+                   Options="viewerOptions"
+                   OnReady="OnReady"
+                   OnSelectionChanged="OnSelectionChanged"
+                   OnDiagnostic="OnDiagnostic" />
+```
+
+The component owns one browser host element, resize observation, focus and
+pointer routing, and disposal. It does not own the application database record
+or source asset bytes after the viewer session has accepted them.
+
+### C# operations
+
+The provisional service/component reference should be pressure-tested around:
+
+```text
+LoadAsync(primary, dependencies, loadOptions, cancellationToken)
+UnloadAsync()
+GetManifestAsync()
+GetStateAsync()
+SetTargetPresentationAsync(targetId, presentationPatch)
+ClearTargetPresentationAsync(targetId, layer)
+SelectAsync(targetId)
+FitAllAsync()
+FitTargetsAsync(targetIds)
+SetViewAsync(viewRequest)
+CapturePngAsync(captureOptions)
+ExecuteConsoleCommandAsync(command)
+OpenConsoleAsync() / CloseConsoleAsync()
+DisposeAsync()
+```
+
+The exact .NET byte/stream types must be selected through real Blazor Web App
+and Blazor WebAssembly consumers. Large files and PNGs must not be base64 JSON
+by default. All byte transfers require explicit ceilings, cancellation, and
+diagnostics.
+
+### TypeScript operations
+
+The ES module should offer the same semantic session through typed authoring
+helpers:
+
+```ts
+const viewer = await createTokimuAssetViewer(host, options);
+await viewer.load({ primary, dependencies });
+const manifest = await viewer.getManifest();
+await viewer.setTargetPresentation(targetId, {
+  layer: "hotspot",
+  tint: "#ff9d2e",
+  opacityMultiplier: 0.45,
+  emphasis: "hotspot"
+});
+const png = await viewer.capturePng({ width: 320, height: 200 });
+await viewer.dispose();
+```
+
+TypeScript constructs bounded intent and displays observations. It must not
+parse SVG, CGM, glTF/GLB, FBX, VRML, STEP, archive, or shader source to complete
+Tokimu behavior.
+
+## Interaction Profile
+
+### Required first controls
+
+- load/reload and clear;
+- pan and zoom for two-dimensional sources;
+- orbit, pan, zoom/dolly, and fit for three-dimensional sources;
+- reset and canonical front/top/right/isometric views where the source has a
+  meaningful three-dimensional frame;
+- select by pointer and by manifest entry;
+- fit selected, show/hide, isolate/restore, tint, hotspot, and clear override;
+- bounded opacity only where the presentation capability reports support;
+- PNG capture at thumbnail and viewport sizes;
+- console open/close, focus, command submission, history, clear, and scroll;
+  and
+- accessible toolbar labels and keyboard alternatives.
+
+Pointer capture, touch behavior, high-DPI resize, focus transfer, and host page
+scrolling must be tested explicitly. Browser-reserved shortcuts such as
+`Ctrl+W` must not be assigned to ordinary viewer movement. Platform-specific
+binding conflicts are conformance failures, not user error.
+
+### Deferred CAD controls
+
+The following are useful but do not belong in the first contract without
+independent evidence:
+
+- section planes or clipping boxes;
+- explode views and assembly constraints;
+- measurement, snapping, annotation, markup, or editing;
+- orthographic/perspective policy beyond the bounded view controls;
+- animation or simulation playback;
+- hidden-line, CAD edge, or technical-illustration rendering;
+- arbitrary user shaders;
+- persistent selection sets; and
+- server-side conversion queues.
+
+## Diagnostics And Console Profile
+
+The first console command vocabulary should remain bounded and inspectable:
+
+```text
+HELP
+STATUS
+FORMATS
+ITEMS [filter]
+ITEM <target-id>
+SELECTION
+CAMERA
+DIAGNOSTICS [filter]
+FIT [ALL|SELECTED|<target-id>]
+CLEAR
+```
+
+Commands that change presentation must route through the same typed operations
+as C# and TypeScript callers. The console must not acquire privileged renderer
+or importer access.
+
+The console needs:
+
+- a bounded transcript with independent vertical scrolling;
+- visible current prompt, focus, and command outcome;
+- bounded history and output truncation diagnostics;
+- copyable structured observations;
+- severity/source/stage filtering;
+- stable item IDs in `ITEMS` output; and
+- external terminal-outcome evidence for automated browser runs.
+
+The initial package may reuse a consumer-local browser projection over the
+existing command/observation semantics. Official Observation Shell or console
+provider admission remains governed by its existing reviews and plans.
+
+## Format Readiness Matrix
+
+The package must publish a generated capability matrix. “Accepted bytes” and
+“interactive preview” are separate claims.
+
+| Format | Current evidence | Initial package disposition |
+| --- | --- | --- |
+| SVG | bounded lowering and contour preview | eligible for first 2D profile |
+| CGM | bounded inspection and admitted contour lowering | eligible only for demonstrated pictures/elements; unsupported semantics remain visible |
+| GLB | bounded structural decode and static triangle preview | eligible for first 3D profile |
+| glTF + sidecars | bounded transient dependency resolution | eligible after package input/dependency transfer passes |
+| FBX | bounded record inspection and static geometry lowering | Tier 2 preview while corpus adapter remains incubating |
+| PNG/JPEG/BMP | bounded decode observation | image-view profile may be included; it does not prove vector/mesh preparation |
+| VRML97 | importer corpus in progress; per-vertex colour gate open | inspect-only or excluded until its selected preparation profile passes and AR-0036 is resolved where required |
+| STEP | corpus plan only; no admitted importer/presentation profile | explicitly unsupported in the first package |
+
+The implementation must not market the package as a universal CAD viewer from
+this matrix. Each release and manifest reports the exact supported operation
+profile for its build.
+
+For every recognized format, the matrix must separately report whether Tokimu
+can inspect it, attempt preparation, show a complete preview, show a partial
+preview with warnings, and capture that preview. A missing lowering feature
+must therefore become visible consumer pressure rather than disappearing behind
+a single `unsupported` label.
+
+## Architectural Start Gates
+
+### Gate A: Cross-format manifest authority
+
+The consumer may initially expose a versioned union of existing importer and
+presentation observations. It must not stabilize a universal `Model`, `Node`,
+`Part`, or durable object identity before AR-0011 selects that ownership.
+
+Reopen or update AR-0011 before:
+
+- promising target identity across changed source bytes or importer versions;
+- storing viewer IDs as durable CAD database object IDs;
+- defining one canonical hierarchy/material/animation schema across formats;
+  or
+- publishing a general asset-model NuGet contract.
+
+### Gate B: Appearance and shader authority
+
+Uniform tint, visibility, emphasis, and the existing bounded presentation
+override may be reused. No browser or C# caller may upload arbitrary WGSL.
+
+Before promising opacity for arbitrary intersecting 3D geometry, resolve the
+continuous-blend ordering and depth limitations retained by ADR-0013 and
+AR-0023. Before promising imported per-vertex colour, close AR-0036 and its
+native/browser shader/provider gates.
+
+### Gate C: PNG authority
+
+Browser capture may proceed only after the experiment records:
+
+- what is captured (viewport color after Tokimu presentation);
+- size, alpha/background, color-space, and camera options;
+- a maximum pixel and byte budget;
+- asynchronous failure and cancellation behavior; and
+- whether capture observes the last committed resource/presentation state.
+
+A browser-generated PNG returned to C# does not establish server-side or
+headless thumbnail generation. If the consuming CAD service requires PNG
+generation without a browser page, stop and open a separate provider/hosting
+review before implementing a hidden-browser or native-renderer dependency.
+
+### Gate D: Public package boundary
+
+The package remains corpus-private until a clean sample installs the `.nupkg`
+from a local feed and runs without project references, repo-relative paths, or
+development servers. Selecting stable C# namespaces, lifetime, DTO versioning,
+and compatibility policy occurs only after that proof.
+
+### Gate E: Console authority
+
+The viewer may compose the bounded command/session semantics already proven by
+the console corpora. It must not promote an OS shell, arbitrary command
+language, Ratatui mechanics, or renderer-private diagnostic access. Any broader
+Observation Shell API remains gated by AR-0013 and its independent-host
+requirements.
+
+### Gate F: Security and provenance
+
+No MVP may silently add URL fetching, host path access, source upload, archive
+path traversal, unbounded allocation, user WGSL, or script execution. Each
+importer and archive input retains its existing bounds and provenance. A new
+external-resource mechanism requires a named provider and explicit host
+authority.
+
+## MVP 0: Boundary, Package, And Readiness Audit
+
+### Start gate
+
+Authorized by this plan. No stable API or package is created in this MVP.
+
+### Deliverables
+
+- [ ] Inventory the exact reusable pieces in the asset workbench,
+      presentation workbench, browser console, and WebGPU renderer.
+- [ ] Record a format-by-operation matrix for inspect, prepare, render,
+      enumerate, select, override, and capture, including complete/partial/
+      unavailable presentation status.
+- [ ] Freeze one simple 2D witness and one simple 3D witness with permitted
+      redistribution and bounded expected observations.
+- [ ] Compare Blazor Web App interactive-server, interactive-WebAssembly, and
+      standalone WebAssembly hosting implications without selecting semantics
+      from a hosting model.
+- [ ] Prototype NuGet static-web-asset layout and version handshake on paper or
+      in a packaging-only spike.
+- [ ] Decide the first PNG transport shape for small thumbnails and larger
+      captures without base64-by-default.
+- [ ] Record every request that is blocked by Gates A through F.
+- [ ] Add deterministic acceptance reports for the selected witnesses.
+
+### Acceptance criteria
+
+- [ ] No source-format semantics are duplicated in C# or TypeScript.
+- [ ] Browser PNG and headless/server PNG claims are separated.
+- [ ] The first public-looking manifest remains explicitly provisional.
+- [ ] The plan names the minimum reusable code to extract and the code that
+      must remain corpus-local.
+- [ ] Every later MVP is either ready or has a concrete unmet start gate.
+
+## MVP 1: Embeddable Browser Viewer Session
+
+### Start gate
+
+MVP 0 must show that an embeddable session can be formed from existing public
+or explicitly incubating contracts without choosing a canonical asset model.
+
+### Deliverables
+
+- [ ] Extract a corpus-private viewer session from the current monolithic asset
+      workbench UI.
+- [ ] Mount the viewer into a caller-supplied element without owning the page.
+- [ ] Support two independent viewer instances on one page.
+- [ ] Load, replace, and unload the selected 2D and 3D witnesses.
+- [ ] Implement resize/DPI observation, focus, pointer capture, and disposal.
+- [ ] Preserve last-known-good presentation across failed replacement using the
+      applicable ADR-0018 lifecycle.
+- [ ] Return explicit readiness, capability, and terminal observations.
+
+### Acceptance criteria
+
+- [ ] Mounting and disposal do not leak global event handlers or provider
+      authority.
+- [ ] One session cannot resolve another session's target IDs or commands.
+- [ ] A malformed successor leaves the current asset usable.
+- [ ] Repeated load/unload remains bounded in logical resource observations.
+- [ ] C# and TypeScript do not own provider-native objects.
+
+## MVP 2: Manifest, Picking, Controls, And Presentation Overrides
+
+### Start gate
+
+MVP 1 must pass. The selected witnesses must expose legitimate addressable
+presentation targets. Any request for durable cross-version asset identity is
+parked at Gate A.
+
+### Deliverables
+
+- [ ] Emit a versioned viewer manifest with target identity, optional source
+      name, kind, bounds, hierarchy facts where known, and capability flags.
+- [ ] Add target lookup and deterministic unknown/ambiguous diagnostics.
+- [ ] Present safe partially lowered results with a persistent warning and
+      target-scoped omitted/deferred facts.
+- [ ] Add pointer picking and selection observations without parsing source
+      data in TypeScript.
+- [ ] Add 2D pan/zoom/fit and 3D orbit/pan/zoom/fit/reset controls.
+- [ ] Add tint, visibility, selection, hover, hotspot, and reset through the
+      existing presentation-control layers.
+- [ ] Add opacity only for the bounded profile whose ordering/depth behavior is
+      explicitly reported.
+- [ ] Add toolbar and keyboard controls with browser-reserved binding tests.
+- [ ] Prove the imported source observation remains unchanged after overrides.
+
+### Acceptance criteria
+
+- [ ] Authors can enumerate available items and address one without knowing the
+      source grammar.
+- [ ] Selection by pointer and by ID names the same target.
+- [ ] Two items sharing source material may receive independent overrides.
+- [ ] Clearing one layer preserves independently owned hotspot/warning state.
+- [ ] Unsupported effects reject visibly rather than falling back.
+
+## MVP 3: Scrollable Embedded Console And Diagnostics
+
+### Start gate
+
+MVP 2 must expose versioned state/manifest operations. Console integration must
+remain within Gate E and reuse bounded session semantics.
+
+### Deliverables
+
+- [ ] Add a console toggle and a scrollable transcript independent of viewport
+      size.
+- [ ] Implement the bounded command profile in this plan.
+- [ ] Route view/presentation commands through the same typed viewer methods.
+- [ ] Add history bounds, output bounds, copyable observations, and filters.
+- [ ] Surface importer, preparation, renderer/provider, interop, and host
+      diagnostics with owner and stage attribution.
+- [ ] Exercise console updates through ADR-0019 or an equally admitted ordinary
+      presentation path when the console is rendered by Tokimu.
+
+### Acceptance criteria
+
+- [ ] `ITEMS` agrees with the API manifest.
+- [ ] Console commands have no additional renderer/importer authority.
+- [ ] Long diagnostics scroll without resizing or corrupting the viewport.
+- [ ] Unknown commands and unavailable capabilities reject explicitly.
+- [ ] Opening, typing, submitting, scrolling, and closing survive browser
+      terminal observation.
+
+## MVP 4: Browser PNG Capture And Thumbnail Workflow
+
+### Start gate
+
+Gate C must be closed for browser capture. MVP 2 presentation state must have a
+defined committed visibility boundary.
+
+### Deliverables
+
+- [ ] Capture the current 2D or 3D view to bounded PNG bytes.
+- [ ] Support explicit width, height, background/alpha, fit/camera, and target
+      selection options where demonstrated.
+- [ ] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
+      result to Blazor/C# without base64-by-default.
+- [ ] Add a thumbnail-grid/hover scenario with application-owned caching.
+- [ ] Return presentation completeness and lowering warnings beside PNG bytes
+      so the host can badge, accept, or reject partial thumbnails.
+- [ ] Record source asset revision, viewer state revision, capture options, and
+      diagnostic outcome beside each capture.
+- [ ] Test capture after appearance change, after failed load, and immediately
+      after successful whole-set replacement.
+- [ ] Establish structural/golden tolerances appropriate to browser GPU output;
+      do not claim cross-GPU pixel identity without evidence.
+
+### Acceptance criteria
+
+- [ ] C# receives a valid PNG for both selected witnesses.
+- [ ] Capture observes the last committed viewer state and never a partially
+      staged resource set.
+- [ ] Oversized capture requests reject before allocation.
+- [ ] Thumbnail generation does not require source upload or server parsing.
+- [ ] The report explicitly labels physical GPU completion/reclamation facts
+      that remain unobserved.
+
+## MVP 5: NuGet Package And Provisional C# API
+
+### Start gate
+
+MVP 1 through MVP 4 must prove a coherent viewer lifetime. Gate D must permit a
+provisional packaging surface. This MVP does not by itself stabilize a general
+asset model.
+
+### Deliverables
+
+- [ ] Create the Razor Class Library package under a consumer/package boundary
+      that does not add .NET dependencies to Tokimu engine crates.
+- [ ] Package version-matched JS, `.d.ts`, WASM, and required static assets.
+- [ ] Add protocol/version mismatch diagnostics before session creation.
+- [ ] Add C# component, async session facade, requests, observations, events,
+      cancellation, and async disposal.
+- [ ] Generate or mechanically validate DTO equivalence so C# does not become a
+      second semantic source of truth.
+- [ ] Add package README, license/notices, symbols/source-link policy, package
+      metadata, and reproducible asset hashes.
+- [ ] Run `dotnet pack`, inspect `.nupkg` contents, and install from a local feed
+      into a clean consumer.
+- [ ] Verify release/publish output has no repo-relative or developer-machine
+      dependencies.
+
+### Acceptance criteria
+
+- [ ] The clean consumer references only the NuGet package and ordinary .NET
+      dependencies.
+- [ ] Static assets resolve under a non-root base path.
+- [ ] Package and runtime versions cannot drift silently.
+- [ ] Multiple components have isolated sessions and deterministic disposal.
+- [ ] The package contains no corpus fixtures or source-format parsing in C#.
+
+## MVP 6: Handoff-Ready ASP.NET / Blazor Integration Sample
+
+### Start gate
+
+The local NuGet install test must pass. At least one supported Blazor hosting
+model must have external browser terminal closure; supporting both interactive
+server and WebAssembly requires separate evidence for each.
+
+### Deliverables
+
+- [ ] Create a clean sample solution outside the package project graph.
+- [ ] Demonstrate database-like records with cached thumbnails and click-to-view
+      detail.
+- [ ] Demonstrate direct file/stream intake, dependency sets, progress,
+      cancellation, replacement, and failure containment.
+- [ ] Demonstrate manifest inspection, item list, pointer selection, hotspot,
+      tint, visibility, bounded opacity, camera controls, console, and PNG
+      capture.
+- [ ] Demonstrate one safe partial-lowering witness: the available presentation
+      remains viewable while the viewport, manifest, console, and thumbnail
+      result all retain the warning.
+- [ ] Include TypeScript authoring examples and generated declarations without
+      requiring TypeScript for C#-only use.
+- [ ] Document content security policy, hosting/base-path rules, WebGPU feature
+      detection, browser support/fallback diagnostics, and deployment.
+- [ ] Add a concise integration guide and troubleshooting table.
+- [ ] Produce a source archive or reproducible handoff directory that excludes
+      build output and local feeds.
+
+### Acceptance criteria
+
+- [ ] A maintainer can unpack/clone the sample, restore from the documented
+      feed, build, run, load both witnesses, capture thumbnails, and inspect
+      items without the Tokimu checkout.
+- [ ] Failure ownership is distinguishable among host, interop, importer,
+      preparation, renderer/provider, and browser terminal domains.
+- [ ] No browser disappearance is reported as success under ADR-0017.
+- [ ] The sample clearly labels incubating formats and APIs.
+
+## MVP 7: Format Expansion And CAD Pressure
+
+### Start gate
+
+The package/sample baseline must be stable enough that a new format tests the
+importer/presentation seam rather than package mechanics. Each format must pass
+its own corpus and provenance gates first.
+
+### Deliverables
+
+- [ ] Add formats one at a time through the generated readiness matrix.
+- [ ] For every new importer capability, add or update a complete, partial, or
+      unavailable viewer witness instead of waiting for total format support.
+- [ ] Add external glTF dependency and archive intake only through bounded
+      explicit resource-session inputs.
+- [ ] Add FBX while retaining Tier 2/incubating attribution.
+- [ ] Add VRML only for profiles whose fidelity, preparation, colour, and
+      behavior boundaries are closed.
+- [ ] Begin STEP only after its importer corpus establishes retained B-rep/CAD
+      meaning and a deliberate prepared presentation boundary.
+- [ ] Record when a format pressures AR-0011, AR-0036, transparent ordering,
+      clipping, or another architectural boundary and stop before local
+      invention.
+
+### Acceptance criteria
+
+- [ ] Every enabled format names its inspect/preview/manifest/override/capture
+      capabilities independently.
+- [ ] Unsupported source meaning remains visible in the manifest/diagnostics.
+- [ ] Adding a format does not add source grammar to TypeScript or C#.
+- [ ] No triangulated preview is described as preserving CAD B-rep semantics.
+
+## MVP 8: Hardening, Admission, And Release Decision
+
+### Start gate
+
+The package must have one complete real consumer workflow, repeatable browser
+evidence, and a stable enough provisional surface to review. This is the first
+MVP allowed to propose Tier 1/public admission.
+
+### Deliverables
+
+- [ ] Run malformed, oversized, dependency, archive, cancellation, multi-view,
+      repeated-replacement, and disposal pressure suites.
+- [ ] Run native Rust, WASM, TypeScript, .NET build/test/pack, clean-package
+      install, browser interaction, and external terminal-observer gates.
+- [ ] Record frame, import, capture, memory/resource, and interop observations
+      without converting local timings into universal guarantees.
+- [ ] Review accessibility, keyboard conflicts, touch, high DPI, base paths,
+      CSP, cache behavior, and offline loading.
+- [ ] Decide whether the package/API is admitted, remains preview/incubating,
+      splits into NuGet and npm deliverables, or is parked.
+- [ ] Update the SDD, TypeScript design document, README, support matrix, and
+      relevant ADR/AR records for only the decisions actually earned.
+
+### Acceptance criteria
+
+- [ ] Public claims match the tested format and hosting matrix.
+- [ ] Stable APIs have at least the Blazor sample and one independent caller or
+      an explicit ADR-0005 evidence exception.
+- [ ] Source/model, presentation, renderer, platform, and host ownership remain
+      structurally separated.
+- [ ] Physical GPU reclamation, server-side rendering, durable object identity,
+      and unsupported CAD semantics remain explicit non-decisions unless later
+      evidence has closed them.
+
+### Continuing-consumer acceptance
+
+MVP 8 establishes a releasable baseline; it does not retire this plan or freeze
+the viewer. After that baseline:
+
+- every newly admitted relevant Tokimu importer or presentation capability is
+  evaluated for the viewer support matrix;
+- newly discovered lowering gaps are retained as consumer warnings and feed
+  the responsible importer, presentation plan, or Architectural Review;
+- previously partial witnesses are promoted to complete only when their
+  omitted semantics are actually closed;
+- NuGet, sample, API-version, browser, and handoff evidence is rerun for each
+  supported release; and
+- the consumer remains allowed to discover that an apparently convenient
+  Tokimu API does not compose cleanly.
+
+The project is already organized as the dedicated `Asset-Viewer` campaign.
+Later checklists, studies, and evidence belong beside this controlling plan;
+that organization does not turn product implementation into corpus evidence.
+
+## Validation Matrix
+
+| Concern | Required evidence |
+| --- | --- |
+| Rust semantics | focused unit/contract tests and native/WASM observation parity |
+| WASM build | release `wasm32-unknown-unknown` build plus binding generation |
+| TypeScript | strict typecheck, module import, API-version mismatch tests |
+| .NET package | build, test, `dotnet pack`, package-content inspection, local-feed install |
+| Blazor hosting | tested target matrix with non-root base path and publish output |
+| Input safety | malformed/oversized files, dependency bounds, archive traversal, cancellation |
+| Identity | session isolation, repeated identical load, unknown/ambiguous lookup, stale-set rejection |
+| Presentation | independent targets, layered reset, unsupported capability diagnostics |
+| Partial lowering | visible viewport warning, manifest/console attribution, PNG-result status |
+| Interaction | mouse, keyboard, touch where claimed, pointer capture, focus, resize/DPI |
+| Console | bounded scroll/history/output, item agreement, command authority |
+| PNG | valid bytes, dimension/byte ceilings, committed-state capture, transport behavior |
+| Lifetime | multiple viewers, repeated replacement, failed candidate preservation, disposal |
+| Browser terminal | observer outside page/renderer failure domain per ADR-0017 |
+| Handoff | clean machine/directory restore, build, run, load, inspect, capture |
+
+## Security And Failure Requirements
+
+- Treat all input bytes, names, archive entries, manifests, and console text as
+  untrusted.
+- Apply bounded source bytes, dependency counts, archive expansion, geometry,
+  texture, target, diagnostic, console, and capture limits before large
+  allocation.
+- Never derive a host path from an asset-supplied name.
+- Do not fetch external resources unless the host explicitly supplies a
+  capability/provider and policy.
+- Do not execute scripts, VRML behavior code, shader source, archive content,
+  or console text.
+- Escape all observations rendered through DOM or Blazor.
+- Make unsupported WebGPU/browser capability visible and terminally classified;
+  do not substitute a browser-native importer.
+- Preserve last-known-good content after importer, preparation, provider,
+  interop, or capture failure where the current session remains valid.
+- Dispose event handlers, object URLs, WASM allocations, and provider sessions
+  deterministically when a viewer is removed.
+
+## Explicit Non-Goals
+
+- A complete CAD system, editor, PLM database, or digital-twin platform.
+- A universal canonical asset/model schema selected by this consumer.
+- Server-side/headless PNG generation without a separate provider decision.
+- Complete STEP, FBX, VRML, CGM, glTF, or SVG conformance.
+- B-rep editing, tessellation policy, PMI interpretation, or assembly semantics
+  not already earned by their importer corpora.
+- Arbitrary TypeScript, JavaScript, shell, shader, or source-format execution.
+- A general shader graph or public transparent-scene scheduler.
+- Persistent database IDs derived automatically from viewer target IDs.
+- Pixel-identical rendering across browsers, GPUs, and operating systems.
+- A promise that all imported source facts are renderable.
+
+## Parking And Architectural Escalation Rules
+
+Ordinary implementation findings may be fixed within an authorized MVP:
+
+- local packaging defects;
+- generated binding/type drift;
+- missing bounded diagnostics;
+- event-handler or disposal leaks;
+- incorrect control routing;
+- a local PNG encoder/canvas-copy defect; or
+- a sample/configuration/documentation gap.
+
+Pause and open or update an Architectural Review before continuing when
+evidence requires:
+
+- a stable cross-format object/model hierarchy or durable identity;
+- new provider-neutral mesh, vertex, paint, transparency, clipping, selection,
+  camera, capture, or command semantics;
+- a server-side/headless renderer or hidden-browser service;
+- raw WGPU/backend access from C#, TypeScript, console, or package code;
+- a new dependency direction into `tokimu-core` or `tokimu-runtime`;
+- network/path/storage authority not explicitly supplied by the host;
+- a general npm/TypeScript runtime or authoring model beyond the bounded
+  integration adapter;
+- contradictory native/browser meaning; or
+- material performance/resource evidence that changes the ownership or
+  transaction model.
+
+## Completion Criteria
+
+The first releasable baseline is complete only when:
+
+- a versioned NuGet package embeds the browser module and exposes a reviewed
+  Blazor/C# integration surface;
+- a handoff-ready sample consumes the package without Tokimu project
+  references;
+- supported 2D and 3D witnesses load into an embedded element and expose a
+  versioned item manifest;
+- at least one safe partial-lowering witness remains viewable while warnings
+  survive the viewport, manifest, console, and PNG result;
+- item selection, hotspot/tint/visibility, bounded opacity, pan/zoom/orbit/fit,
+  console diagnostics, and reset work through typed APIs;
+- the host can obtain bounded browser-rendered PNG bytes for thumbnail use;
+- TypeScript authors can inspect and command the same session without parsing
+  source formats or owning renderer semantics;
+- repeated load, failure, replacement, capture, multi-instance, and disposal
+  behavior has native/WASM/browser/.NET evidence proportionate to risk;
+- terminal outcomes are externally observed under ADR-0017; and
+- all deferred CAD, format, identity, transparency, headless-rendering, and
+  provider-lifetime claims remain explicitly labeled.
+
+If the package can provide interactive browser viewing but server-side PNG is
+still required, the browser package may complete with that limitation while a
+separate headless-rendering plan is opened. The limitation must be visible in
+the package API and documentation rather than hidden behind an unreliable
+hosting trick.
+
+After this baseline, the viewer remains an active consumer and regression
+surface throughout Tokimu development. “Complete” describes the initial
+delivery milestone, not the end of maintenance or architectural pressure.

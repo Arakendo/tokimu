@@ -36,6 +36,8 @@ authoring slices.
   entries under `corpus/ui/`, incubating shared support under `corpus/lib/`,
   and first-party evidence assets under `corpus/assets/`
 * Frontends: `frontends/` with `tokimu`, `@tokimu/rules`, and example packages
+* First-party products: `products/` with maintained deliverables that consume
+  Tokimu without becoming engine-core or corpus ownership
 
 See the [documentation map](docs/README.md) for the distinction between
 current architecture, active plans, working notes, reviews, and archived
