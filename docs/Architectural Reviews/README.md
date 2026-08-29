@@ -277,6 +277,6 @@ across unrelated decisions.
   cannot lower through the current generic mesh, while a narrow aligned RGBA
   stream and broader vertex-layout alternatives remain unselected
 - [AR-0037: Browser Presented-View PNG Capture](AR-0037-browser-presented-view-png-capture.md)
-  — Closed; accepts provisional fixed-current-viewport Blob and bounded C# byte
-  capture in the product/browser adapter while rescaling, transparency policy,
-  cancellation, renderer readback, and server/headless generation remain unselected
+  — Reopened; fixed-current-viewport Blob and bounded C# byte capture remain
+  accepted while aspect-preserving maximum-bounds thumbnail sizing is tested
+  separately from crop, stretch, letterbox, live resize, and dedicated re-render

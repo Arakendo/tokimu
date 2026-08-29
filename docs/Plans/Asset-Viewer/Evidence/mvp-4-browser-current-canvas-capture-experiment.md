@@ -70,3 +70,23 @@ an attributed consumer-owned witness and are not included in the NuGet package.
 The earlier run `37324-1788044851543783700` is retained as a structured
 importer-stage failure: the first authored SVG omitted the importer-required
 `viewBox`; fixing that fixture did not alter capture semantics.
+
+## Maximum-Bounds Thumbnail Experiment
+
+AR-0037 Cycle 4 separately tested aspect-preserving downscale-only maximum
+bounds. Edge/WebGPU run `39364-1788046522929002600` completed with:
+
+| Observation | SVG | GLB |
+| --- | ---: | ---: |
+| Source capture | 998x360 | 998x360 |
+| Maximum bounds | 320x200 | 320x200 |
+| Result | 320x115 | 320x115 |
+| Encoded bytes | 1,689 | 1,970 |
+| Decoded alpha range | 255-255 | 255-255 |
+| Live canvas mutated | no | no |
+
+The experiment uses browser 2D-canvas default resampling and `contain` without
+bars. It neither stretches nor crops content, adds no bar/background policy,
+does not upscale, and does not resize or re-render the live viewport. This is
+decision evidence only; the package still exposes fixed-current-viewport
+capture until AR-0037 accepts or rejects the maximum-bounds option.

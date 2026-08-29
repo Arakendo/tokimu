@@ -721,6 +721,11 @@ defined committed visibility boundary.
       bounded PNG bytes.
 - [ ] Support explicit width, height, background/alpha, fit/camera, and target
       selection options where demonstrated.
+  - [x] Corpus-private maximum-bounds experiment: a `998x360` SVG and GLB
+        capture each downscaled without upscaling or live-canvas mutation to
+        `320x115` inside requested `320x200` bounds in Edge run
+        `39364-1788046522929002600`. Package admission remains under AR-0037
+        review; exact dimensions/background/camera/target options remain open.
 - [x] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
       result to Blazor/C# without base64-by-default.
 - [ ] Add a thumbnail-grid/hover scenario with application-owned caching.

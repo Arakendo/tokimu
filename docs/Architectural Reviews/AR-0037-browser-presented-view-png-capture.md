@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Closed -- Accepted as a provisional product/browser-adapter transaction; no ADR |
+| Status | Reopened -- bounded thumbnail sizing under review |
 | Opened | 2026-08-29 |
 | Last reviewed | 2026-08-29 |
 | Scope | Asset Viewer browser adapter / capture transaction |
@@ -146,6 +146,20 @@ No browser canvas, Blob, or JavaScript promise may enter Tokimu engine crates.
 15. The first clean-consumer attempt, `37324-1788044851543783700`, closed as a
     structured importer-stage failure because its authored SVG omitted the
     required `viewBox`. Correcting that fixture did not change capture behavior.
+16. Exact requested dimensions are not a neutral extension. Stretch distorts
+    the viewport, cover-crop removes visible content, contain-fit needs a new
+    bar/background policy, and resizing the live canvas mutates presentation.
+17. An aspect-preserving `maxWidth`/`maxHeight` constraint can instead derive a
+    smaller PNG from the committed capture without changing its content,
+    camera, background, or live surface. Whether that is sufficient for the
+    thumbnail-grid caller requires corpus evidence.
+18. Edge/WebGPU run `39364-1788046522929002600` exercised that hypothesis for
+    both selected views. Each `998x360` capture became `320x115`; SVG encoded to
+    1,689 bytes and GLB to 1,970 bytes. Both decoded with alpha range 255-255,
+    did not upscale, and did not mutate the live canvas.
+19. The experiment uses browser 2D-canvas default resampling. It establishes
+    operational suitability for thumbnail bounds, not a cross-browser filter
+    or pixel-identity guarantee.
 
 ## Disposition
 
@@ -156,6 +170,12 @@ completeness, and warning observations. No ADR is required because no renderer
 or engine contract changes. Requested sizing, transparent-background policy,
 cancellation, server/headless generation, renderer readback, and compatibility
 stability remain unadmitted.
+
+Cycle 4 reopens only requested thumbnail sizing. The accepted fixed-current-
+viewport transaction remains binding while an aspect-preserving, downscale-
+only maximum-bounds experiment is evaluated. Exact-size stretch, crop,
+letterbox/background policy, live resize, dedicated re-render, and upscaling
+remain unadmitted.
 
 ## Consequences
 
@@ -178,6 +198,10 @@ stability remain unadmitted.
       the existing viewer observation rather than a new capture channel.
 - [x] Review whether Alternative A earns a provisional package transaction.
 - [x] Admit the narrow Blob and C# bounded-byte package transports.
+- [x] Test aspect-preserving downscale-only `maxWidth`/`maxHeight` output for
+      complete 2D and partial 3D captures without changing the live canvas.
+- [ ] Decide whether maximum bounds are sufficient for the thumbnail-grid
+      consumer or whether exact-size output needs a separate policy review.
 
 ## Reopening Triggers
 
@@ -226,6 +250,18 @@ stability remain unadmitted.
   transaction; no ADR.
 - Resulting ADR or documentation change: Asset Viewer MVP 4 package API and
   evidence updates.
+
+### Cycle 4 -- 2026-08-29
+
+- Status entering review: Closed -- Accepted product-local transaction
+- New evidence: consumer pressure for requested thumbnail dimensions and live
+  Edge/WebGPU run `39364-1788046522929002600` for complete SVG and partial GLB.
+- Participants or reviewers: project maintainer and implementation agent.
+- Findings: exact dimensions conflate scaling, crop, background, and live-view
+  mutation. Maximum aspect-preserving bounds are the narrowest separable
+  hypothesis and passed without live-surface mutation.
+- Disposition: Under Review for provisional maximum-bounds package admission.
+- Resulting ADR or documentation change: pending.
 
 ## References
 
