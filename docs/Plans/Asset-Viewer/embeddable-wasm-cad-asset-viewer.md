@@ -838,12 +838,12 @@ open, but it must not be described as proving cross-format replacement.
       object identity: either one explicitly provisional image presentation
       target, or a targetless image presentation with picking/part overrides
       reported unavailable.
-- [ ] Add CGM presentation only for source cases whose importer-owned state has
+- [x] Add CGM presentation only for source cases whose importer-owned state has
       already been resolved and whose geometry lowers through existing generic
       fill, stroke, or clip operations. Begin with the demonstrated explicit
       solid-fill/no-edge cases and retain warnings for omitted edge, paint,
       open-path clipping, or other unresolved semantics.
-- [ ] Keep CGM source records and defaults in Rust. TypeScript and C# receive
+- [x] Keep CGM source records and defaults in Rust. TypeScript and C# receive
       only the provisional manifest, presentation result, and attributed
       warnings; they must not interpret CGM element classes, bundles, palette
       state, or clipping defaults.
@@ -913,23 +913,35 @@ open, but it must not be described as proving cross-format replacement.
       evidence, not mixed-replacement evidence.
 - [ ] Visual maintainer acceptance, malformed/oversized browser containment,
       resize refitting, and mixed replacement remain open for PNG.
-- [ ] CGM and FBX product presentation are paused while their ordinary format
-      corpora strengthen the exact importer-owned source-to-prepared evidence
-      required by this consumer. Resume product wiring only from demonstrated
-      corpus operations; do not recreate source interpretation in the viewer.
+- [ ] FBX product presentation remains paused while its ordinary format corpus
+      closes the exact importer-owned source-to-prepared evidence required by
+      this consumer. Product wiring must reuse demonstrated corpus operations;
+      it must not recreate source interpretation in the viewer.
 - [x] FBX corpus pressure identifies three distinct static-triangle-ready
       fixtures for later consumer wiring: Maya 7500 cube (12 triangles), 3ds
       Max edge-visibility source (48 triangles), and Blender Suzanne
       multi-material source (968 triangles). Materials and edges remain
       unrendered source facts. The Maya 6100 ASCII fixture is source-only and
       must be removed from the preview-success picker.
-- [~] CGM corpus pressure now demonstrates a three-file, eleven-item partial
-      fill profile through existing generic nonzero fill: `INTSTL01` is the
+- [x] CGM corpus pressure and AR-0034 Cycle 25 authorize a three-file,
+      eleven-item fill profile through existing generic nonzero fill:
+      `INTSTL01` is the
       hidden-edge control; `COLVAL01` retains visible edges as not shown; and
       `COLTAB01` retains unresolved edge appearance. The latter two require
-      plain-language partial-presentation warnings. AR-0034 is reopened to
-      decide that result-status authority before consumer wiring. Clipping,
-      missing colours, defaults, bundles, and edge execution remain excluded.
+      plain-language partial-presentation warnings. The Rust/WASM adapter now
+      validates those exact profiles, presents them through ordinary WebGPU,
+      and exposes matching manifest and console status. Clipping, missing
+      colours, defaults, bundles, and edge execution remain excluded.
+- [x] Isolated terminal-observed Edge witnesses completed for `INTSTL01`
+      (`12796-1788037399328916600`), `COLVAL01`
+      (`42796-1788038554696912900`), and `COLTAB01`
+      (`34524-1788038273811847600`). The mixed-format plus 27-replacement run
+      completed as `42640-1788038014490105500` after bounding visible evidence
+      output and adding task boundaries between replacement presentations.
+- [ ] One isolated `COLVAL01` attempt ended as unresolved heartbeat loss
+      (`48184-1788038159531327100`) before an identical retry completed. Keep
+      this intermittent browser observation open and unassigned under ADR-0017;
+      it does not invalidate the successful run or establish a physical cause.
 
 ## MVP 8: Hardening, Admission, And Release Decision
 

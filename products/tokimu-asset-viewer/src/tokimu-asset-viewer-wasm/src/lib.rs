@@ -1,3 +1,8 @@
+#[cfg(target_arch = "wasm32")]
+use cgm_corpus::{
+    inspect_binary_cgm, lower_primitive, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology,
+    DecodeLimits as CgmDecodeLimits,
+};
 #[cfg(any(target_arch = "wasm32", test))]
 use gltf_corpus::TransformMatrix;
 #[cfg(target_arch = "wasm32")]
@@ -12,7 +17,7 @@ use presentation_control::{
     PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
 };
 #[cfg(target_arch = "wasm32")]
-use raster_image_corpus::{decode_png, DecodeLimits};
+use raster_image_corpus::{decode_png, DecodeLimits as RasterDecodeLimits};
 #[cfg(any(target_arch = "wasm32", test))]
 use serde::Serialize;
 #[cfg(target_arch = "wasm32")]
@@ -65,6 +70,8 @@ const MAX_FILE_NAME_BYTES: usize = 1_024;
 const MAX_TRIANGLES: usize = 20_000;
 #[cfg(target_arch = "wasm32")]
 const MAX_SVG_RECORDS: usize = 64;
+#[cfg(target_arch = "wasm32")]
+const MAX_CGM_PRESENTED_PRIMITIVES: usize = 32;
 #[cfg(target_arch = "wasm32")]
 const MAX_RASTER_DIMENSION: u32 = 16_384;
 #[cfg(target_arch = "wasm32")]
@@ -717,7 +724,7 @@ impl AssetViewerSurface {
     #[wasm_bindgen(js_name = loadPng)]
     pub fn load_png(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
         validate_file_name(file_name)?;
-        let limits = DecodeLimits {
+        let limits = RasterDecodeLimits {
             max_source_bytes: MAX_SOURCE_BYTES,
             max_width: MAX_RASTER_DIMENSION,
             max_height: MAX_RASTER_DIMENSION,
@@ -799,6 +806,297 @@ impl AssetViewerSurface {
             image.width,
             image.height,
             image.pixels.len(),
+        ))
+    }
+
+    #[wasm_bindgen(js_name = loadCgm)]
+    pub fn load_cgm(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                bytes.len()
+            )));
+        }
+        let (profile, expected_elements, expected_edge, edge_warning) = match file_name {
+            "INTSTL01.cgm" => (
+                "explicit-solid-resolved-colour-hidden-edge",
+                &[42_usize, 45, 48][..],
+                CgmEdgeIntent::SourceHidden,
+                None,
+            ),
+            "COLVAL01.cgm" => (
+                "explicit-solid-resolved-colour-visible-edge-partial",
+                &[34_usize, 36, 38, 40, 42, 44][..],
+                CgmEdgeIntent::SourceVisible,
+                Some((
+                    "cgm-visible-edges-not-shown",
+                    "The source requests visible edges; this preview shows its solid fills only.",
+                )),
+            ),
+            "COLTAB01.cgm" => (
+                "explicit-solid-palette-resolved-colour-edge-unresolved-partial",
+                &[34_usize, 36][..],
+                CgmEdgeIntent::Unspecified,
+                Some((
+                    "cgm-edge-appearance-unresolved",
+                    "The source edge appearance is unresolved; this preview shows its solid fills only.",
+                )),
+            ),
+            _ => {
+                return Err(JsValue::from_str(
+                    "asset-viewer-cgm-partial-fill-profile-unavailable-for-file",
+                ));
+            }
+        };
+        if expected_elements.len() > MAX_CGM_PRESENTED_PRIMITIVES {
+            return Err(JsValue::from_str(
+                "asset-viewer-cgm-presented-primitive-limit",
+            ));
+        }
+        let inspection = inspect_binary_cgm(bytes, CgmDecodeLimits::default())
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-decode:{error}")))?;
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let mut prepared = Vec::with_capacity(expected_elements.len());
+        let mut target_identities = Vec::with_capacity(expected_elements.len());
+        let mut targets = Vec::with_capacity(expected_elements.len());
+        let mut warnings = Vec::new();
+        let mut pick_targets = Vec::with_capacity(expected_elements.len());
+        let mut total_triangles = 0usize;
+
+        for &source_element in expected_elements {
+            let source_record = inspection.elements.get(source_element).ok_or_else(|| {
+                JsValue::from_str(&format!(
+                    "asset-viewer-cgm-profile-source-element-missing:{source_element}"
+                ))
+            })?;
+            let mut selected = None;
+            for picture in &inspection.pictures {
+                let Some(extent) = picture.descriptor.vdc_extent else {
+                    continue;
+                };
+                let Some(source) = picture
+                    .primitives
+                    .iter()
+                    .find(|primitive| primitive.source_element == source_element)
+                else {
+                    continue;
+                };
+                selected = Some(lower_primitive(source, extent).map_err(|error| {
+                    JsValue::from_str(&format!("asset-viewer-cgm-vector:{error}"))
+                })?);
+                break;
+            }
+            let primitive = selected.ok_or_else(|| {
+                JsValue::from_str(&format!(
+                    "asset-viewer-cgm-profile-primitive-missing:{source_element}"
+                ))
+            })?;
+            if primitive.topology != CgmPrimitiveTopology::Closed
+                || primitive.presentation.fill != CgmFillIntent::SourceSolid
+                || primitive.presentation.edge != expected_edge
+                || primitive.controls.clip_rectangle.is_some()
+            {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-cgm-partial-fill-profile-mismatch:{source_element}"
+                )));
+            }
+            let fill_rgb = primitive
+                .state
+                .fill_color
+                .as_ref()
+                .and_then(|color| {
+                    primitive
+                        .state
+                        .normalize_explicit_color(&inspection.metafile, color)
+                })
+                .ok_or_else(|| {
+                    JsValue::from_str(&format!(
+                        "asset-viewer-cgm-fill-colour-unresolved:{source_element}"
+                    ))
+                })?;
+            let triangles =
+                tessellate_general_fill_with_rule(&primitive.path, VectorFillRule::NonZero)
+                    .map_err(|error| {
+                        JsValue::from_str(&format!("asset-viewer-cgm-fill:{error}"))
+                    })?;
+            if triangles.is_empty() {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-cgm-fill-produced-no-triangles:{source_element}"
+                )));
+            }
+            total_triangles += triangles.len() / 3;
+            if total_triangles > MAX_TRIANGLES {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-triangle-limit: actual={total_triangles}; maximum={MAX_TRIANGLES}"
+                )));
+            }
+            let positions = triangles
+                .into_iter()
+                .map(|[x, y]| [x, y, 0.0])
+                .collect::<Vec<_>>();
+            let (bounds_min, bounds_max) = bounds(&positions)?;
+            let id = presentation_target_id(
+                self.manifest.session_scope,
+                content_revision,
+                PresentationTargetKind::VectorRecord,
+                &format!("cgm/element/{source_element}"),
+            )
+            .map_err(|error| JsValue::from_str(&error))?;
+            if let Some((code, message)) = edge_warning {
+                warnings.push(ViewerManifestWarning {
+                    code,
+                    stage: "preparation",
+                    target_id: id.to_string(),
+                    message: message.to_owned(),
+                });
+            }
+            targets.push(ViewerManifestTarget {
+                id: id.to_string(),
+                kind: "vector-record",
+                source_name: Some(format!("CGM element {source_element}")),
+                hierarchy_path: None,
+                source_span: Some(ViewerSourceSpan {
+                    start: source_record.source_offset,
+                    end: source_record.source_offset + source_record.encoded_length,
+                }),
+                bounds: ViewerTargetBounds {
+                    min: bounds_min,
+                    max: bounds_max,
+                },
+                supported_operations: vec!["inspect", "tint", "visibility", "emphasis", "reset"],
+            });
+            pick_targets.push(PickTarget {
+                id: id.to_string(),
+                triangle_positions: positions.clone(),
+            });
+            target_identities.push(id);
+            prepared.push((
+                Mesh::uniform_normal(positions, [0.0, 0.0, 1.0]),
+                Color::rgb(fill_rgb[0], fill_rgb[1], fill_rgb[2]),
+            ));
+        }
+
+        let presentation_status = if warnings.is_empty() {
+            "complete"
+        } else {
+            "partial"
+        };
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "cgm".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "cgm-corpus-bounded-partial-fill-profile",
+            }),
+            presentation_status,
+            warnings,
+            targets,
+            authority: MANIFEST_AUTHORITY,
+        };
+        let camera_profile = SurfaceCameraProfile::Flat {
+            center: [0.5, 0.5],
+            zoom: 1.7,
+        };
+        let camera = camera_for_profile(camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-cgm-camera-invalid"))?;
+        let mut source_material_colors = Vec::<Color>::new();
+        let source_material_handles = prepared
+            .iter()
+            .map(|(_, color)| {
+                let index = source_material_colors
+                    .iter()
+                    .position(|candidate| candidate == color)
+                    .unwrap_or_else(|| {
+                        source_material_colors.push(*color);
+                        source_material_colors.len() - 1
+                    });
+                MaterialHandle((index + 1) as u64)
+            })
+            .collect::<Vec<_>>();
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        let mut presentation_draws = Vec::with_capacity(prepared.len());
+        renderer
+            .replace_resource_set(|candidate| {
+                let pipeline = candidate.register_pipeline(&Pipeline::new(
+                    "asset-viewer-cgm-partial-fill",
+                    PipelineKind::SolidColor2d,
+                ))?;
+                candidate.upload_camera(CAMERA, camera);
+                for (index, color) in source_material_colors.iter().enumerate() {
+                    candidate.upload_material(
+                        MaterialHandle((index + 1) as u64),
+                        &Material::new(format!("asset-viewer-cgm-source-{index}"), *color),
+                    )?;
+                }
+                let mut commands = vec![RenderCommand::Clear(ClearCommand {
+                    color: Color::rgb(0.96, 0.97, 0.98),
+                })];
+                for (index, (mesh, _)) in prepared.iter().enumerate() {
+                    let handle = (index + 1) as u64;
+                    candidate.upload_mesh(MeshHandle(handle), mesh);
+                    let draw = DrawMeshCommand {
+                        mesh: MeshHandle(handle),
+                        material: source_material_handles[index],
+                        pipeline,
+                        instance: Instance2d::identity(),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    };
+                    presentation_draws.push(draw);
+                    commands.push(RenderCommand::DrawMesh(draw));
+                }
+                candidate.begin_frame();
+                candidate.submit(&commands);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = camera_profile;
+        self.fit_camera_profile = camera_profile;
+        self.manifest = candidate_manifest;
+        self.pick_targets = pick_targets;
+        let mut control = PresentationControl::default();
+        let mut bindings = Vec::with_capacity(target_identities.len());
+        for ((target, (_, color)), draw) in target_identities
+            .into_iter()
+            .zip(prepared.iter())
+            .zip(presentation_draws)
+        {
+            control
+                .register_target(
+                    target.clone(),
+                    SourcePresentation::new(
+                        PresentationColor::new_unchecked(color.r, color.g, color.b),
+                        1.0,
+                        true,
+                    )
+                    .map_err(|error| JsValue::from_str(&error.to_string()))?,
+                )
+                .map_err(|error| JsValue::from_str(&error.to_string()))?;
+            bindings.push(PresentationBinding { target, draw });
+        }
+        self.presentation = Some(ScenePresentation {
+            control,
+            bindings,
+            clear_color: Color::rgb(0.96, 0.97, 0.98),
+        });
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=cgm; status={presentation_status}; profile={profile}; file={file_name}; source-bytes={}; primitives={}; triangles={total_triangles}; warnings={}; resource-set={resource_set:?}; authority=ar-0034-bounded-partial-fill-presentation",
+            bytes.len(),
+            prepared.len(),
+            self.manifest.warnings.len(),
         ))
     }
 

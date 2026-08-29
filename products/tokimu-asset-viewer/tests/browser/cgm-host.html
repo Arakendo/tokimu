@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer CGM witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 1000px; }
+    #viewer { min-height: 360px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 100%; height: 520px; }
+    .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; }
+    .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
+    .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
+    .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
+    .tokimu-asset-viewer-console { box-sizing: border-box; max-width: 100%; padding: .5rem; overflow: hidden; color: #7fffd4; background: #05090c; }
+    .tokimu-asset-viewer-console-transcript { overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .tokimu-asset-viewer-console-input { box-sizing: border-box; width: 100%; color: #7fffd4; background: #020405; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Tokimu Asset Viewer CGM witness</h1>
+  <p id="status">Opening a bounded CGM fill profile through Tokimu’s WebGPU presentation path…</p>
+  <main><div id="viewer"></div></main>
+  <pre id="report">initializing</pre>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const fixtures = [
+      {
+        label: "interior styles",
+        path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/INTSTL01.cgm",
+        targets: 3,
+        presentationStatus: "complete",
+        warnings: 0,
+      },
+      {
+        label: "colour values",
+        path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/COLVAL01.cgm",
+        targets: 6,
+        presentationStatus: "partial",
+        warnings: 6,
+        warningCode: "cgm-visible-edges-not-shown",
+      },
+      {
+        label: "colour table",
+        path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/COLTAB01.cgm",
+        targets: 2,
+        presentationStatus: "partial",
+        warnings: 2,
+        warningCode: "cgm-edge-appearance-unresolved",
+      },
+    ];
+    const report = document.querySelector("#report");
+    const status = document.querySelector("#status");
+    try {
+      const requested = Number(new URLSearchParams(window.location.search).get("fixture") ?? "0");
+      if (!Number.isInteger(requested) || requested < 0 || requested >= fixtures.length) {
+        throw new Error(`CGM fixture index must be between 0 and ${fixtures.length - 1}.`);
+      }
+      const fixture = fixtures[requested];
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
+      await viewer.initialize();
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: `opening:${fixture.label}`,
+      }));
+      const response = await fetch(fixture.path);
+      if (!response.ok) throw new Error(`${fixture.label} could not be read (${response.status}).`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const observation = await viewer.load({
+        fileName: fixture.path.split("/").at(-1),
+        format: "cgm",
+        bytes,
+      });
+      const manifest = viewer.getManifest();
+      if (
+        manifest.source?.format !== "cgm" ||
+        manifest.presentationStatus !== fixture.presentationStatus ||
+        manifest.targets.length !== fixture.targets ||
+        manifest.warnings.length !== fixture.warnings ||
+        manifest.warnings.some((warning) =>
+          warning.stage !== "preparation" ||
+          (fixture.warningCode !== undefined && warning.code !== fixture.warningCode)
+        )
+      ) {
+        throw new Error(`CGM presentation manifest did not match the accepted profile: ${JSON.stringify(manifest)}`);
+      }
+      const camera = viewer.observeCamera();
+      if (camera.mode !== "2d" || camera.contentRevision !== manifest.contentRevision) {
+        throw new Error("CGM view did not expose the expected 2D camera observation.");
+      }
+      const warningPanel = document.querySelector("#viewer .tokimu-asset-viewer-warning");
+      if (
+        warningPanel === null ||
+        (fixture.warnings > 0) !== !warningPanel.hidden
+      ) {
+        throw new Error("CGM warning visibility did not match presentation completeness.");
+      }
+      if (fixture.warnings > 0 && warningPanel.textContent.includes(" | ")) {
+        throw new Error("CGM warning panel repeated identical per-target guidance.");
+      }
+      viewer.openConsole();
+      const consoleStatus = JSON.parse(viewer.executeConsoleCommand("STATUS"));
+      viewer.closeConsole();
+      if (
+        consoleStatus.manifest.presentationStatus !== manifest.presentationStatus ||
+        consoleStatus.manifest.warnings.length !== manifest.warnings.length
+      ) {
+        throw new Error("CGM console status did not match the presentation manifest.");
+      }
+      status.textContent = fixture.warnings === 0
+        ? `Showing CGM — ${fixture.label}.`
+        : `Showing CGM — ${fixture.label}, with omitted source details reported below the image.`;
+      report.textContent = JSON.stringify({
+        status: "complete",
+        authority: "ar-0034-isolated-bounded-cgm-fill-browser-presentation",
+        fixture,
+        sourceBytes: bytes.length,
+        observation,
+        manifest,
+        warningText: warningPanel?.textContent ?? null,
+        consoleStatus: {
+          presentationStatus: consoleStatus.manifest.presentationStatus,
+          warningCodes: consoleStatus.manifest.warnings.map((warning) => warning.code),
+        },
+        camera,
+        session: viewer.observe(),
+      }, null, 2);
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      status.textContent = `Could not show the CGM: ${String(error)}`;
+      report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

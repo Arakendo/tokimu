@@ -18,7 +18,7 @@ export type AssetViewerSessionObservation = Readonly<{
   presentation: string | null;
   console: Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
   capabilities: Readonly<{
-    formats: readonly ["svg", "glb", "png"];
+    formats: readonly ["svg", "glb", "png", "cgm"];
     load: true;
     replace: true;
     unload: true;

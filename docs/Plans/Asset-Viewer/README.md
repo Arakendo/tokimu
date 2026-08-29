@@ -8,7 +8,7 @@
 | Controlling plan | [Embeddable WASM CAD Asset Viewer And Blazor Consumer](embeddable-wasm-cad-asset-viewer.md) |
 | Product home | [`products/tokimu-asset-viewer`](../../../products/tokimu-asset-viewer/README.md) |
 | Conformance home | [`corpus/consumers/tokimu-asset-viewer-conformance`](../../../corpus/consumers/tokimu-asset-viewer-conformance/DESIGN.md) |
-| Current gate | MVP 2 presentation overrides |
+| Current gate | MVP 7 format expansion; CGM bounded fill complete, FBX presentation next |
 | Existing prototype | `corpus/consumers/aspnet-wasm-asset-workbench` |
 
 ## Purpose
@@ -47,10 +47,20 @@ Product-private CPU picking over current prepared triangles names the
 same SVG/GLB target as exact manifest lookup. Product-private 2D pan/zoom/fit
 and 3D orbit/pan/zoom/fit/reset operations execute without changing the
 manifest or source observation. The toolbar exposes canvas-local commands while
-Ctrl/Meta/Alt chords remain browser-owned. Next, begin target-scoped
-presentation overrides without broadening identity claims.
+Ctrl/Meta/Alt chords remain browser-owned. Target-scoped opaque presentation
+overrides and the bounded console are now implemented.
+
+MVP 7 has added targetless PNG presentation and a narrowly admitted CGM fill
+profile. `INTSTL01` presents completely for the demonstrated hidden-edge case;
+`COLVAL01` and `COLTAB01` present as partial with plain-language edge warnings
+that agree across the manifest, visible panel, and console. Isolated and
+mixed-format Edge witnesses have external terminal closure. FBX remains the
+next format gap; CGM clipping, edge realization, defaults, missing colours,
+and general mesh authority remain outside the admitted profile.
 
 MVP 0 evidence is retained in
 [`Evidence/mvp-0-boundary-readiness-and-packaging-evidence.md`](Evidence/mvp-0-boundary-readiness-and-packaging-evidence.md).
 MVP 1 evidence is retained in
 [`Evidence/mvp-1-host-session-lifecycle-evidence.md`](Evidence/mvp-1-host-session-lifecycle-evidence.md).
+Bounded CGM presentation evidence is retained in
+[`Evidence/mvp-7-cgm-fill-presentation.md`](Evidence/mvp-7-cgm-fill-presentation.md).

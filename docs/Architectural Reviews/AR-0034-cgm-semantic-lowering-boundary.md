@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Reopened -- Incubating; bounded partial-fill presentation under review |
+| Status | Closed -- No Change; bounded partial-presentation authority accepted |
 | Opened | 2026-08-21 |
 | Last reviewed | 2026-08-29 |
 | Scope | Presentation-geometry capability / external-format adapter |
@@ -191,6 +191,15 @@ when explicit solid fill and colour lower through existing generic operations,
 while source edge meaning remains retained and visibly reported as not
 rendered. No new shared geometry operation is proposed.
 
+**Cycle 25 disposition: Closed -- No Change.** The Asset Viewer may present the
+three demonstrated fill profiles through its existing `complete` / `partial` /
+`unavailable` result-completeness model. `INTSTL01` is complete only for its
+explicit-solid, resolved-colour, hidden-edge profile. `COLVAL01` is partial and
+reports that requested visible edges are not shown. `COLTAB01` is partial and
+reports that edge appearance is unresolved. The authority is consumer result
+labeling, not admission of CGM mesh, edge, paint, clipping, or source-default
+semantics as shared contracts.
+
 Reopen or create a new review only if one genuine source primitive requires a
 causally coupled fill, edge, clip, raster, or other presentation outcome that
 existing provider-neutral operations cannot express without CGM vocabulary.
@@ -204,6 +213,12 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   premise, provider-neutral input, expected stage, and failure containment.
 - Upstream reference images may guide fixture selection or manual inspection,
   but cannot replace source, semantic, vector, or mesh assertions.
+- A consumer may expose the three bounded fill profiles only while the
+  committed manifest, visible warning, console status, and any future capture
+  metadata agree on result completeness. The current product has no PNG
+  capture capability, so no capture-conformance claim is made by this cycle.
+- Per-target structured warnings remain retained even when identical
+  plain-language warning messages are deduplicated in the visible panel.
 
 ## Required Follow-Up
 
@@ -227,6 +242,13 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - [x] Determine that no new shared fill, edge, or clipping contract is needed
       for the bounded controls; therefore no additional producer/consumer gate
       is required for a contract admission that is not proposed.
+- [x] Decide the reopened result-completeness question: allow bounded partial
+      fill presentation through the existing consumer result model without
+      admitting new shared CGM semantics.
+- [x] Demonstrate complete/partial manifest state, visible warning agreement,
+      and console-status agreement in isolated browser witnesses.
+- [x] Exercise all three profiles in the mixed-format Asset Viewer witness with
+      explicit task boundaries and external terminal closure.
 
 ## Reopening Triggers
 
@@ -624,6 +646,33 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   Viewer until the partial-presentation authority is accepted or rejected.
 - Resulting documentation change: `docs/Libraries/cgm-corpus-testing.md` and
   `docs/Plans/Asset-Viewer/embeddable-wasm-cad-asset-viewer.md`.
+
+### Cycle 25 -- 2026-08-29
+
+- Status entering review: Reopened -- Incubating; bounded partial-fill
+  presentation under review.
+- New evidence: the product-private Rust/WASM adapter structurally validates
+  the exact three-file source profiles before preparing ordinary nonzero-fill
+  meshes. Isolated Edge runs completed for `INTSTL01`, `COLVAL01`, and
+  `COLTAB01`; manifest and console status agree, warnings are visible only for
+  partial results, and repeated per-target messages are deduplicated for the
+  reader. The full single-viewer mixed-format and 27-replacement witness also
+  completed under an observer outside the page.
+- Ordinary findings resolved: the live harness originally mistook a hidden
+  warning element for a visible one, depended on foreground-only animation
+  frames, and inserted its full evidence graph into a visible `pre`, causing
+  Edge layout to stop heartbeating. The witness now checks actual visibility,
+  yields at visibility-independent task boundaries, and retains the full
+  object in page memory while presenting a bounded summary.
+- Retained limitation: one isolated `COLVAL01` rerun ended as an unresolved
+  heartbeat disappearance during load and immediately failed conformance under
+  ADR-0017. An identical retry completed. No physical cause is assigned; this
+  intermittent observation is retained separately from the successful claim.
+- Disposition: Closed -- No Change. Accept the narrow consumer
+  partial-presentation authority described above. No shared geometry or CGM
+  presentation contract is added.
+- Resulting documentation change: `docs/Libraries/cgm-corpus-testing.md`, the
+  Asset Viewer plan, and its MVP 7 CGM evidence ledger.
 
 ## References
 

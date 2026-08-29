@@ -53,9 +53,9 @@
       { label: "GLB — box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb" },
       { label: "GLB — interleaved box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxInterleaved/glTF-Binary/BoxInterleaved.glb" },
       { label: "GLB — textured box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb" },
-      { label: "CGM — event", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.cgm" },
-      { label: "CGM — pick", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.cgm" },
-      { label: "CGM — styles", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.cgm" },
+      { label: "CGM — interior styles", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/INTSTL01.cgm" },
+      { label: "CGM — colour values (edges not shown)", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/COLVAL01.cgm" },
+      { label: "CGM — colour table (edge appearance unresolved)", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/static10/COLTAB01.cgm" },
       { label: "PNG — event reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.png" },
       { label: "PNG — pick reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.png" },
       { label: "PNG — styles reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.png" },
@@ -74,7 +74,7 @@
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
       if (
-        initialObservation.capabilities.formats.join(",") !== "svg,glb,png" ||
+        initialObservation.capabilities.formats.join(",") !== "svg,glb,png,cgm" ||
         !initialObservation.capabilities.canvasFocusPointerCapture ||
         !initialObservation.capabilities.manifest ||
         !initialObservation.capabilities.targetIds ||
@@ -201,7 +201,7 @@
       }
       const consoleOpened = viewer.openConsole();
       const consoleFormats = viewer.executeConsoleCommand("FORMATS");
-      if (consoleFormats !== "svg\nglb\npng") throw new Error("console-formats-mismatch");
+      if (consoleFormats !== "svg\nglb\npng\ncgm") throw new Error("console-formats-mismatch");
       const consoleItems = viewer.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
@@ -275,8 +275,31 @@
         throw new Error("browser-reserved-ctrl-w-was-captured");
       }
       viewer.fitView();
+      const cgmExpected = new Map([
+        ["INTSTL01.cgm", { targets: 3, status: "complete", warnings: 0 }],
+        ["COLVAL01.cgm", { targets: 6, status: "partial", warnings: 6 }],
+        ["COLTAB01.cgm", { targets: 2, status: "partial", warnings: 2 }],
+      ]);
+      const cgmExerciseObservations = [];
+      for (const sample of samples.filter((candidate) => candidate.format === "cgm")) {
+        const result = await loadSample(sample, false);
+        if (result.status !== "shown") throw new Error(`${sample.label} was not shown.`);
+        const manifest = viewer.getManifest();
+        const expected = cgmExpected.get(manifest.source.fileName);
+        if (
+          manifest.source.format !== "cgm" ||
+          expected === undefined ||
+          manifest.targets.length !== expected.targets ||
+          manifest.presentationStatus !== expected.status ||
+          manifest.warnings.length !== expected.warnings ||
+          manifest.warnings.some((warning) => warning.stage !== "preparation")
+        ) {
+          throw new Error(`cgm-partial-profile-mismatch:${JSON.stringify(manifest)}`);
+        }
+        cgmExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
+      }
       const unavailableSampleObservations = [];
-      for (const sample of samples.filter((candidate) => ["cgm", "fbx"].includes(candidate.format))) {
+      for (const sample of samples.filter((candidate) => candidate.format === "fbx")) {
         const previousContent = viewer.observe().content;
         const result = await loadSample(sample, false);
         if (result.status !== "not-viewable-yet" || viewer.observe().content !== previousContent) {
@@ -339,6 +362,9 @@
       )).arrayBuffer());
       const pressureFailures = [];
       for (let index = 0; index < 27; index += 1) {
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `replacement-pressure:${index}:started`,
+        }));
         const shouldFail = index % 6 === 0;
         const priorContent = viewer.observe().content;
         const priorManifest = viewer.getManifest();
@@ -369,8 +395,15 @@
           }
         }
         if (index === 8 || index === 17) await viewer.unload();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `replacement-pressure:${index}:complete`,
+        }));
       }
       const pressureObservation = viewer.observe();
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:started",
+      }));
       const texturedBoxResponse = await fetch(
         "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb",
       );
@@ -382,6 +415,9 @@
         format: "glb",
         bytes: new Uint8Array(await texturedBoxResponse.arrayBuffer()),
       });
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:complete",
+      }));
       const partialManifest = viewer.getManifest();
       if (
         partialManifest.presentationStatus !== "partial" ||
@@ -391,6 +427,9 @@
       ) {
         throw new Error("glb-partial-material-warning-contract-mismatch");
       }
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:manifest-verified",
+      }));
       const partialWarningPanel = document.querySelector("#viewer .tokimu-asset-viewer-warning");
       if (
         partialWarningPanel === null ||
@@ -400,7 +439,13 @@
       ) {
         throw new Error("glb-partial-visible-warning-mismatch");
       }
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:warning-verified",
+      }));
       viewer.openConsole();
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:console-opened",
+      }));
       const partialDiagnostics = viewer.executeConsoleCommand("DIAGNOSTICS preparation");
       if (
         !partialDiagnostics.includes("preparation-adapter") ||
@@ -408,17 +453,24 @@
       ) {
         throw new Error("console-attributed-preparation-diagnostic-mismatch");
       }
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "partial-material-control:diagnostics-verified",
+      }));
       viewer.closeConsole();
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
       sampleSelect.value = "5";
       sampleStatus.textContent = "Showing GLB — textured box. Some material or texture details are not available yet.";
       loadSampleButton.disabled = false;
-      report.textContent = JSON.stringify({
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "final-report:serializing",
+      }));
+      const finalObservation = {
         status: "complete",
         authority: "mvp3-single-viewer-multi-format-sample-and-logical-replacement-pressure",
         initialObservation,
         svgExerciseObservations,
+        cgmExerciseObservations,
         unavailableSampleObservations,
         glbExerciseObservations,
         svgLoadObservation,
@@ -467,9 +519,37 @@
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
         viewerCanvasCount: document.querySelector("#viewer").querySelectorAll("canvas").length,
+      };
+      report.textContent = JSON.stringify({
+        status: finalObservation.status,
+        authority: finalObservation.authority,
+        cgm: cgmExerciseObservations.map(({ manifest }) => ({
+          fileName: manifest.source.fileName,
+          presentationStatus: manifest.presentationStatus,
+          targets: manifest.targets.length,
+          warningCodes: [...new Set(manifest.warnings.map((warning) => warning.code))],
+        })),
+        unsupportedSamples: unavailableSampleObservations.map(({ label, status }) => ({ label, status })),
+        replacementPressure: pressureObservation.lifecycle,
+        pressureFailureCount: pressureFailures.length,
+        partialMaterial: {
+          presentationStatus: partialManifest.presentationStatus,
+          warningCodes: partialManifest.warnings.map((warning) => warning.code),
+        },
+        disposalProbeCanvasCountAfterDispose: finalObservation.disposalProbeCanvasCountAfterDispose,
+        viewerCanvasCount: finalObservation.viewerCanvasCount,
       }, null, 2);
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+        detail: "final-report:serialized",
+      }));
       document.documentElement.dataset.state = "complete";
-      window.__tokimuAssetViewerMvp1 = { viewer, disposalProbe, samples, loadSample };
+      window.__tokimuAssetViewerMvp1 = {
+        viewer,
+        disposalProbe,
+        samples,
+        loadSample,
+        finalObservation,
+      };
     } catch (error) {
       report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
       document.documentElement.dataset.state = "failed";

@@ -3929,6 +3929,7 @@ dependencies = [
 name = "tokimu-asset-viewer-wasm"
 version = "0.1.0"
 dependencies = [
+ "cgm-corpus",
  "console_error_panic_hook",
  "gltf-corpus",
  "presentation-control",

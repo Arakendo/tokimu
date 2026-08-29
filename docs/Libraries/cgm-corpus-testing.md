@@ -264,9 +264,21 @@ contributes two explicitly palette-resolved solid fills and four triangles
 while retaining unspecified edge meaning. The experiment produces 50 finite,
 non-degenerate triangles total and attaches plain-language warnings to the
 latter two files. Clipped primitives, unresolved colours, defaults, bundles,
-and edge execution remain excluded. AR-0034 is reopened to decide whether this
-fill-only result may be exposed as partial presentation; it is not normal CGM
-mesh output yet.
+and edge execution remain excluded. AR-0034 Cycle 25 accepts the narrow
+consumer authority to expose these results through the Asset Viewer's existing
+completeness model: `INTSTL01` is complete for the demonstrated hidden-edge
+profile, while `COLVAL01` and `COLTAB01` are partial with explicit omitted-edge
+warnings. This does not turn the ordinary CGM source-to-vector pipeline into a
+general CGM mesh pipeline.
+
+The browser adapter validates the exact file/profile facts before preparing
+ordinary nonzero-fill meshes. No CGM types cross into TypeScript or C#.
+Manifest and console status retain per-target warning attribution, while the
+visible warning panel deduplicates repeated plain-language messages. Isolated
+Edge witnesses and the mixed-format Asset Viewer witness completed under an
+external terminal observer. PNG capture is not implemented yet, so this cycle
+makes no claim about capture metadata; the consumer plan requires future
+capture metadata to preserve the same completeness status.
 
 A corpus-private scan of all 353 pinned upstream CGM files found no
 successfully inspected primitive that simultaneously carries closed geometry,

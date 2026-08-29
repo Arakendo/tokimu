@@ -9,6 +9,7 @@ repository.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+cgm-corpus = { path = "../../../../corpus/lib/cgm-corpus" }
 console_error_panic_hook.workspace = true
 gltf-corpus = { path = "../../../../corpus/lib/gltf-corpus", default-features = false, features = ["decode"] }
 presentation-control = { path = "../../../../corpus/lib/presentation-control" }

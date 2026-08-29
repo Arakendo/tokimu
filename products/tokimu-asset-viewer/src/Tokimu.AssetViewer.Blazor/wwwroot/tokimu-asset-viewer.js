@@ -2,7 +2,7 @@ const protocolVersion = "tokimu-asset-viewer-mvp1-v1";
 const sessionsByHost = new WeakMap();
 let nextSessionScope = 1;
 const mvp1Capabilities = Object.freeze({
-  formats: Object.freeze(["svg", "glb", "png"]),
+  formats: Object.freeze(["svg", "glb", "png", "cgm"]),
   load: true,
   replace: true,
   unload: true,
@@ -540,7 +540,7 @@ class AssetViewerSession {
         throw new TypeError("asset-viewer-load-request-required");
       }
       const format = String(request.format ?? "").toLowerCase();
-      if (format !== "glb" && format !== "svg" && format !== "png") {
+      if (format !== "glb" && format !== "svg" && format !== "png" && format !== "cgm") {
         throw new Error(`asset-viewer-mvp1-format-unsupported:${format || "unspecified"}`);
       }
       if (!(request.bytes instanceof Uint8Array)) {
@@ -558,7 +558,9 @@ class AssetViewerSession {
         ? this.#surface.loadGlb(fileName, request.bytes)
         : format === "svg"
           ? this.#surface.loadSvg(fileName, request.bytes)
-          : this.#surface.loadPng(fileName, request.bytes));
+          : format === "png"
+            ? this.#surface.loadPng(fileName, request.bytes)
+            : this.#surface.loadCgm(fileName, request.bytes));
       this.#contentObservation = candidateObservation;
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
@@ -730,10 +732,11 @@ class AssetViewerSession {
   #refreshWarningPanel() {
     if (this.#warningPanel === null || this.#manifestObservation === null) return;
     const warnings = this.#manifestObservation.warnings;
+    const warningMessages = [...new Set(warnings.map((warning) => warning.message))];
     this.#warningPanel.hidden = warnings.length === 0;
     this.#warningPanel.textContent = warnings.length === 0
       ? ""
-      : `Some details could not be shown: ${warnings.map((warning) => warning.message).join(" | ")}`;
+      : `Some details could not be shown: ${warningMessages.join(" | ")}`;
     this.#warningPanel.setAttribute(
       "data-tokimu-asset-viewer-presentation-status",
       this.#manifestObservation.presentationStatus,

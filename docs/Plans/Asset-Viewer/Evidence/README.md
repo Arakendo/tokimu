@@ -9,3 +9,4 @@ small reviewed evidence.
 - [MVP 1 host-session lifecycle](mvp-1-host-session-lifecycle-evidence.md)
 - [MVP 2 target-identity witness selection](mvp-2-target-identity-witness-selection.md)
 - [MVP 3 bounded console](mvp-3-bounded-console.md)
+- [MVP 7 bounded CGM fill presentation](mvp-7-cgm-fill-presentation.md)
