@@ -14,6 +14,20 @@ image does not acquire invented vector, mesh, or durable image-part identity:
 the committed manifest has no targets, and picking and per-part overrides stay
 unavailable.
 
+Each committed PNG load observation reports the decoder-owned source alpha
+mode (`opaque`, `straight`, or `unspecified`) and the exact dark RGB preview
+background (`rgb(0.025,0.035,0.05)`). These are presentation diagnostics, not
+new durable manifest fields and not a promise about future PNG-capture
+background policy.
+
+Fresh isolated Edge/WebGPU runs exercised that diagnostic contract for all
+three selected witnesses. Each completed with `source-alpha=opaque` and the
+same explicit preview background:
+
+- `WebCGM_Event.png`: `51776-1788043480835498500`;
+- `interact-pick-BE-01.png`: `47360-1788043494199904600`; and
+- `xcf-styles.png`: `43016-1788043498783419000`.
+
 ## Browser Evidence
 
 Three isolated Edge runs completed for redistribution-permitted witnesses:
@@ -48,12 +62,20 @@ failure checks remained active.
 ## Validation And Limits
 
 - release WASM binding generation passed;
+- isolated browser alpha/background assertions passed for all three selected
+  PNG witnesses;
 - browser session lifecycle tests passed (`22` tests);
 - package-level and workspace validation were green for the preceding format
   slice, and this PNG continuation changes only browser evidence;
 - strict WASM Clippy remains blocked by the previously recorded WGPU `Arc`
   warnings outside this adapter.
 
-Visual maintainer acceptance remains open. The current manifest also does not
-yet report whether source alpha is present or which background was used for a
-future capture. PNG capture and thumbnail metadata remain unavailable.
+Visual maintainer acceptance remains open. Source alpha and the current preview
+background are explicit in the load observation; typed capture metadata remains
+unavailable because PNG capture has not been implemented.
+
+The first isolated alpha/background browser attempt,
+`38788-1788043445075565500`, closed as a structured harness failure because the
+page treated the load observation string as a wrapper object. The assertion was
+corrected without changing product behavior; this run is not presentation
+conformance evidence.

@@ -917,8 +917,10 @@ open, but it must not be described as proving cross-format replacement.
       `14856-1788041353254922600` then exercised all three PNG witnesses in the
       primary session and an explicit FBX-to-PNG-to-GLB transition. See
       `Evidence/mvp-7-png-presentation.md`.
-- [ ] Visual maintainer acceptance and explicit alpha/background reporting
-      remain open for PNG.
+- [x] PNG load diagnostics report the decoder-owned alpha mode and exact dark
+      preview background without expanding the provisional manifest schema.
+      This is current-presentation evidence, not future capture policy.
+- [ ] Visual maintainer acceptance remains open for PNG.
 - [x] FBX product presentation reuses the exact importer-owned source-to-
       prepared operations demonstrated by the corpus. Product wiring accepts
       only the three selected profiles; TypeScript and C# contain no FBX source

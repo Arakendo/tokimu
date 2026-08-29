@@ -295,6 +295,12 @@
         ) {
           throw new Error(`png-targetless-profile-mismatch:${JSON.stringify(manifest)}`);
         }
+        if (
+          !result.observation.includes("source-alpha=") ||
+          !result.observation.includes("preview-background=rgb(0.025,0.035,0.05)")
+        ) {
+          throw new Error(`png-alpha-background-observation-missing:${result.observation}`);
+        }
         pngExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
       }
       const cgmExpected = new Map([

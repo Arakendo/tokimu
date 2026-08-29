@@ -22,7 +22,7 @@ use presentation_control::{
     PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
 };
 #[cfg(target_arch = "wasm32")]
-use raster_image_corpus::{decode_png, DecodeLimits as RasterDecodeLimits};
+use raster_image_corpus::{decode_png, AlphaMode, DecodeLimits as RasterDecodeLimits};
 #[cfg(any(target_arch = "wasm32", test))]
 use serde::Serialize;
 #[cfg(target_arch = "wasm32")]
@@ -50,6 +50,8 @@ use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
 
 pub const SURFACE_AUTHORITY: &str = "mvp1-tokimu-webgpu-host-surface-no-asset-or-model-authority";
+#[cfg(target_arch = "wasm32")]
+const PNG_PREVIEW_BACKGROUND: Color = Color::rgb(0.025, 0.035, 0.05);
 #[cfg(any(target_arch = "wasm32", test))]
 const MANIFEST_SCHEMA_VERSION: &str = "tokimu-asset-viewer-manifest-mvp2-v1";
 #[cfg(any(target_arch = "wasm32", test))]
@@ -784,7 +786,7 @@ impl AssetViewerSurface {
                 candidate.begin_frame();
                 candidate.submit(&[
                     RenderCommand::Clear(ClearCommand {
-                        color: Color::rgb(0.025, 0.035, 0.05),
+                        color: PNG_PREVIEW_BACKGROUND,
                     }),
                     RenderCommand::DrawMesh(DrawMeshCommand {
                         mesh: MESH,
@@ -805,8 +807,13 @@ impl AssetViewerSurface {
         self.manifest = candidate_manifest;
         self.pick_targets.clear();
         self.presentation = None;
+        let alpha_mode = match image.alpha_mode {
+            AlphaMode::Opaque => "opaque",
+            AlphaMode::Straight => "straight",
+            AlphaMode::Unspecified => "unspecified",
+        };
         Ok(format!(
-            "kind=tokimu-asset-viewer-load; format=png; status=complete; file={file_name}; source-bytes={}; dimensions={}x{}; decoded-bytes={}; targets=0; resource-set={resource_set:?}; authority=mvp7-targetless-bounded-png-presentation",
+            "kind=tokimu-asset-viewer-load; format=png; status=complete; file={file_name}; source-bytes={}; dimensions={}x{}; decoded-bytes={}; source-alpha={alpha_mode}; preview-background=rgb(0.025,0.035,0.05); targets=0; resource-set={resource_set:?}; authority=mvp7-targetless-bounded-png-presentation",
             bytes.len(),
             image.width,
             image.height,
