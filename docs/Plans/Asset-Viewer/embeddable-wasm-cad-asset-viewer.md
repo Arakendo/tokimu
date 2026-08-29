@@ -529,6 +529,16 @@ headless thumbnail generation. If the consuming CAD service requires PNG
 generation without a browser page, stop and open a separate provider/hosting
 review before implementing a hidden-browser or native-renderer dependency.
 
+AR-0037 now incubates this gate and authorizes only a corpus-private capture of
+the already-presented canvas at its current backing dimensions. It does not yet
+admit a package `capturePng` transaction, requested-size resampling/re-render,
+or cancellation guarantee.
+
+That experiment passed in terminal-observed Edge/WebGPU run
+`35872-1788043984916702600` for one complete SVG view and one partial GLB view.
+AR-0037 is now under review for narrow provisional package admission; Gate C
+remains closed to package implementation until that disposition is accepted.
+
 ### Gate D: Public package boundary
 
 The package remains corpus-private until a clean sample installs the `.nupkg`

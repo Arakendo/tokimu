@@ -69,10 +69,118 @@
       option.textContent = sample.label;
       sampleSelect.appendChild(option);
     }
+    const captureCurrentCanvasExperiment = async (viewer, label) => {
+      const manifest = viewer.getManifest();
+      if (manifest.presentationStatus === "unavailable" || manifest.source === null) {
+        throw new Error("capture-experiment-current-presentation-unavailable");
+      }
+      const canvas = document.querySelector("#viewer canvas");
+      const pixels = canvas.width * canvas.height;
+      const maxPixels = 16_777_216;
+      const maxEncodedBytes = 32 * 1024 * 1024;
+      if (!Number.isSafeInteger(pixels) || pixels <= 0 || pixels > maxPixels) {
+        throw new Error(`capture-experiment-pixel-limit:${pixels}:${maxPixels}`);
+      }
+      const stateBefore = {
+        contentRevision: manifest.contentRevision,
+        presentationStatus: manifest.presentationStatus,
+        warnings: structuredClone(manifest.warnings),
+        camera: viewer.observeCamera(),
+      };
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(
+          (candidate) => candidate === null
+            ? reject(new Error("capture-experiment-browser-encoder-returned-null"))
+            : resolve(candidate),
+          "image/png",
+        );
+      });
+      if (blob.type !== "image/png" || blob.size <= 0 || blob.size > maxEncodedBytes) {
+        throw new Error(`capture-experiment-encoded-byte-limit:${blob.type}:${blob.size}:${maxEncodedBytes}`);
+      }
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (
+        bytes.length < 24 ||
+        bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47 ||
+        bytes[4] !== 0x0d || bytes[5] !== 0x0a || bytes[6] !== 0x1a || bytes[7] !== 0x0a
+      ) {
+        throw new Error("capture-experiment-invalid-png-signature");
+      }
+      let encodedFingerprint = 0x811c9dc5;
+      for (const byte of bytes) {
+        encodedFingerprint ^= byte;
+        encodedFingerprint = Math.imul(encodedFingerprint, 0x01000193) >>> 0;
+      }
+      const bitmap = await createImageBitmap(blob);
+      if (bitmap.width !== canvas.width || bitmap.height !== canvas.height) {
+        throw new Error(`capture-experiment-dimension-mismatch:${bitmap.width}x${bitmap.height}:${canvas.width}x${canvas.height}`);
+      }
+      const probe = document.createElement("canvas");
+      probe.width = bitmap.width;
+      probe.height = bitmap.height;
+      const context = probe.getContext("2d", { willReadFrequently: true });
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const rgba = context.getImageData(0, 0, probe.width, probe.height).data;
+      const background = [...rgba.slice(0, 4)];
+      let differingPixels = 0;
+      let minimumAlpha = 255;
+      let maximumAlpha = 0;
+      for (let offset = 0; offset < rgba.length; offset += 4) {
+        const alpha = rgba[offset + 3];
+        minimumAlpha = Math.min(minimumAlpha, alpha);
+        maximumAlpha = Math.max(maximumAlpha, alpha);
+        if (
+          rgba[offset] !== background[0] || rgba[offset + 1] !== background[1] ||
+          rgba[offset + 2] !== background[2] || alpha !== background[3]
+        ) differingPixels += 1;
+      }
+      if (differingPixels === 0) throw new Error("capture-experiment-contained-only-background");
+      const manifestAfter = viewer.getManifest();
+      const cameraAfter = viewer.observeCamera();
+      if (
+        manifestAfter.contentRevision !== stateBefore.contentRevision ||
+        JSON.stringify(manifestAfter.warnings) !== JSON.stringify(stateBefore.warnings) ||
+        JSON.stringify(cameraAfter) !== JSON.stringify(stateBefore.camera)
+      ) {
+        throw new Error("capture-experiment-changed-or-crossed-committed-state");
+      }
+      return {
+        label,
+        authority: "ar-0037-corpus-private-current-canvas-capture",
+        contentRevision: stateBefore.contentRevision,
+        presentationStatus: stateBefore.presentationStatus,
+        warnings: stateBefore.warnings,
+        camera: stateBefore.camera,
+        width: canvas.width,
+        height: canvas.height,
+        pixels,
+        maxPixels,
+        encodedBytes: bytes.length,
+        maxEncodedBytes,
+        encodedFingerprint: encodedFingerprint.toString(16).padStart(8, "0"),
+        pngSignature: "89504e470d0a1a0a",
+        decodedBackgroundRgba: background,
+        decodedAlphaRange: [minimumAlpha, maximumAlpha],
+        differingPixels,
+        browserEncodingCancellation: "not-supported-by-this-experiment",
+        physicalGpuCompletion: "unobserved",
+      };
+    };
     try {
       const viewer = createAssetViewerSession(document.querySelector("#viewer"));
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
+      let unavailableCaptureRejection = null;
+      try {
+        await captureCurrentCanvasExperiment(viewer, "unavailable-control");
+        throw new Error("capture-experiment-unavailable-state-unexpectedly-succeeded");
+      } catch (error) {
+        unavailableCaptureRejection = String(error);
+        if (!unavailableCaptureRejection.includes("capture-experiment-current-presentation-unavailable")) {
+          throw error;
+        }
+      }
       if (
         initialObservation.capabilities.formats.join(",") !== "svg,glb,png,cgm,fbx" ||
         !initialObservation.capabilities.canvasFocusPointerCapture ||
@@ -206,6 +314,32 @@
       }
       if (viewer.getManifest() !== svgManifest) {
         throw new Error("svg-presentation-overrides-changed-manifest");
+      }
+      const svgCaptureExperiment = await captureCurrentCanvasExperiment(viewer, "committed-svg");
+      const svgManifestBeforeCaptureFailure = viewer.getManifest();
+      let captureFailedSuccessorRejection = null;
+      try {
+        await viewer.load({
+          fileName: "capture-failed-successor.svg",
+          format: "svg",
+          bytes: new Uint8Array([0xff]),
+        });
+        throw new Error("capture-experiment-malformed-successor-unexpectedly-succeeded");
+      } catch (error) {
+        captureFailedSuccessorRejection = String(error);
+      }
+      if (viewer.getManifest() !== svgManifestBeforeCaptureFailure) {
+        throw new Error("capture-experiment-failed-successor-changed-manifest");
+      }
+      const svgCaptureAfterFailedSuccessor = await captureCurrentCanvasExperiment(
+        viewer,
+        "committed-svg-after-failed-successor",
+      );
+      if (
+        svgCaptureAfterFailedSuccessor.contentRevision !== svgCaptureExperiment.contentRevision ||
+        svgCaptureAfterFailedSuccessor.encodedFingerprint !== svgCaptureExperiment.encodedFingerprint
+      ) {
+        throw new Error("capture-experiment-failed-successor-changed-captured-frame");
       }
       const consoleOpened = viewer.openConsole();
       const consoleFormats = viewer.executeConsoleCommand("FORMATS");
@@ -407,6 +541,7 @@
       if (viewer.getManifest() !== glbManifest) {
         throw new Error("glb-view-controls-changed-manifest");
       }
+      const glbCaptureExperiment = await captureCurrentCanvasExperiment(viewer, "committed-glb");
       const glbOrbitButton = [...document.querySelectorAll("#viewer .tokimu-asset-viewer-toolbar button")]
         .find((button) => button.textContent === "Orbit left");
       if (glbOrbitButton.disabled) throw new Error("glb-orbit-toolbar-unexpectedly-disabled");
@@ -820,6 +955,10 @@
         svgAfterSelectionClear,
         svgHiddenPresentation,
         svgResetPresentation,
+        svgCaptureExperiment,
+        svgCaptureAfterFailedSuccessor,
+        unavailableCaptureRejection,
+        captureFailedSuccessorRejection,
         opacityRejection,
         consoleOpened,
         consoleFormats,
@@ -846,6 +985,7 @@
         glbChangedCamera,
         glbResetObservation,
         glbResetCamera,
+        glbCaptureExperiment,
         retiredSvgTargetRejection,
         pressureObservation,
         pressureFailureCount: pressureFailures.length,
@@ -864,6 +1004,16 @@
       report.textContent = JSON.stringify({
         status: finalObservation.status,
         authority: finalObservation.authority,
+        captureExperiment: {
+          unavailableRejected: unavailableCaptureRejection.includes(
+            "capture-experiment-current-presentation-unavailable",
+          ),
+          failedSuccessorRejected: captureFailedSuccessorRejection !== null,
+          failedSuccessorPreservedFingerprint:
+            svgCaptureAfterFailedSuccessor.encodedFingerprint === svgCaptureExperiment.encodedFingerprint,
+          svg: svgCaptureExperiment,
+          glb: glbCaptureExperiment,
+        },
         cgm: cgmExerciseObservations.map(({ manifest }) => ({
           fileName: manifest.source.fileName,
           presentationStatus: manifest.presentationStatus,

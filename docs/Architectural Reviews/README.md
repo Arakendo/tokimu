@@ -276,3 +276,7 @@ across unrelated decisions.
   — Under Review; fidelity-gated VRML and GLB vertex-colour source evidence
   cannot lower through the current generic mesh, while a narrow aligned RGBA
   stream and broader vertex-layout alternatives remain unselected
+- [AR-0037: Browser Presented-View PNG Capture](AR-0037-browser-presented-view-png-capture.md)
+  — Incubating; authorizes only a corpus-private fixed-current-viewport canvas
+  capture experiment while package transaction shape, rescaling, cancellation,
+  and server/headless generation remain unselected

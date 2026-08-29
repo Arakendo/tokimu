@@ -12,4 +12,5 @@ small reviewed evidence.
 - [MVP 7 bounded CGM fill presentation](mvp-7-cgm-fill-presentation.md)
 - [MVP 7 bounded FBX static presentation](mvp-7-fbx-static-presentation.md)
 - [MVP 7 bounded PNG presentation](mvp-7-png-presentation.md)
+- [MVP 4 browser current-canvas capture experiment](mvp-4-browser-current-canvas-capture-experiment.md)
 - [MVP 7 per-format capability observation](mvp-7-format-capabilities.md)
