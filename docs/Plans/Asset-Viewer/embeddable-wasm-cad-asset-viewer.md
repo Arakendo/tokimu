@@ -923,12 +923,13 @@ open, but it must not be described as proving cross-format replacement.
       multi-material source (968 triangles). Materials and edges remain
       unrendered source facts. The Maya 6100 ASCII fixture is source-only and
       must be removed from the preview-success picker.
-- [~] CGM corpus pressure inspected nine selected paint/colour controls and
-      found three narrow fill-ready item identities, all within `INTSTL01`.
-      This supports one honest partial CGM preview with several manifest items,
-      not the requested several-file CGM sample set. Broadening paint, edge,
-      default, or clipping meaning remains outside the consumer and must be
-      earned in the CGM corpus first.
+- [~] CGM corpus pressure now demonstrates a three-file, eleven-item partial
+      fill profile through existing generic nonzero fill: `INTSTL01` is the
+      hidden-edge control; `COLVAL01` retains visible edges as not shown; and
+      `COLTAB01` retains unresolved edge appearance. The latter two require
+      plain-language partial-presentation warnings. AR-0034 is reopened to
+      decide that result-status authority before consumer wiring. Clipping,
+      missing colours, defaults, bundles, and edge execution remain excluded.
 
 ## MVP 8: Hardening, Admission, And Release Decision
 

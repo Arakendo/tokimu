@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Closed -- No shared semantic contract admitted; open-path clipping pressure retained |
+| Status | Reopened -- Incubating; bounded partial-fill presentation under review |
 | Opened | 2026-08-21 |
-| Last reviewed | 2026-08-24 |
+| Last reviewed | 2026-08-29 |
 | Scope | Presentation-geometry capability / external-format adapter |
 | Trigger | The pinned WebCGM corpus reaches finite provider-neutral paths, but CGM mesh and enabled clipping require unresolved source-semantic interpretation. |
 | Related ADRs | ADR-0003, ADR-0004, ADR-0012, ADR-0013 |
@@ -178,12 +178,18 @@ depend on `cgm-corpus`, CGM types, or WebCGM fixtures.
 
 ## Disposition
 
-**Closed -- No Change.** Existing provider-neutral fill and rectangular-clip
+**Cycle 6 disposition: Closed -- No Change.** Existing provider-neutral fill and rectangular-clip
 operations suffice for the two independently demonstrated, explicitly
 attributed CGM inputs. No shared CGM paint, edge, clip, mesh, or renderer
 contract is admitted. The normal CGM pipeline remains source-to-vector; P1/C1
 are corpus-private generic-operation controls, not a composite CGM rendering
 profile.
+
+Cycle 24 reopens the review without changing that accepted boundary. The new
+question is whether an application may label a result as partial presentation
+when explicit solid fill and colour lower through existing generic operations,
+while source edge meaning remains retained and visibly reported as not
+rendered. No new shared geometry operation is proposed.
 
 Reopen or create a new review only if one genuine source primitive requires a
 causally coupled fill, edge, clip, raster, or other presentation outcome that
@@ -591,6 +597,33 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   unadmitted; defaults-replacement execution remains parked.
 - Resulting ADR or documentation change:
   `docs/Libraries/cgm-corpus-testing.md` and the pinned selection manifest.
+
+### Cycle 24 -- 2026-08-29
+
+- Status entering review: Closed -- No Change; an Asset Viewer consumer asks
+  for several honest CGM previews and explicitly permits partial presentation
+  when missing lowering remains visible as a warning.
+- New evidence: a corpus-private census inspects all 70 selected presentation
+  cases and separates complete fill candidates, visible-edge partial
+  candidates, unresolved-edge partial candidates, clipped candidates, and
+  unresolved colours. A three-file experiment selects only explicit solid,
+  explicitly resolved, unclipped closed fills. `INTSTL01` contributes three
+  hidden-edge primitives and 34 triangles. `COLVAL01` contributes six
+  visible-edge primitives and 12 triangles. `COLTAB01` contributes two
+  palette-resolved primitives with unspecified edge meaning and four
+  triangles. All 50 triangles are finite and non-degenerate.
+- Finding: existing generic nonzero fill is mechanically sufficient for all
+  three files. The new architectural question is result completeness, not a
+  missing fill operation: may the latter two be presented as fill-only partial
+  results when the application displays respectively “visible edges are not
+  shown” and “edge appearance is unresolved”? Silently calling either result
+  complete would contradict retained source evidence. Adding edge execution,
+  applying clipping, or resolving missing colours remains outside this slice.
+- Disposition: Reopened -- Incubating. Preserve the corpus-private experiment
+  and warning text. Do not promote it into normal CGM mesh output or the Asset
+  Viewer until the partial-presentation authority is accepted or rejected.
+- Resulting documentation change: `docs/Libraries/cgm-corpus-testing.md` and
+  `docs/Plans/Asset-Viewer/embeddable-wasm-cad-asset-viewer.md`.
 
 ## References
 

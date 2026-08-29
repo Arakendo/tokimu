@@ -248,17 +248,25 @@ cell-array semantics. These controls are intentionally not a combined CGM
 render result and do not change the normal source-to-vector CGM artifacts.
 
 Asset Viewer pressure now has an explicit corpus-side readiness inventory. A
-bounded nine-file selection covering `INTSTL01` through `INTSTL06`, both
-`COLRMD` controls, and `COLVAL01` yields exactly three candidates under the
-narrow profile `closed + explicit solid + explicit hidden edge + explicitly
-resolvable colour + no clip`. All three are separate primitives in
-`INTSTL01` (source elements 42, 45, and 48) and produce 34 finite,
-non-degenerate generic fill triangles in total. `COLRMD02` is deliberately
+first bounded nine-file selection established the strict profile `closed +
+explicit solid + explicit hidden edge + explicitly resolvable colour + no
+clip`: exactly three `INTSTL01` primitives (source elements 42, 45, and 48)
+produce 34 finite, non-degenerate generic fill triangles. `COLRMD02` remains
 excluded because its one-component direct-colour records are not an explicitly
-resolvable RGB value under the alternating source colour modes. The remaining
-controls fall outside the profile. This is enough to exercise several item
-identities from one honest CGM source, but it is not evidence for several
-presentable CGM files and does not admit CGM mesh or edge realization.
+resolvable RGB value under the alternating source colour modes.
+
+A subsequent census of all 70 selected presentation cases identifies a
+strictly bounded three-file partial-fill experiment without adding CGM source
+meaning to shared geometry. `INTSTL01` remains the complete fill-only control.
+`COLVAL01` contributes six explicit-colour solid fills and 12 triangles while
+retaining explicit visible edges as unrendered source meaning. `COLTAB01`
+contributes two explicitly palette-resolved solid fills and four triangles
+while retaining unspecified edge meaning. The experiment produces 50 finite,
+non-degenerate triangles total and attaches plain-language warnings to the
+latter two files. Clipped primitives, unresolved colours, defaults, bundles,
+and edge execution remain excluded. AR-0034 is reopened to decide whether this
+fill-only result may be exposed as partial presentation; it is not normal CGM
+mesh output yet.
 
 A corpus-private scan of all 353 pinned upstream CGM files found no
 successfully inspected primitive that simultaneously carries closed geometry,

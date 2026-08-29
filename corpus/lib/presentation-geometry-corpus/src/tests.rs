@@ -1,7 +1,7 @@
 use super::*;
 use crate::cases::{CgmExpectation, CGM_SOURCE_STAGES, CGM_STAGES};
 use cgm_corpus::{
-    inspect_binary_cgm_file, lower_picture_primitives, CgmClipIndicator,
+    inspect_binary_cgm_file, lower_picture_primitives, lower_primitive, CgmClipIndicator,
     CgmClipIndicatorResolution, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology, DecodeLimits,
     ElementSupport,
 };
@@ -514,6 +514,228 @@ fn cgm_asset_viewer_pressure_has_three_explicit_fill_candidates_and_rejects_ambi
     println!(
         "CGM Asset Viewer pressure: inspected-sources={inspected_sources}; ready-sources=1; candidates={}; triangles={total_triangles}; excluded=COLRMD02-one-component-direct-colour-unresolved+other-controls-outside-profile; profile=closed+explicit-solid+explicit-hidden-edge+explicit-resolvable-colour+no-clip; authority=corpus-private-inventory-not-shared-cgm-presentation-contract",
         candidates.len()
+    );
+}
+
+#[test]
+fn cgm_selected_presentation_census_separates_ready_partial_and_unresolved_fill_pressure() {
+    let source_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10");
+    let mut solid_files = BTreeSet::new();
+    let mut unresolved_colour_files = BTreeSet::new();
+    let mut ready = Vec::new();
+    let mut visible_edge = Vec::new();
+    let mut unspecified_edge = Vec::new();
+    let mut clipped = Vec::new();
+
+    for case in cgm_cases() {
+        let Ok(inspection) =
+            inspect_binary_cgm_file(source_root.join(case.file_name), DecodeLimits::default())
+        else {
+            continue;
+        };
+        for picture in &inspection.pictures {
+            let Some(extent) = picture.descriptor.vdc_extent else {
+                continue;
+            };
+            for source in &picture.primitives {
+                let Ok(primitive) = lower_primitive(source, extent) else {
+                    continue;
+                };
+                if primitive.topology != CgmPrimitiveTopology::Closed
+                    || primitive.presentation.fill != CgmFillIntent::SourceSolid
+                {
+                    continue;
+                }
+                solid_files.insert(case.file_name);
+                let Some(_) = primitive.state.fill_color.as_ref().and_then(|color| {
+                    primitive
+                        .state
+                        .normalize_explicit_color(&inspection.metafile, color)
+                }) else {
+                    unresolved_colour_files.insert(case.file_name);
+                    continue;
+                };
+                let Ok(triangles) =
+                    tessellate_general_fill_with_rule(&primitive.path, VectorFillRule::NonZero)
+                else {
+                    continue;
+                };
+                if triangles.is_empty()
+                    || !triangles
+                        .chunks_exact(3)
+                        .all(|triangle| crate::geometry::triangle_area(triangle) > f32::EPSILON)
+                {
+                    continue;
+                }
+                let observation = (
+                    case.file_name,
+                    primitive.source_element,
+                    triangles.len() / 3,
+                );
+                if primitive.controls.clip_rectangle.is_some() {
+                    clipped.push(observation);
+                } else {
+                    match primitive.presentation.edge {
+                        CgmEdgeIntent::SourceHidden => ready.push(observation),
+                        CgmEdgeIntent::SourceVisible => visible_edge.push(observation),
+                        CgmEdgeIntent::Unspecified => unspecified_edge.push(observation),
+                        CgmEdgeIntent::NotApplicable => {
+                            panic!("closed source-solid primitive must carry closed-edge intent")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    assert_eq!(
+        ready
+            .iter()
+            .map(|(file, element, _)| (*file, *element))
+            .collect::<Vec<_>>(),
+        vec![
+            ("INTSTL01.cgm", 42),
+            ("INTSTL01.cgm", 45),
+            ("INTSTL01.cgm", 48),
+        ]
+    );
+    assert_eq!(
+        visible_edge
+            .iter()
+            .map(|(file, element, _)| (*file, *element))
+            .collect::<Vec<_>>(),
+        vec![
+            ("INTSTL01.cgm", 32),
+            ("INTSTL01.cgm", 35),
+            ("INTSTL01.cgm", 38),
+            ("COLVAL01.cgm", 34),
+            ("COLVAL01.cgm", 36),
+            ("COLVAL01.cgm", 38),
+            ("COLVAL01.cgm", 40),
+            ("COLVAL01.cgm", 42),
+            ("COLVAL01.cgm", 44),
+        ]
+    );
+    assert_eq!(
+        unspecified_edge
+            .iter()
+            .map(|(file, element, _)| (*file, *element))
+            .collect::<Vec<_>>(),
+        vec![
+            ("COLRMD01.cgm", 31),
+            ("COLTAB01.cgm", 34),
+            ("COLTAB01.cgm", 36),
+        ]
+    );
+    assert_eq!(solid_files.len(), 13);
+    println!(
+        "CGM selected presentation census: selected-files={}; solid-files={solid_files:?}; ready={ready:?}; visible-edge-partial={visible_edge:?}; unspecified-edge-partial={unspecified_edge:?}; clipped={clipped:?}; unresolved-colour-files={unresolved_colour_files:?}; authority=corpus-private-source-census-not-presentation-admission",
+        cgm_cases().len()
+    );
+}
+
+#[test]
+fn cgm_three_file_partial_fill_profile_uses_only_resolved_fill_and_reports_missing_edges() {
+    let source_root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../third-party/fixtures/webcgm-test-suite/upstream/static10");
+    let profiles = [
+        (
+            "INTSTL01.cgm",
+            BTreeSet::from([42, 45, 48]),
+            CgmEdgeIntent::SourceHidden,
+            None,
+        ),
+        (
+            "COLVAL01.cgm",
+            BTreeSet::from([34, 36, 38, 40, 42, 44]),
+            CgmEdgeIntent::SourceVisible,
+            Some("The source requests visible edges; this preview shows its solid fills only."),
+        ),
+        (
+            "COLTAB01.cgm",
+            BTreeSet::from([34, 36]),
+            CgmEdgeIntent::Unspecified,
+            Some("The source edge appearance is unresolved; this preview shows its solid fills only."),
+        ),
+    ];
+    let mut observations = Vec::new();
+    let mut total_triangles = 0usize;
+
+    for (file_name, expected_elements, expected_edge, warning) in profiles {
+        let inspection =
+            inspect_binary_cgm_file(source_root.join(file_name), DecodeLimits::default())
+                .unwrap_or_else(|error| panic!("{file_name} should remain inspectable: {error}"));
+        let mut observed_elements = BTreeSet::new();
+        let mut file_triangles = 0usize;
+        for picture in &inspection.pictures {
+            let extent = picture
+                .descriptor
+                .vdc_extent
+                .unwrap_or_else(|| panic!("{file_name} must retain an explicit VDC extent"));
+            for source in &picture.primitives {
+                let Ok(primitive) = lower_primitive(source, extent) else {
+                    continue;
+                };
+                if !expected_elements.contains(&primitive.source_element) {
+                    continue;
+                }
+                assert_eq!(primitive.topology, CgmPrimitiveTopology::Closed);
+                assert_eq!(primitive.presentation.fill, CgmFillIntent::SourceSolid);
+                assert_eq!(primitive.presentation.edge, expected_edge);
+                assert!(primitive.controls.clip_rectangle.is_none());
+                assert!(primitive
+                    .state
+                    .fill_color
+                    .as_ref()
+                    .and_then(|color| primitive
+                        .state
+                        .normalize_explicit_color(&inspection.metafile, color))
+                    .is_some());
+                let triangles =
+                    tessellate_general_fill_with_rule(&primitive.path, VectorFillRule::NonZero)
+                        .unwrap_or_else(|error| {
+                            panic!(
+                                "{file_name} element {} should use generic nonzero fill: {error}",
+                                primitive.source_element
+                            )
+                        });
+                assert!(!triangles.is_empty());
+                assert!(triangles
+                    .chunks_exact(3)
+                    .all(|triangle| crate::geometry::triangle_area(triangle) > f32::EPSILON));
+                observed_elements.insert(primitive.source_element);
+                file_triangles += triangles.len() / 3;
+            }
+        }
+        assert_eq!(observed_elements, expected_elements);
+        total_triangles += file_triangles;
+        observations.push((file_name, file_triangles, warning));
+    }
+
+    assert_eq!(
+        observations,
+        vec![
+            ("INTSTL01.cgm", 34, None),
+            (
+                "COLVAL01.cgm",
+                12,
+                Some(
+                    "The source requests visible edges; this preview shows its solid fills only."
+                )
+            ),
+            (
+                "COLTAB01.cgm",
+                4,
+                Some(
+                    "The source edge appearance is unresolved; this preview shows its solid fills only."
+                )
+            ),
+        ]
+    );
+    assert_eq!(total_triangles, 50);
+    println!(
+        "CGM partial fill profile: files=3; primitives=11; triangles={total_triangles}; observations={observations:?}; clipping=excluded; edges=retained-as-warning-not-rendered; authority=corpus-private-partial-presentation-experiment-not-normal-cgm-mesh-output"
     );
 }
 
