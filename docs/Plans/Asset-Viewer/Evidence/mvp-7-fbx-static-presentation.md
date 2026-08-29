@@ -50,6 +50,10 @@ External terminal-observer run `28828-1788040443602881500` completed with:
 - the disposal probe removing its canvas; and
 - one live viewer canvas remaining at terminal completion.
 
+Later mixed-format run `14856-1788041353254922600` repeated all three FBX
+profiles and added an explicit FBX-to-PNG-to-GLB transition. It completed after
+42 load attempts, 37 committed loads, 5 injected failures, and 2 unloads.
+
 Two earlier launches (`41056-1788040299992622700` and
 `43464-1788040370682990800`) never acknowledged the page and were classified
 as unresolved disappearances. Their Edge logs report repeated GPU-process exits

@@ -275,6 +275,20 @@
         throw new Error("browser-reserved-ctrl-w-was-captured");
       }
       viewer.fitView();
+      const pngExerciseObservations = [];
+      for (const sample of samples.filter((candidate) => candidate.format === "png")) {
+        const result = await loadSample(sample, false);
+        if (result.status !== "shown") throw new Error(`${sample.label} was not shown.`);
+        const manifest = viewer.getManifest();
+        if (
+          manifest.source.format !== "png" ||
+          manifest.presentationStatus !== "complete" ||
+          manifest.targets.length !== 0
+        ) {
+          throw new Error(`png-targetless-profile-mismatch:${JSON.stringify(manifest)}`);
+        }
+        pngExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
+      }
       const cgmExpected = new Map([
         ["INTSTL01.cgm", { targets: 3, status: "complete", warnings: 0 }],
         ["COLVAL01.cgm", { targets: 6, status: "partial", warnings: 6 }],
@@ -326,6 +340,19 @@
         viewer.orbitView(0.1, -0.05);
         viewer.fitView();
         fbxExerciseObservations.push({ sample: sample.label, observation: result.observation, manifest });
+      }
+      const fbxToPngObservation = await loadSample(
+        samples.find((candidate) => candidate.path.endsWith("WebCGM_Event.png")),
+        false,
+      );
+      const fbxToPngManifest = viewer.getManifest();
+      if (
+        fbxToPngObservation.status !== "shown" ||
+        fbxToPngManifest.source.format !== "png" ||
+        fbxToPngManifest.targets.length !== 0 ||
+        viewer.observeCamera().mode !== "2d"
+      ) {
+        throw new Error("fbx-to-png-replacement-profile-mismatch");
       }
       const glbExerciseObservations = [];
       for (const sample of samples.filter(
@@ -612,6 +639,146 @@
       };
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
+
+      const pngLifecycleHost = document.createElement("div");
+      pngLifecycleHost.className = "viewer";
+      pngLifecycleHost.style.position = "absolute";
+      pngLifecycleHost.style.left = "-10000px";
+      pngLifecycleHost.style.visibility = "hidden";
+      pngLifecycleHost.style.width = "480px";
+      document.body.append(pngLifecycleHost);
+      const pngLifecycleProbe = createAssetViewerSession(pngLifecycleHost);
+      await pngLifecycleProbe.initialize();
+      const pngLifecycleSample = samples.find(
+        (candidate) => candidate.path.endsWith("WebCGM_Event.png"),
+      );
+      const pngLifecycleResponse = await fetch(pngLifecycleSample.path);
+      if (!pngLifecycleResponse.ok) throw new Error("PNG lifecycle sample could not be read.");
+      const pngLifecycleBytes = new Uint8Array(await pngLifecycleResponse.arrayBuffer());
+      const pngLifecycleFileName = pngLifecycleSample.path.split("/").at(-1);
+      const pngLifecycleLoad = await pngLifecycleProbe.load({
+        fileName: pngLifecycleFileName,
+        format: "png",
+        bytes: pngLifecycleBytes,
+      });
+      const pngLifecycleManifest = pngLifecycleProbe.getManifest();
+      if (
+        pngLifecycleManifest.presentationStatus !== "complete" ||
+        pngLifecycleManifest.targets.length !== 0
+      ) {
+        throw new Error("PNG lifecycle did not begin with a complete targetless image.");
+      }
+      const pngLifecyclePan = pngLifecycleProbe.panView(0.1, -0.05);
+      const pngLifecycleZoom = pngLifecycleProbe.zoomView(1.1);
+      const pngLifecycleFit = pngLifecycleProbe.fitView();
+      const pngLifecycleReset = pngLifecycleProbe.resetView();
+      if (pngLifecycleProbe.getManifest() !== pngLifecycleManifest) {
+        throw new Error("PNG view controls changed the committed manifest.");
+      }
+
+      const pngLifecycleCanvas = pngLifecycleHost.querySelector("canvas");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const pngInitialCanvas = {
+        width: pngLifecycleCanvas.width,
+        height: pngLifecycleCanvas.height,
+      };
+      pngLifecycleHost.style.width = "640px";
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const pngResizedCanvas = {
+        width: pngLifecycleCanvas.width,
+        height: pngLifecycleCanvas.height,
+      };
+      if (
+        pngResizedCanvas.width === pngInitialCanvas.width ||
+        pngResizedCanvas.width !== Math.max(
+          1,
+          Math.round(pngLifecycleHost.clientWidth * devicePixelRatio),
+        ) ||
+        pngResizedCanvas.height !== Math.max(
+          1,
+          Math.round(pngLifecycleHost.clientHeight * devicePixelRatio),
+        ) ||
+        pngLifecycleProbe.getManifest() !== pngLifecycleManifest
+      ) {
+        throw new Error("PNG resize/DPI handling changed content or did not resize the backing surface.");
+      }
+
+      const pngContentBeforeFailures = pngLifecycleProbe.observe().content;
+      let pngMalformedRejection = null;
+      try {
+        await pngLifecycleProbe.load({
+          fileName: pngLifecycleFileName,
+          format: "png",
+          bytes: new Uint8Array([0xff]),
+        });
+        throw new Error("Malformed PNG unexpectedly loaded.");
+      } catch (error) {
+        pngMalformedRejection = String(error);
+        if (!pngMalformedRejection.includes("asset-viewer-png-decode")) throw error;
+      }
+      let pngOversizedRejection = null;
+      try {
+        await pngLifecycleProbe.load({
+          fileName: pngLifecycleFileName,
+          format: "png",
+          bytes: new Uint8Array((64 * 1024 * 1024) + 1),
+        });
+        throw new Error("Oversized PNG unexpectedly loaded.");
+      } catch (error) {
+        pngOversizedRejection = String(error);
+        if (
+          !pngOversizedRejection.includes("asset-viewer-png-decode") ||
+          !pngOversizedRejection.includes("exceeding the configured limit")
+        ) {
+          throw error;
+        }
+      }
+      if (
+        pngLifecycleProbe.getManifest() !== pngLifecycleManifest ||
+        pngLifecycleProbe.observe().content !== pngContentBeforeFailures
+      ) {
+        throw new Error("Rejected PNG changed the last-known-good presentation.");
+      }
+      const pngLifecycleUnload = await pngLifecycleProbe.unload();
+      const pngUnloadedManifest = pngLifecycleProbe.getManifest();
+      if (
+        pngUnloadedManifest.presentationStatus !== "unavailable" ||
+        pngUnloadedManifest.source !== null ||
+        pngLifecycleProbe.observe().content !== null
+      ) {
+        throw new Error("PNG unload did not commit an empty presentation.");
+      }
+      const pngLifecycleReload = await pngLifecycleProbe.load({
+        fileName: pngLifecycleFileName,
+        format: "png",
+        bytes: pngLifecycleBytes,
+      });
+      const pngReloadedManifest = pngLifecycleProbe.getManifest();
+      if (
+        pngReloadedManifest.presentationStatus !== "complete" ||
+        pngReloadedManifest.targets.length !== 0 ||
+        pngReloadedManifest.contentRevision <= pngUnloadedManifest.contentRevision
+      ) {
+        throw new Error("PNG reload did not commit the expected successor presentation.");
+      }
+      const pngLifecycle = {
+        load: pngLifecycleLoad,
+        pan: pngLifecyclePan,
+        zoom: pngLifecycleZoom,
+        fit: pngLifecycleFit,
+        reset: pngLifecycleReset,
+        initialCanvas: pngInitialCanvas,
+        resizedCanvas: pngResizedCanvas,
+        malformedRejection: pngMalformedRejection,
+        oversizedRejection: pngOversizedRejection,
+        unload: pngLifecycleUnload,
+        reload: pngLifecycleReload,
+        reloadedRevision: pngReloadedManifest.contentRevision,
+      };
+      pngLifecycleProbe.dispose();
+      const pngLifecycleStateAfterDispose = pngLifecycleProbe.observe().state;
+      const pngLifecycleCanvasCountAfterDispose = pngLifecycleHost.querySelectorAll("canvas").length;
+      pngLifecycleHost.remove();
       sampleSelect.value = "5";
       sampleStatus.textContent = "Showing GLB — textured box. Some material or texture details are not available yet.";
       loadSampleButton.disabled = false;
@@ -624,7 +791,10 @@
         initialObservation,
         svgExerciseObservations,
         cgmExerciseObservations,
+        pngExerciseObservations,
         fbxExerciseObservations,
+        fbxToPngObservation,
+        fbxToPngManifest,
         glbExerciseObservations,
         svgLoadObservation,
         svgManifest,
@@ -670,6 +840,9 @@
         partialWarning: partialWarningPanel.textContent,
         partialDiagnostics,
         fbxLifecycle,
+        pngLifecycle,
+        pngLifecycleStateAfterDispose,
+        pngLifecycleCanvasCountAfterDispose,
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
         viewerCanvasCount: document.querySelector("#viewer").querySelectorAll("canvas").length,
@@ -683,12 +856,22 @@
           targets: manifest.targets.length,
           warningCodes: [...new Set(manifest.warnings.map((warning) => warning.code))],
         })),
+        png: pngExerciseObservations.map(({ manifest }) => ({
+          fileName: manifest.source.fileName,
+          presentationStatus: manifest.presentationStatus,
+          targets: manifest.targets.length,
+        })),
         fbx: fbxExerciseObservations.map(({ manifest }) => ({
           fileName: manifest.source.fileName,
           presentationStatus: manifest.presentationStatus,
           targets: manifest.targets.length,
           warningCodes: [...new Set(manifest.warnings.map((warning) => warning.code))],
         })),
+        fbxToPngReplacement: {
+          status: fbxToPngObservation.status,
+          format: fbxToPngManifest.source.format,
+          targets: fbxToPngManifest.targets.length,
+        },
         replacementPressure: pressureObservation.lifecycle,
         pressureFailureCount: pressureFailures.length,
         partialMaterial: {
@@ -701,6 +884,15 @@
           malformedRejected: fbxLifecycle.malformedRejection.includes("asset-viewer-fbx-decode"),
           oversizedRejected: fbxLifecycle.oversizedRejection.includes("asset-viewer-source-byte-limit"),
           reloadedRevision: fbxLifecycle.reloadedRevision,
+        },
+        pngLifecycle: {
+          initialCanvas: pngLifecycle.initialCanvas,
+          resizedCanvas: pngLifecycle.resizedCanvas,
+          malformedRejected: pngLifecycle.malformedRejection.includes("asset-viewer-png-decode"),
+          oversizedRejected: pngLifecycle.oversizedRejection.includes("asset-viewer-png-decode"),
+          reloadedRevision: pngLifecycle.reloadedRevision,
+          stateAfterDispose: pngLifecycleStateAfterDispose,
+          canvasCountAfterDispose: pngLifecycleCanvasCountAfterDispose,
         },
         disposalProbeCanvasCountAfterDispose: finalObservation.disposalProbeCanvasCountAfterDispose,
         viewerCanvasCount: finalObservation.viewerCanvasCount,

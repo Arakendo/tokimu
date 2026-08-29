@@ -820,21 +820,21 @@ open, but it must not be described as proving cross-format replacement.
 
 ### Deliverables
 
-- [ ] Add formats one at a time through the generated readiness matrix.
-- [ ] Replace the temporary two-view browser witness with one reusable product
+- [x] Add formats one at a time through the generated readiness matrix.
+- [x] Replace the temporary two-view browser witness with one reusable product
       viewport and one file/sample selector shared by every enabled format.
-- [ ] Exercise at least three redistribution-permitted witnesses for every
+- [x] Exercise at least three redistribution-permitted witnesses for every
       format exposed by the sample picker. The set should include one simplest
       success, one materially different supported case, and one partial or
       rejected case when the corpus provides one.
-- [ ] For every new importer capability, add or update a complete, partial, or
+- [x] For every new importer capability, add or update a complete, partial, or
       unavailable viewer witness instead of waiting for total format support.
 - [ ] Add PNG as the first raster presentation profile by reusing Tokimu-owned
       bounded image decode and ordinary texture presentation. Preserve image
       aspect ratio, alpha/background reporting, pixel/decoded-byte ceilings,
       and deterministic malformed/oversized rejection. Do not represent a
       raster image as vector or mesh source meaning.
-- [ ] Decide and report the PNG manifest disposition without inventing durable
+- [x] Decide and report the PNG manifest disposition without inventing durable
       object identity: either one explicitly provisional image presentation
       target, or a targetless image presentation with picking/part overrides
       reported unavailable.
@@ -849,26 +849,26 @@ open, but it must not be described as proving cross-format replacement.
       state, or clipping defaults.
 - [ ] Add external glTF dependency and archive intake only through bounded
       explicit resource-session inputs.
-- [ ] Add FBX static-triangle presentation by reusing the importer-owned
+- [x] Add FBX static-triangle presentation by reusing the importer-owned
       source-to-prepared derivation already demonstrated by the FBX corpus.
       Retain Tier 2/incubating attribution and warn plainly when materials,
       textures, hierarchy, deformation, animation, or other source meaning is
       not shown.
-- [ ] Keep FBX source identity separate from prepared triangle identity and
+- [x] Keep FBX source identity separate from prepared triangle identity and
       provider realization. A preview must not silently become a canonical
       Tokimu model or durable CAD object graph.
-- [ ] For PNG, CGM, and FBX, prove load, visible presentation, fit/reset,
+- [x] For PNG, CGM, and FBX, prove load, visible presentation, fit/reset,
       resize/DPI behavior, unload, malformed-input containment, and disposal in
       a fresh session before adding each format to mixed replacement pressure.
-- [ ] After the AR-0032 replacement gate closes, run terminal-observed mixed
+- [x] After the AR-0032 replacement gate closes, run terminal-observed mixed
       replacement in both 2D-to-3D and 3D-to-2D directions across SVG, PNG,
       CGM, GLB, and FBX. Inject failures between successful replacements and
       prove the last-known-good asset remains usable.
-- [ ] Make format-specific control availability explicit: raster and 2D vector
+- [x] Make format-specific control availability explicit: raster and 2D vector
       content support pan/zoom/fit; 3D mesh content supports orbit/pan/zoom/fit;
       unavailable picking, item overrides, or object manifests are disabled
       and explained rather than displayed as working controls.
-- [ ] Replace user-facing phrases such as `bounded viewer profile`, `lowering
+- [x] Replace user-facing phrases such as `bounded viewer profile`, `lowering
       adapter`, or `provider realization` with plain descriptions of missing
       visual details. Preserve the precise technical form in copyable
       diagnostics and conformance evidence.
@@ -892,12 +892,12 @@ open, but it must not be described as proving cross-format replacement.
       ordinary WebGPU presentation path.
 - [x] Failed and partial loads use common-language notices, preserve structured
       owner/stage diagnostics, and do not erase the last-known-good view.
-- [ ] Terminal-observed mixed-format replacement completes without unexplained
+- [x] Terminal-observed mixed-format replacement completes without unexplained
       heartbeat loss, page disappearance, provider diagnostic, or stale-set
       aliasing before the sample claims format switching is reliable.
 - [x] Unsupported source meaning remains visible in the manifest/diagnostics.
 - [x] Adding a format does not add source grammar to TypeScript or C#.
-- [ ] No triangulated preview is described as preserving CAD B-rep semantics.
+- [x] No triangulated preview is described as preserving CAD B-rep semantics.
 
 ### MVP 7 progress — 2026-08-29
 
@@ -911,8 +911,14 @@ open, but it must not be described as proving cross-format replacement.
       `xcf-styles.png` (`27408-1788034081763051500`). Each run used a fresh
       session and terminated as `completed`; this is format-specific browser
       evidence, not mixed-replacement evidence.
-- [ ] Visual maintainer acceptance, malformed/oversized browser containment,
-      resize refitting, and mixed replacement remain open for PNG.
+- [x] PNG malformed/oversized last-known-good preservation, controls, DPI-aware
+      resize, unload/reload, and disposal completed in terminal-observed run
+      `3840-1788041228266427000`. Terminal-observed run
+      `14856-1788041353254922600` then exercised all three PNG witnesses in the
+      primary session and an explicit FBX-to-PNG-to-GLB transition. See
+      `Evidence/mvp-7-png-presentation.md`.
+- [ ] Visual maintainer acceptance and explicit alpha/background reporting
+      remain open for PNG.
 - [x] FBX product presentation reuses the exact importer-owned source-to-
       prepared operations demonstrated by the corpus. Product wiring accepts
       only the three selected profiles; TypeScript and C# contain no FBX source
