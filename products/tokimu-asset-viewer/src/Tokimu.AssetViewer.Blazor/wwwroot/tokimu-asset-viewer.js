@@ -101,6 +101,10 @@ class AssetViewerSession {
   #consoleTranscript = null;
   #consoleInput = null;
   #consoleLines = [];
+  #consoleHistory = [];
+  #consoleHistoryIndex = 0;
+  #consoleTruncations = 0;
+  #diagnostics = [];
 
   constructor(host, canvas, previousMarker, sessionScope, options) {
     this.#host = host;
@@ -120,6 +124,13 @@ class AssetViewerSession {
       const factory = this.#options.surfaceFactory ?? createTokimuWebGpuSurface;
       this.#surface = await factory(this.#canvas, this.#sessionScope);
       this.#surfaceObservation = await this.#surface.observe();
+      this.#recordDiagnostic(
+        "info",
+        "renderer-provider",
+        "initialization",
+        "surface-ready",
+        this.#surfaceObservation,
+      );
       this.#manifestObservation = this.#readManifest();
       this.#installWarningPanel();
       this.#installToolbar();
@@ -152,6 +163,8 @@ class AssetViewerSession {
         open: this.#consolePanel?.hidden === false,
         lines: this.#consoleLines.length,
         characters: this.#consoleLines.join("\n").length,
+        history: this.#consoleHistory.length,
+        truncations: this.#consoleTruncations,
       }),
       capabilities: mvp1Capabilities,
       lifecycle: Object.freeze({
@@ -369,13 +382,16 @@ class AssetViewerSession {
     }
     const normalized = command.trim();
     if (normalized.length === 0) return "";
+    this.#consoleHistory.push(normalized);
+    if (this.#consoleHistory.length > 64) this.#consoleHistory.shift();
+    this.#consoleHistoryIndex = this.#consoleHistory.length;
     this.#appendConsoleLine(`> ${normalized}`);
     const [name, ...arguments_] = normalized.split(/\s+/u);
     let output;
     try {
       switch (name.toUpperCase()) {
         case "HELP":
-          output = "commands: HELP CLEAR STATUS ITEMS FIT RESET SELECT <target-id> SHOW <target-id> HIDE <target-id>";
+          output = "commands: HELP CLEAR STATUS FORMATS ITEMS [filter] ITEM <target-id> SELECTION CAMERA DIAGNOSTICS [filter] FIT [ALL] RESET SELECT <target-id> SHOW <target-id> HIDE <target-id>";
           break;
         case "CLEAR":
           this.#consoleLines = [];
@@ -384,12 +400,38 @@ class AssetViewerSession {
         case "STATUS":
           output = JSON.stringify(this.observe(), null, 2);
           break;
+        case "FORMATS":
+          output = mvp1Capabilities.formats.join("\n");
+          break;
         case "ITEMS":
           output = this.getManifest().targets
+            .filter((target) => this.#matchesConsoleFilter(target, arguments_.join(" ")))
             .map((target) => `${target.id} kind=${target.kind} name=${target.sourceName ?? "-"}`)
             .join("\n") || "no items";
           break;
+        case "ITEM":
+          output = JSON.stringify(this.resolveTarget(arguments_.join(" ")), null, 2);
+          break;
+        case "SELECTION":
+          output = this.#selectedTargetId === null
+            ? "selection=none"
+            : JSON.stringify(this.resolveTarget(this.#selectedTargetId), null, 2);
+          break;
+        case "CAMERA":
+          output = this.#viewObservation ?? "camera=initial-fit; exact-camera-observation=unavailable";
+          break;
+        case "DIAGNOSTICS": {
+          const filter = arguments_.join(" ").toLowerCase();
+          output = this.#diagnostics
+            .filter((diagnostic) => filter.length === 0 || JSON.stringify(diagnostic).toLowerCase().includes(filter))
+            .map((diagnostic) => JSON.stringify(diagnostic))
+            .join("\n") || "no diagnostics";
+          break;
+        }
         case "FIT":
+          if (arguments_.length > 0 && arguments_[0].toUpperCase() !== "ALL") {
+            throw new Error("asset-viewer-console-fit-target-unavailable");
+          }
           output = this.fitView();
           break;
         case "RESET":
@@ -417,6 +459,7 @@ class AssetViewerSession {
       return output;
     } catch (error) {
       this.#appendConsoleLine(`error: ${String(error)}`);
+      this.#recordDiagnostic("error", "product-adapter", "console", "command-rejected", String(error));
       throw error;
     }
   }
@@ -428,11 +471,26 @@ class AssetViewerSession {
   }
 
   #appendConsoleLine(value) {
-    this.#consoleLines.push(String(value).slice(0, 4096));
+    const source = String(value);
+    for (const line of source.split(/\r?\n/u)) {
+      if (line.length > 4096) this.#consoleTruncations += 1;
+      this.#consoleLines.push(line.slice(0, 4096));
+    }
     while (this.#consoleLines.length > 200 || this.#consoleLines.join("\n").length > 32768) {
       this.#consoleLines.shift();
+      this.#consoleTruncations += 1;
     }
     this.#refreshConsoleTranscript();
+  }
+
+  #matchesConsoleFilter(target, filter) {
+    const normalized = filter.trim().toLowerCase();
+    return normalized.length === 0 || JSON.stringify(target).toLowerCase().includes(normalized);
+  }
+
+  #recordDiagnostic(severity, owner, stage, code, message, targetId = null) {
+    this.#diagnostics.push(Object.freeze({ severity, owner, stage, code, message, targetId }));
+    if (this.#diagnostics.length > 128) this.#diagnostics.shift();
   }
 
   #refreshConsoleTranscript() {
@@ -495,6 +553,37 @@ class AssetViewerSession {
       this.#contentObservation = candidateObservation;
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
+      this.#recordDiagnostic(
+        "info",
+        "importer-adapter",
+        "import",
+        "source-accepted",
+        `format=${format}; file=${fileName}; bytes=${request.bytes.length}`,
+      );
+      this.#recordDiagnostic(
+        "info",
+        "preparation-adapter",
+        "preparation",
+        "content-prepared",
+        candidateObservation,
+      );
+      this.#recordDiagnostic(
+        "info",
+        "renderer-provider",
+        "presentation",
+        "resource-set-presented",
+        this.#surfaceObservation,
+      );
+      for (const warning of this.#manifestObservation.warnings) {
+        this.#recordDiagnostic(
+          "warning",
+          warning.stage === "preparation" ? "preparation-adapter" : "importer-adapter",
+          warning.stage,
+          warning.code,
+          warning.message,
+          warning.targetId,
+        );
+      }
       this.#selectedTargetId = null;
       this.#viewObservation = null;
       this.#presentationObservation = null;
@@ -504,6 +593,13 @@ class AssetViewerSession {
       return candidateObservation;
     } catch (error) {
       this.#loadsFailed += 1;
+      this.#recordDiagnostic(
+        "error",
+        "product-adapter",
+        "load",
+        "load-rejected",
+        String(error),
+      );
       throw error;
     }
   }
@@ -516,6 +612,13 @@ class AssetViewerSession {
     this.#contentObservation = null;
     this.#surfaceObservation = await this.#surface.observe();
     this.#manifestObservation = this.#readManifest();
+    this.#recordDiagnostic(
+      "info",
+      "renderer-provider",
+      "presentation",
+      "content-unloaded",
+      observation,
+    );
     this.#selectedTargetId = null;
     this.#viewObservation = null;
     this.#presentationObservation = null;
@@ -596,6 +699,14 @@ class AssetViewerSession {
         const command = input.value;
         input.value = "";
         try { this.executeConsoleCommand(command); } catch { /* transcript owns rejection */ }
+      } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault?.();
+        const delta = event.key === "ArrowUp" ? -1 : 1;
+        this.#consoleHistoryIndex = Math.min(
+          this.#consoleHistory.length,
+          Math.max(0, this.#consoleHistoryIndex + delta),
+        );
+        input.value = this.#consoleHistory[this.#consoleHistoryIndex] ?? "";
       }
     });
     panel.appendChild(transcript);
@@ -668,6 +779,13 @@ class AssetViewerSession {
       return observation;
     } catch (error) {
       this.#host.setAttribute("data-tokimu-asset-viewer-control-error", String(error));
+      this.#recordDiagnostic(
+        "error",
+        "product-adapter",
+        "control",
+        "control-rejected",
+        String(error),
+      );
       return null;
     }
   }
@@ -818,6 +936,9 @@ class AssetViewerSession {
     this.#consoleTranscript = null;
     this.#consoleInput = null;
     this.#consoleLines = [];
+    this.#consoleHistory = [];
+    this.#consoleHistoryIndex = 0;
+    this.#diagnostics = [];
 
     if (sessionsByHost.get(this.#host) === this) {
       sessionsByHost.delete(this.#host);

@@ -668,20 +668,22 @@ remain within Gate E and reuse bounded session semantics.
 
 - [x] Add a console toggle and a scrollable transcript independent of viewport
       size.
-- [ ] Implement the bounded command profile in this plan.
+- [x] Implement the bounded command profile in this plan; unsupported targeted
+      fit variants reject explicitly.
 - [x] Route view/presentation commands through the same typed viewer methods.
-- [ ] Add history bounds, output bounds, copyable observations, and filters.
+- [x] Add history bounds, output bounds, copyable observations, and filters.
 - [ ] Surface importer, preparation, renderer/provider, interop, and host
       diagnostics with owner and stage attribution.
-- [ ] Exercise console updates through ADR-0019 or an equally admitted ordinary
-      presentation path when the console is rendered by Tokimu.
+- [x] Keep the initial console on the plan-authorized DOM/Blazor projection;
+      ADR-0019 presentation updates remain not applicable until Tokimu renders
+      the console itself.
 
 ### Acceptance criteria
 
 - [x] `ITEMS` agrees with the API manifest.
 - [x] Console commands have no additional renderer/importer authority.
 - [x] Long diagnostics scroll without resizing or corrupting the viewport.
-- [ ] Unknown commands and unavailable capabilities reject explicitly.
+- [x] Unknown commands and unavailable capabilities reject explicitly.
 - [x] Opening, typing, submitting, scrolling, and closing survive browser
       terminal observation.
 

@@ -66,7 +66,9 @@ public sealed record AssetViewerInputObservation(
 public sealed record AssetViewerConsoleObservation(
     [property: JsonPropertyName("open")] bool Open,
     [property: JsonPropertyName("lines")] int Lines,
-    [property: JsonPropertyName("characters")] int Characters);
+    [property: JsonPropertyName("characters")] int Characters,
+    [property: JsonPropertyName("history")] int History,
+    [property: JsonPropertyName("truncations")] int Truncations);
 
 public enum AssetViewerPresentationLayer
 {

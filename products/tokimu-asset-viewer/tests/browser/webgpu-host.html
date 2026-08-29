@@ -140,11 +140,18 @@
         throw new Error("svg-presentation-overrides-changed-manifest");
       }
       const consoleOpened = first.openConsole();
+      const consoleFormats = first.executeConsoleCommand("FORMATS");
+      if (consoleFormats !== "svg\nglb") throw new Error("console-formats-mismatch");
       const consoleItems = first.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
       }
       first.executeConsoleCommand(`SELECT ${svgResolvedTarget.id}`);
+      const consoleItem = first.executeConsoleCommand(`ITEM ${svgResolvedTarget.id}`);
+      const consoleSelection = first.executeConsoleCommand("SELECTION");
+      if (!consoleItem.includes(svgResolvedTarget.id) || !consoleSelection.includes(svgResolvedTarget.id)) {
+        throw new Error("console-item-or-selection-mismatch");
+      }
       const consoleInput = document.querySelector("#first .tokimu-asset-viewer-console-input");
       consoleInput.value = "STATUS";
       consoleInput.dispatchEvent(new KeyboardEvent("keydown", {
@@ -152,7 +159,10 @@
       }));
       for (let index = 0; index < 205; index += 1) first.executeConsoleCommand("HELP");
       const consoleBounded = first.observe().console;
-      if (consoleBounded.lines > 200 || consoleBounded.characters > 32768) {
+      if (
+        consoleBounded.lines > 200 || consoleBounded.characters > 32768 ||
+        consoleBounded.history !== 64 || consoleBounded.truncations === 0
+      ) {
         throw new Error("console-transcript-bounds-exceeded");
       }
       let unknownConsoleRejection = null;
@@ -298,6 +308,15 @@
       ) {
         throw new Error("glb-partial-visible-warning-mismatch");
       }
+      second.openConsole();
+      const partialDiagnostics = second.executeConsoleCommand("DIAGNOSTICS preparation");
+      if (
+        !partialDiagnostics.includes("preparation-adapter") ||
+        !partialDiagnostics.includes("glb-material-presentation-deferred")
+      ) {
+        throw new Error("console-attributed-preparation-diagnostic-mismatch");
+      }
+      second.closeConsole();
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
       report.textContent = JSON.stringify({
@@ -317,7 +336,10 @@
         svgResetPresentation,
         opacityRejection,
         consoleOpened,
+        consoleFormats,
         consoleItems,
+        consoleItem,
+        consoleSelection,
         consoleBounded,
         unknownConsoleRejection,
         consoleClosed,
@@ -340,6 +362,7 @@
         partialLoadObservation,
         partialManifest,
         partialWarning: partialWarningPanel.textContent,
+        partialDiagnostics,
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
         firstCanvasCount: document.querySelector("#first").querySelectorAll("canvas").length,

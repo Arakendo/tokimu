@@ -16,7 +16,7 @@ export type AssetViewerSessionObservation = Readonly<{
   selectedTargetId: string | null;
   view: string | null;
   presentation: string | null;
-  console: Readonly<{ open: boolean; lines: number; characters: number }>;
+  console: Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
   capabilities: Readonly<{
     formats: readonly ["svg", "glb"];
     load: true;
@@ -135,9 +135,9 @@ export interface AssetViewerSession {
   resetTargetPresentation(query: AssetViewerTargetQuery): string;
   observeTargetPresentation(query: AssetViewerTargetQuery): AssetViewerTargetPresentationObservation;
   setTargetOpacity(query: AssetViewerTargetQuery, opacity: number): never;
-  openConsole(): Readonly<{ open: boolean; lines: number; characters: number }>;
-  closeConsole(): Readonly<{ open: boolean; lines: number; characters: number }>;
-  toggleConsole(): Readonly<{ open: boolean; lines: number; characters: number }>;
+  openConsole(): Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
+  closeConsole(): Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
+  toggleConsole(): Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
   executeConsoleCommand(command: string): string;
   getConsoleTranscript(): string;
   dispose(): void;
