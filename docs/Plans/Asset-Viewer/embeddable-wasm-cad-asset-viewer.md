@@ -479,6 +479,15 @@ preview with warnings, and capture that preview. A missing lowering feature
 must therefore become visible consumer pressure rather than disappearing behind
 a single `unsupported` label.
 
+The interactive product uses one reusable viewport. Format expansion must not
+create a second diagnostic canvas or a format-specific viewer beside it. A
+successful load replaces the presentation in that viewport; a failed load
+leaves the last successfully presented asset visible and explains the failure
+in ordinary user language. Developer authority/provenance strings remain
+available in structured diagnostics, but visible notices should say what can
+and cannot be shown without requiring the user to understand Tokimu's internal
+profile or lowering vocabulary.
+
 ## Architectural Start Gates
 
 ### Gate A: Cross-format manifest authority
@@ -802,14 +811,67 @@ The package/sample baseline must be stable enough that a new format tests the
 importer/presentation seam rather than package mechanics. Each format must pass
 its own corpus and provenance gates first.
 
+Before claiming reliable in-session format switching, close the retained
+heterogeneous replacement finding in AR-0032. The minimal gate is a
+terminal-observed two-distinct-asset replacement in both orders, followed by a
+mixed-format sequence. Homogeneous reload pressure is not substitute evidence.
+Format-specific render work may proceed in isolated sessions while that gate is
+open, but it must not be described as proving cross-format replacement.
+
 ### Deliverables
 
 - [ ] Add formats one at a time through the generated readiness matrix.
+- [ ] Replace the temporary two-view browser witness with one reusable product
+      viewport and one file/sample selector shared by every enabled format.
+- [ ] Exercise at least three redistribution-permitted witnesses for every
+      format exposed by the sample picker. The set should include one simplest
+      success, one materially different supported case, and one partial or
+      rejected case when the corpus provides one.
 - [ ] For every new importer capability, add or update a complete, partial, or
       unavailable viewer witness instead of waiting for total format support.
+- [ ] Add PNG as the first raster presentation profile by reusing Tokimu-owned
+      bounded image decode and ordinary texture presentation. Preserve image
+      aspect ratio, alpha/background reporting, pixel/decoded-byte ceilings,
+      and deterministic malformed/oversized rejection. Do not represent a
+      raster image as vector or mesh source meaning.
+- [ ] Decide and report the PNG manifest disposition without inventing durable
+      object identity: either one explicitly provisional image presentation
+      target, or a targetless image presentation with picking/part overrides
+      reported unavailable.
+- [ ] Add CGM presentation only for source cases whose importer-owned state has
+      already been resolved and whose geometry lowers through existing generic
+      fill, stroke, or clip operations. Begin with the demonstrated explicit
+      solid-fill/no-edge cases and retain warnings for omitted edge, paint,
+      open-path clipping, or other unresolved semantics.
+- [ ] Keep CGM source records and defaults in Rust. TypeScript and C# receive
+      only the provisional manifest, presentation result, and attributed
+      warnings; they must not interpret CGM element classes, bundles, palette
+      state, or clipping defaults.
 - [ ] Add external glTF dependency and archive intake only through bounded
       explicit resource-session inputs.
-- [ ] Add FBX while retaining Tier 2/incubating attribution.
+- [ ] Add FBX static-triangle presentation by reusing the importer-owned
+      source-to-prepared derivation already demonstrated by the FBX corpus.
+      Retain Tier 2/incubating attribution and warn plainly when materials,
+      textures, hierarchy, deformation, animation, or other source meaning is
+      not shown.
+- [ ] Keep FBX source identity separate from prepared triangle identity and
+      provider realization. A preview must not silently become a canonical
+      Tokimu model or durable CAD object graph.
+- [ ] For PNG, CGM, and FBX, prove load, visible presentation, fit/reset,
+      resize/DPI behavior, unload, malformed-input containment, and disposal in
+      a fresh session before adding each format to mixed replacement pressure.
+- [ ] After the AR-0032 replacement gate closes, run terminal-observed mixed
+      replacement in both 2D-to-3D and 3D-to-2D directions across SVG, PNG,
+      CGM, GLB, and FBX. Inject failures between successful replacements and
+      prove the last-known-good asset remains usable.
+- [ ] Make format-specific control availability explicit: raster and 2D vector
+      content support pan/zoom/fit; 3D mesh content supports orbit/pan/zoom/fit;
+      unavailable picking, item overrides, or object manifests are disabled
+      and explained rather than displayed as working controls.
+- [ ] Replace user-facing phrases such as `bounded viewer profile`, `lowering
+      adapter`, or `provider realization` with plain descriptions of missing
+      visual details. Preserve the precise technical form in copyable
+      diagnostics and conformance evidence.
 - [ ] Add VRML only for profiles whose fidelity, preparation, colour, and
       behavior boundaries are closed.
 - [ ] Begin STEP only after its importer corpus establishes retained B-rep/CAD
@@ -822,6 +884,17 @@ its own corpus and provenance gates first.
 
 - [ ] Every enabled format names its inspect/preview/manifest/override/capture
       capabilities independently.
+- [ ] The sample exposes one viewport and several selectable SVG, GLB, PNG,
+      CGM, and FBX witnesses; it does not imply that a placeholder or diagnostic
+      canvas is the asset presentation.
+- [ ] At least one PNG, one demonstrated CGM picture, and one static FBX mesh
+      produce visible pixels through Tokimu-owned Rust/WASM preparation and the
+      ordinary WebGPU presentation path.
+- [ ] Failed and partial loads use common-language notices, preserve structured
+      owner/stage diagnostics, and do not erase the last-known-good view.
+- [ ] Terminal-observed mixed-format replacement completes without unexplained
+      heartbeat loss, page disappearance, provider diagnostic, or stale-set
+      aliasing before the sample claims format switching is reliable.
 - [ ] Unsupported source meaning remains visible in the manifest/diagnostics.
 - [ ] Adding a format does not add source grammar to TypeScript or C#.
 - [ ] No triangulated preview is described as preserving CAD B-rep semantics.

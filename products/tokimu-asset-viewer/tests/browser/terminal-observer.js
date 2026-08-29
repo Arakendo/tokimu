@@ -47,6 +47,9 @@ window.addEventListener("error", (event) => emit("page-error", event.message));
 window.addEventListener("unhandledrejection", (event) =>
   emit("page-error", String(event.reason)),
 );
+window.addEventListener("tokimu-witness-progress", (event) =>
+  emit("heartbeat", String(event.detail ?? "progress")),
+);
 new MutationObserver(inspect).observe(document.documentElement, {
   attributes: true,
   attributeFilter: ["data-state"],

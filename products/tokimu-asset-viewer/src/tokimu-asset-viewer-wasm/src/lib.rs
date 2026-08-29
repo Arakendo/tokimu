@@ -792,7 +792,7 @@ impl AssetViewerSurface {
                 code: "glb-material-presentation-deferred",
                 stage: "preparation",
                 target_id: target_identity.to_string(),
-                message: "geometry is presentable, but the referenced GLB material is not realized by the bounded viewer profile".to_owned(),
+                message: "The shape is visible, but this viewer cannot show the file's material or texture appearance yet.".to_owned(),
             });
         }
         let presentation_status = if warnings.is_empty() {

@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Accepted |
+| Status | Accepted; implementation Finding 11 open |
 | Opened | 2026-08-19 |
-| Last reviewed | 2026-08-20 |
+| Last reviewed | 2026-08-29 |
 | Scope | Foundational rendering service / provider lifetime boundary |
 | Trigger | Alternative B reset falsifiers plus semantic, live WGPU, and repeated-pressure evidence for Alternative C |
 | Related ADRs | ADR-0001, ADR-0003, ADR-0005, ADR-0009, ADR-0017, ADR-0018 |
@@ -289,6 +289,17 @@ representation as part of this review.
     underlying backend. Retained declarations can be scoped only as an explicit
     authorization for the current set; a retired scoped batch rejects before
     local resource resolution.
+11. A single Asset Viewer session can repeatedly replace one `Box.glb` resource
+    set, but the first live multi-file witness did not complete when replacing
+    one valid GLB with a different valid GLB. Both orderings were exercised:
+    `BoxInterleaved` then `Box`, and `Box` then `BoxInterleaved`. In each run the
+    first GLB completed and the second began, after which the page stopped
+    heartbeating while the Edge process remained live. External observer runs
+    `47492-1788032607984733700` and `41488-1788032697372788400` therefore closed
+    as `unresolved-disappearance` under ADR-0017. This evidence does not assign
+    a physical cause. It reopens real-provider implementation conformance for
+    heterogeneous same-session replacement; it does not revoke the admitted
+    transaction invariant.
 
 ## Proposed Admission Boundary
 
@@ -372,7 +383,10 @@ If Alternative A is accepted:
       compatibility no-op.
 - [x] Resolved Finding 9 structurally: replacement consumes the backend into a
       resource-set session with no ordinary `Renderer::submit` surface. A
-      compile-fail contract test guards the boundary; this is not caller advice.
+  compile-fail contract test guards the boundary; this is not caller advice.
+- [ ] Resolve Finding 11 with a minimal two-distinct-GLB replacement witness;
+      retain external terminal closure and do not substitute one-file repeated
+      pressure for heterogeneous replacement evidence.
 
 ## Reopening Triggers
 
@@ -495,6 +509,27 @@ After disposition, reopen or supersede this review if:
   admitted ADR-0018 transaction invariant.
 - Resulting ADR or documentation change: stable browser evidence retained and
   the ADR, SDD, review, and renderer-reliability checklist updated.
+
+### Cycle 7 -- 2026-08-29
+
+- Status entering review: Accepted; stable implementation conformance complete
+  for the earlier homogeneous resource sets.
+- New evidence: the Asset Viewer changed from two visible sessions to one
+  reusable viewport and attempted two valid Khronos GLBs in both orders. The
+  first distinct GLB completed in each run; the successor attempt failed to
+  produce a terminal outcome or continued heartbeat. External runs
+  `47492-1788032607984733700` and `41488-1788032697372788400` both closed as
+  unresolved disappearances while Edge remained live.
+- Participants or reviewers: maintainer and Codex.
+- Findings: homogeneous 27-cycle pressure did not establish heterogeneous GLB
+  replacement. Finding 11 is an implementation-conformance blocker for the
+  Asset Viewer multi-file workflow. No OOM, device loss, deadlock, or driver
+  cause is inferred.
+- Disposition: accepted ADR-0018 semantics remain; heterogeneous browser WGPU
+  implementation conformance is reopened and the multi-file viewer slice is
+  paused.
+- Resulting ADR or documentation change: Finding 11 and its focused follow-up
+  gate retained here; no stable contract change.
 
 ## References
 

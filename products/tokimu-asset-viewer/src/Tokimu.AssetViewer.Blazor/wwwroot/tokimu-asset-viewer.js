@@ -722,7 +722,7 @@ class AssetViewerSession {
     this.#consolePanel = panel;
     this.#consoleTranscript = transcript;
     this.#consoleInput = input;
-    this.#appendConsoleLine("Tokimu Asset Viewer console ready; HELP lists bounded commands");
+    this.#appendConsoleLine("Tokimu Asset Viewer console ready; type HELP to list commands");
   }
 
   #refreshWarningPanel() {
@@ -731,7 +731,7 @@ class AssetViewerSession {
     this.#warningPanel.hidden = warnings.length === 0;
     this.#warningPanel.textContent = warnings.length === 0
       ? ""
-      : `Partial presentation: ${warnings.map((warning) => warning.message).join(" | ")}`;
+      : `Some details could not be shown: ${warnings.map((warning) => warning.message).join(" | ")}`;
     this.#warningPanel.setAttribute(
       "data-tokimu-asset-viewer-presentation-status",
       this.#manifestObservation.presentationStatus,

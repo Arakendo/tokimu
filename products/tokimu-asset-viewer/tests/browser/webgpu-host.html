@@ -6,8 +6,11 @@
   <title>Tokimu Asset Viewer MVP 1 WebGPU host</title>
   <style>
     body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
-    main { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-    .viewer { min-width: 0; min-height: 240px; border: 1px solid #4b6673; }
+    main { max-width: 1000px; }
+    .sample-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .75rem; }
+    .sample-picker select, .sample-picker button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .4rem .6rem; }
+    .sample-status { margin: .5rem 0 .8rem; color: #c9dbe4; }
+    .viewer { min-width: 0; min-height: 360px; border: 1px solid #4b6673; }
     .viewer canvas { display: block; width: 100%; height: 240px; }
     .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; border-top: 1px solid #8b6414; }
     .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
@@ -20,10 +23,15 @@
   </style>
 </head>
 <body>
-  <h1>Asset Viewer MVP 1 WebGPU host</h1>
+  <h1>Tokimu Asset Viewer</h1>
+  <div class="sample-picker">
+    <label for="sample">Sample file</label>
+    <select id="sample"></select>
+    <button id="load-sample" type="button" disabled>View sample</button>
+  </div>
+  <p id="sample-status" class="sample-status">Checking sample files…</p>
   <main>
-    <div id="first" class="viewer"></div>
-    <div id="second" class="viewer"></div>
+    <div id="viewer" class="viewer"></div>
   </main>
   <div id="disposal-probe" hidden></div>
   <p>Input witness: wheel zooms; middle-drag pans 2D or orbits 3D; Shift+middle-drag pans 3D.</p>
@@ -35,58 +43,110 @@
 
     const report = document.querySelector("#report");
     const inputReport = document.querySelector("#input-report");
+    const sampleSelect = document.querySelector("#sample");
+    const loadSampleButton = document.querySelector("#load-sample");
+    const sampleStatus = document.querySelector("#sample-status");
+    const samples = [
+      { label: "SVG — rectangle layout 2", format: "svg", path: "/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-02-geometry.svg" },
+      { label: "SVG — rectangle layout 3", format: "svg", path: "/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-03-geometry.svg" },
+      { label: "SVG — rectangles", format: "svg", path: "/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-01-geometry.svg" },
+      { label: "GLB — box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb" },
+      { label: "GLB — interleaved box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxInterleaved/glTF-Binary/BoxInterleaved.glb" },
+      { label: "GLB — textured box", format: "glb", path: "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb" },
+      { label: "CGM — event", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.cgm" },
+      { label: "CGM — pick", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.cgm" },
+      { label: "CGM — styles", format: "cgm", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.cgm" },
+      { label: "PNG — event reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/WebCGM_Event.png" },
+      { label: "PNG — pick reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/dynamic10/interact-pick-BE-01.png" },
+      { label: "PNG — styles reference", format: "png", path: "/third-party/fixtures/webcgm-test-suite/upstream/20tests/xcf-styles.png" },
+      { label: "FBX — Maya cube 6.1", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/maya_cube_6100_ascii.fbx" },
+      { label: "FBX — Maya cube 7.5", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/maya_cube_7500_ascii.fbx" },
+      { label: "FBX — edge visibility", format: "fbx", path: "/third-party/fixtures/fbx-corpus/upstream/data/max_edge_visibility_7500_ascii.fbx" },
+    ];
+    for (const [index, sample] of samples.entries()) {
+      const option = document.createElement("option");
+      option.value = String(index);
+      option.textContent = sample.label;
+      sampleSelect.appendChild(option);
+    }
     try {
-      const first = createAssetViewerSession(document.querySelector("#first"));
-      const second = createAssetViewerSession(document.querySelector("#second"));
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
-      const firstObservation = await first.initialize();
-      const secondObservation = await second.initialize();
+      const initialObservation = await viewer.initialize();
       if (
-        firstObservation.capabilities.formats.join(",") !== "svg,glb" ||
-        !firstObservation.capabilities.canvasFocusPointerCapture ||
-        !firstObservation.capabilities.manifest ||
-        !firstObservation.capabilities.targetIds ||
-        !firstObservation.capabilities.picking ||
-        !firstObservation.capabilities.viewControls ||
-        !firstObservation.capabilities.toolbarKeyboardBindings ||
-        !firstObservation.capabilities.mouseViewControls ||
-        !firstObservation.capabilities.presentationOverrides ||
-        firstObservation.capabilities.opacity ||
-        firstObservation.capabilities.pngCapture ||
-        !firstObservation.capabilities.console
+        initialObservation.capabilities.formats.join(",") !== "svg,glb" ||
+        !initialObservation.capabilities.canvasFocusPointerCapture ||
+        !initialObservation.capabilities.manifest ||
+        !initialObservation.capabilities.targetIds ||
+        !initialObservation.capabilities.picking ||
+        !initialObservation.capabilities.viewControls ||
+        !initialObservation.capabilities.toolbarKeyboardBindings ||
+        !initialObservation.capabilities.mouseViewControls ||
+        !initialObservation.capabilities.presentationOverrides ||
+        initialObservation.capabilities.opacity ||
+        initialObservation.capabilities.pngCapture ||
+        !initialObservation.capabilities.console
       ) {
         throw new Error("mvp1-capability-observation-mismatch");
       }
-      for (const [host, session] of [
-        [document.querySelector("#first"), first],
-        [document.querySelector("#second"), second],
-      ]) {
-        host.querySelector("canvas").addEventListener("pointerup", () => {
-          inputReport.textContent = JSON.stringify(session.observe().input, null, 2);
-        });
-      }
-      await disposalProbe.initialize();
-      const svgResponse = await fetch("/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-01-geometry.svg");
-      if (!svgResponse.ok) throw new Error(`SVG fixture request failed: ${svgResponse.status}`);
-      const svgLoadObservation = await first.load({
-        fileName: "shapes-rect-01-geometry.svg",
-        format: "svg",
-        bytes: new Uint8Array(await svgResponse.arrayBuffer()),
+      const loadSample = async (sample, showStatus = true) => {
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `opening:${sample.label}`,
+        }));
+        if (showStatus) sampleStatus.textContent = `Opening ${sample.label}…`;
+        const response = await fetch(sample.path);
+        if (!response.ok) throw new Error(`${sample.label} could not be read (${response.status}).`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        try {
+          const observation = await viewer.load({
+            fileName: sample.path.split("/").at(-1),
+            format: sample.format,
+            bytes,
+          });
+          if (showStatus) sampleStatus.textContent = `Showing ${sample.label}.`;
+          window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+            detail: `shown:${sample.label}`,
+          }));
+          return { label: sample.label, status: "shown", observation };
+        } catch (error) {
+          if (!String(error).includes("asset-viewer-mvp1-format-unsupported")) throw error;
+          const message = `${sample.label} cannot be shown in the browser viewer yet. The previous image remains available.`;
+          if (showStatus) sampleStatus.textContent = message;
+          window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+            detail: `not-viewable-yet:${sample.label}`,
+          }));
+          return { label: sample.label, status: "not-viewable-yet", message };
+        }
+      };
+      loadSampleButton.addEventListener("click", async () => {
+        loadSampleButton.disabled = true;
+        try { await loadSample(samples[Number(sampleSelect.value)]); }
+        catch (error) { sampleStatus.textContent = `Could not open the sample: ${String(error)}`; }
+        finally { loadSampleButton.disabled = false; }
       });
+      document.querySelector("#viewer canvas").addEventListener("pointerup", () => {
+        inputReport.textContent = JSON.stringify(viewer.observe().input, null, 2);
+      });
+      await disposalProbe.initialize();
+      const svgExerciseObservations = [];
+      for (const sample of samples.filter((candidate) => candidate.format === "svg")) {
+        svgExerciseObservations.push(await loadSample(sample, false));
+      }
+      const svgLoadObservation = svgExerciseObservations.at(-1).observation;
       if (!svgLoadObservation.includes("records=4; source-materials=2")) {
         throw new Error(`svg-shared-source-material-witness-mismatch:${svgLoadObservation}`);
       }
-      const svgManifest = first.getManifest();
+      const svgManifest = viewer.getManifest();
       if (svgManifest.targets.length !== 4) {
         throw new Error(`svg-manifest-target-count:${svgManifest.targets.length}`);
       }
-      const svgResolvedTarget = first.resolveTarget(svgManifest.targets[0].id);
-      const svgCanvas = document.querySelector("#first canvas");
+      const svgResolvedTarget = viewer.resolveTarget(svgManifest.targets[0].id);
+      const svgCanvas = document.querySelector("#viewer canvas");
       const svgRect = svgCanvas.getBoundingClientRect();
       const svgCenter = svgResolvedTarget.bounds.min.map(
         (value, index) => (value + svgResolvedTarget.bounds.max[index]) * 0.5,
       );
-      const svgPick = first.pick({
+      const svgPick = viewer.pick({
         x: (svgCenter[0] + 1) * 0.5 * svgRect.width,
         y: (1 - svgCenter[1]) * 0.5 * svgRect.height,
       });
@@ -94,15 +154,15 @@
         throw new Error(`svg-pick-target-mismatch:${svgPick.target?.id}`);
       }
       const secondSvgTarget = svgManifest.targets[1];
-      const svgFirstTint = first.setTargetTint(svgResolvedTarget.id, "application", {
+      const svgFirstTint = viewer.setTargetTint(svgResolvedTarget.id, "application", {
         red: 0.95, green: 0.15, blue: 0.2,
       });
-      const svgSecondTint = first.setTargetTint(secondSvgTarget.id, "application", {
+      const svgSecondTint = viewer.setTargetTint(secondSvgTarget.id, "application", {
         red: 0.15, green: 0.8, blue: 0.3,
       });
-      first.setTargetEmphasis(svgResolvedTarget.id, "hotspot");
-      first.setTargetEmphasis(svgResolvedTarget.id, "selected");
-      const svgLayeredPresentation = first.observeTargetPresentation(svgResolvedTarget.id);
+      viewer.setTargetEmphasis(svgResolvedTarget.id, "hotspot");
+      viewer.setTargetEmphasis(svgResolvedTarget.id, "selected");
+      const svgLayeredPresentation = viewer.observeTargetPresentation(svgResolvedTarget.id);
       if (
         svgLayeredPresentation.resolved.emphasis !== "hotspot" ||
         !svgLayeredPresentation.activeLayers.includes("selection") ||
@@ -110,50 +170,50 @@
       ) {
         throw new Error("svg-layered-presentation-mismatch");
       }
-      first.clearTargetLayer(svgResolvedTarget.id, "selection");
-      const svgAfterSelectionClear = first.observeTargetPresentation(svgResolvedTarget.id);
+      viewer.clearTargetLayer(svgResolvedTarget.id, "selection");
+      const svgAfterSelectionClear = viewer.observeTargetPresentation(svgResolvedTarget.id);
       if (
         svgAfterSelectionClear.resolved.emphasis !== "hotspot" ||
         svgAfterSelectionClear.activeLayers.includes("selection")
       ) {
         throw new Error("svg-selection-clear-removed-hotspot");
       }
-      first.setTargetVisibility(secondSvgTarget.id, "application", false);
-      const svgHiddenPresentation = first.observeTargetPresentation(secondSvgTarget.id);
+      viewer.setTargetVisibility(secondSvgTarget.id, "application", false);
+      const svgHiddenPresentation = viewer.observeTargetPresentation(secondSvgTarget.id);
       if (svgHiddenPresentation.resolved.visible) {
         throw new Error("svg-target-visibility-override-not-applied");
       }
-      first.resetTargetPresentation(secondSvgTarget.id);
-      const svgResetPresentation = first.observeTargetPresentation(secondSvgTarget.id);
+      viewer.resetTargetPresentation(secondSvgTarget.id);
+      const svgResetPresentation = viewer.observeTargetPresentation(secondSvgTarget.id);
       if (!svgResetPresentation.resolved.visible || svgResetPresentation.activeLayers.length !== 0) {
         throw new Error("svg-target-reset-did-not-restore-source-presentation");
       }
       let opacityRejection = null;
       try {
-        first.setTargetOpacity(svgResolvedTarget.id, 0.5);
+        viewer.setTargetOpacity(svgResolvedTarget.id, 0.5);
         throw new Error("svg-opacity-unexpectedly-accepted");
       } catch (error) {
         opacityRejection = String(error);
         if (!opacityRejection.includes("asset-viewer-opacity-unavailable")) throw error;
       }
-      if (first.getManifest() !== svgManifest) {
+      if (viewer.getManifest() !== svgManifest) {
         throw new Error("svg-presentation-overrides-changed-manifest");
       }
-      const consoleOpened = first.openConsole();
-      const consoleFormats = first.executeConsoleCommand("FORMATS");
+      const consoleOpened = viewer.openConsole();
+      const consoleFormats = viewer.executeConsoleCommand("FORMATS");
       if (consoleFormats !== "svg\nglb") throw new Error("console-formats-mismatch");
-      const consoleItems = first.executeConsoleCommand("ITEMS");
+      const consoleItems = viewer.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
       }
-      first.executeConsoleCommand(`SELECT ${svgResolvedTarget.id}`);
-      const consoleItem = first.executeConsoleCommand(`ITEM ${svgResolvedTarget.id}`);
-      const consoleSelection = first.executeConsoleCommand("SELECTION");
+      viewer.executeConsoleCommand(`SELECT ${svgResolvedTarget.id}`);
+      const consoleItem = viewer.executeConsoleCommand(`ITEM ${svgResolvedTarget.id}`);
+      const consoleSelection = viewer.executeConsoleCommand("SELECTION");
       if (!consoleItem.includes(svgResolvedTarget.id) || !consoleSelection.includes(svgResolvedTarget.id)) {
         throw new Error("console-item-or-selection-mismatch");
       }
-      const consoleCamera = first.executeConsoleCommand("CAMERA");
-      const svgInitialCamera = first.observeCamera();
+      const consoleCamera = viewer.executeConsoleCommand("CAMERA");
+      const svgInitialCamera = viewer.observeCamera();
       if (
         !consoleCamera.includes('"mode": "2d"') ||
         svgInitialCamera.mode !== "2d" ||
@@ -161,13 +221,13 @@
       ) {
         throw new Error("svg-camera-observation-mismatch");
       }
-      const consoleInput = document.querySelector("#first .tokimu-asset-viewer-console-input");
+      const consoleInput = document.querySelector("#viewer .tokimu-asset-viewer-console-input");
       consoleInput.value = "STATUS";
       consoleInput.dispatchEvent(new KeyboardEvent("keydown", {
         key: "Enter", bubbles: true, cancelable: true,
       }));
-      for (let index = 0; index < 205; index += 1) first.executeConsoleCommand("HELP");
-      const consoleBounded = first.observe().console;
+      for (let index = 0; index < 205; index += 1) viewer.executeConsoleCommand("HELP");
+      const consoleBounded = viewer.observe().console;
       if (
         consoleBounded.lines > 200 || consoleBounded.characters > 32768 ||
         consoleBounded.history !== 64 || consoleBounded.truncations === 0
@@ -176,67 +236,76 @@
       }
       let unknownConsoleRejection = null;
       try {
-        first.executeConsoleCommand("SHELL echo nope");
+        viewer.executeConsoleCommand("SHELL echo nope");
         throw new Error("console-unknown-command-unexpectedly-accepted");
       } catch (error) {
         unknownConsoleRejection = String(error);
         if (!unknownConsoleRejection.includes("asset-viewer-console-command-unknown")) throw error;
       }
-      const consoleTranscript = first.getConsoleTranscript();
+      const consoleTranscript = viewer.getConsoleTranscript();
       if (!consoleTranscript.includes("console-command-unknown")) {
         throw new Error("console-rejection-not-retained-in-transcript");
       }
-      const consoleClosed = first.closeConsole();
-      const svgPanObservation = first.panView(0.1, -0.05);
-      const svgZoomObservation = first.zoomView(1.25);
-      const svgFitObservation = first.fitView();
-      if (first.getManifest() !== svgManifest) {
+      const consoleClosed = viewer.closeConsole();
+      const svgPanObservation = viewer.panView(0.1, -0.05);
+      const svgZoomObservation = viewer.zoomView(1.25);
+      const svgFitObservation = viewer.fitView();
+      if (viewer.getManifest() !== svgManifest) {
         throw new Error("svg-view-controls-changed-manifest");
       }
-      const svgToolbar = document.querySelector("#first .tokimu-asset-viewer-toolbar");
+      const svgToolbar = document.querySelector("#viewer .tokimu-asset-viewer-toolbar");
       const svgOrbitButton = [...svgToolbar.querySelectorAll("button")]
         .find((button) => button.textContent === "Orbit left");
       if (!svgOrbitButton.disabled) throw new Error("svg-orbit-toolbar-unexpectedly-enabled");
       svgToolbar.querySelector('button[aria-label="Zoom in"]').click();
-      const svgToolbarObservation = first.observe().view;
+      const svgToolbarObservation = viewer.observe().view;
       const arrowEvent = new KeyboardEvent("keydown", {
         key: "ArrowLeft", bubbles: true, cancelable: true,
       });
       svgCanvas.dispatchEvent(arrowEvent);
-      if (!arrowEvent.defaultPrevented || !first.observe().view.includes("operation=pan")) {
+      if (!arrowEvent.defaultPrevented || !viewer.observe().view.includes("operation=pan")) {
         throw new Error("svg-keyboard-pan-not-owned");
       }
-      const beforeReservedChord = first.observe().view;
+      const beforeReservedChord = viewer.observe().view;
       const reservedEvent = new KeyboardEvent("keydown", {
         key: "w", ctrlKey: true, bubbles: true, cancelable: true,
       });
       svgCanvas.dispatchEvent(reservedEvent);
-      if (reservedEvent.defaultPrevented || first.observe().view !== beforeReservedChord) {
+      if (reservedEvent.defaultPrevented || viewer.observe().view !== beforeReservedChord) {
         throw new Error("browser-reserved-ctrl-w-was-captured");
       }
-      first.fitView();
-      const boxResponse = await fetch("/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb");
-      if (!boxResponse.ok) throw new Error(`Box fixture request failed: ${boxResponse.status}`);
-      const loadObservation = await second.load({
-        fileName: "Box.glb",
-        format: "glb",
-        bytes: new Uint8Array(await boxResponse.arrayBuffer()),
-      });
-      const glbManifest = second.getManifest();
+      viewer.fitView();
+      const unavailableSampleObservations = [];
+      for (const sample of samples.filter((candidate) => ["cgm", "png", "fbx"].includes(candidate.format))) {
+        const previousContent = viewer.observe().content;
+        const result = await loadSample(sample, false);
+        if (result.status !== "not-viewable-yet" || viewer.observe().content !== previousContent) {
+          throw new Error(`${sample.label} did not preserve the displayed SVG after a viewability warning.`);
+        }
+        unavailableSampleObservations.push(result);
+      }
+      const glbExerciseObservations = [];
+      for (const sample of samples.filter(
+        (candidate) => candidate.format === "glb" && !candidate.path.includes("BoxTextured"),
+      )) {
+        glbExerciseObservations.push(await loadSample(sample, false));
+      }
+      const loadObservation = glbExerciseObservations.at(-1).observation;
+      const glbManifest = viewer.getManifest();
       if (glbManifest.targets.length !== 1) {
         throw new Error(`glb-manifest-target-count:${glbManifest.targets.length}`);
       }
-      const glbResolvedTarget = second.resolveTarget(glbManifest.targets[0].id);
-      const glbCanvas = document.querySelector("#second canvas");
+      const glbResolvedTarget = viewer.resolveTarget(glbManifest.targets[0].id);
+      const glbCanvas = document.querySelector("#viewer canvas");
       const glbRect = glbCanvas.getBoundingClientRect();
-      const glbPick = second.pick({ x: glbRect.width * 0.5, y: glbRect.height * 0.5 });
+      const glbPick = viewer.pick({ x: glbRect.width * 0.5, y: glbRect.height * 0.5 });
       if (glbPick.target?.id !== glbResolvedTarget.id) {
         throw new Error(`glb-pick-target-mismatch:${glbPick.target?.id}`);
       }
-      const glbOrbitObservation = second.orbitView(0.2, -0.1);
-      const glbPanObservation = second.panView(0.05, -0.03);
-      const glbZoomObservation = second.zoomView(1.2);
-      const glbChangedCamera = second.observeCamera();
+      const glbOrbitObservation = viewer.orbitView(0.2, -0.1);
+      const glbPanObservation = viewer.panView(0.05, -0.03);
+      const glbZoomObservation = viewer.zoomView(1.2);
+      const glbChangedCamera = viewer.observeCamera();
       if (
         glbChangedCamera.mode !== "3d" ||
         glbChangedCamera.contentRevision !== glbManifest.contentRevision ||
@@ -246,24 +315,24 @@
       ) {
         throw new Error("glb-camera-observation-mismatch");
       }
-      const glbResetObservation = second.resetView();
-      const glbResetCamera = second.observeCamera();
+      const glbResetObservation = viewer.resetView();
+      const glbResetCamera = viewer.observeCamera();
       if (glbResetCamera.yaw === glbChangedCamera.yaw) {
         throw new Error("glb-camera-reset-not-observed");
       }
-      if (second.getManifest() !== glbManifest) {
+      if (viewer.getManifest() !== glbManifest) {
         throw new Error("glb-view-controls-changed-manifest");
       }
-      const glbOrbitButton = [...document.querySelectorAll("#second .tokimu-asset-viewer-toolbar button")]
+      const glbOrbitButton = [...document.querySelectorAll("#viewer .tokimu-asset-viewer-toolbar button")]
         .find((button) => button.textContent === "Orbit left");
       if (glbOrbitButton.disabled) throw new Error("glb-orbit-toolbar-unexpectedly-disabled");
-      let foreignTargetRejection = null;
+      let retiredSvgTargetRejection = null;
       try {
-        first.resolveTarget(glbManifest.targets[0].id);
-        throw new Error("foreign-target-unexpectedly-resolved");
+        viewer.resolveTarget(svgResolvedTarget.id);
+        throw new Error("retired-svg-target-unexpectedly-resolved");
       } catch (error) {
-        foreignTargetRejection = String(error);
-        if (!foreignTargetRejection.includes("asset-viewer-target-foreign-session")) throw error;
+        retiredSvgTargetRejection = String(error);
+        if (!retiredSvgTargetRejection.includes("asset-viewer-target-stale-revision")) throw error;
       }
       const boxBytes = new Uint8Array(await (await fetch(
         "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Box/glTF-Binary/Box.glb",
@@ -271,11 +340,11 @@
       const pressureFailures = [];
       for (let index = 0; index < 27; index += 1) {
         const shouldFail = index % 6 === 0;
-        const priorContent = second.observe().content;
-        const priorManifest = second.getManifest();
+        const priorContent = viewer.observe().content;
+        const priorManifest = viewer.getManifest();
         const priorTargetId = priorManifest.targets[0]?.id ?? null;
         try {
-          await second.load({
+          await viewer.load({
             fileName: `pressure-${index}.glb`,
             format: "glb",
             bytes: shouldFail ? new Uint8Array([0xff]) : boxBytes,
@@ -283,37 +352,37 @@
           if (shouldFail) throw new Error(`pressure-${index}-unexpectedly-succeeded`);
         } catch (error) {
           if (!shouldFail) throw error;
-          if (second.observe().content !== priorContent) {
+          if (viewer.observe().content !== priorContent) {
             throw new Error(`pressure-${index}-changed-last-known-good`);
           }
-          if (second.getManifest() !== priorManifest) {
+          if (viewer.getManifest() !== priorManifest) {
             throw new Error(`pressure-${index}-changed-last-known-good-manifest`);
           }
           pressureFailures.push(String(error));
         }
         if (!shouldFail && priorTargetId !== null) {
           try {
-            second.resolveTarget(priorTargetId);
+            viewer.resolveTarget(priorTargetId);
             throw new Error(`pressure-${index}-retired-target-resolved`);
           } catch (error) {
             if (!String(error).includes("asset-viewer-target-stale-revision")) throw error;
           }
         }
-        if (index === 8 || index === 17) await second.unload();
+        if (index === 8 || index === 17) await viewer.unload();
       }
-      const pressureObservation = second.observe();
+      const pressureObservation = viewer.observe();
       const texturedBoxResponse = await fetch(
         "/third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/BoxTextured/glTF-Binary/BoxTextured.glb",
       );
       if (!texturedBoxResponse.ok) {
         throw new Error(`BoxTextured fixture request failed: ${texturedBoxResponse.status}`);
       }
-      const partialLoadObservation = await second.load({
+      const partialLoadObservation = await viewer.load({
         fileName: "BoxTextured.glb",
         format: "glb",
         bytes: new Uint8Array(await texturedBoxResponse.arrayBuffer()),
       });
-      const partialManifest = second.getManifest();
+      const partialManifest = viewer.getManifest();
       if (
         partialManifest.presentationStatus !== "partial" ||
         partialManifest.warnings.length !== 1 ||
@@ -322,31 +391,36 @@
       ) {
         throw new Error("glb-partial-material-warning-contract-mismatch");
       }
-      const partialWarningPanel = document.querySelector("#second .tokimu-asset-viewer-warning");
+      const partialWarningPanel = document.querySelector("#viewer .tokimu-asset-viewer-warning");
       if (
         partialWarningPanel === null ||
         partialWarningPanel.hidden ||
         partialWarningPanel.dataset.tokimuAssetViewerPresentationStatus !== "partial" ||
-        !partialWarningPanel.textContent.includes("referenced GLB material")
+        !partialWarningPanel.textContent.includes("cannot show the file's material or texture appearance yet")
       ) {
         throw new Error("glb-partial-visible-warning-mismatch");
       }
-      second.openConsole();
-      const partialDiagnostics = second.executeConsoleCommand("DIAGNOSTICS preparation");
+      viewer.openConsole();
+      const partialDiagnostics = viewer.executeConsoleCommand("DIAGNOSTICS preparation");
       if (
         !partialDiagnostics.includes("preparation-adapter") ||
         !partialDiagnostics.includes("glb-material-presentation-deferred")
       ) {
         throw new Error("console-attributed-preparation-diagnostic-mismatch");
       }
-      second.closeConsole();
+      viewer.closeConsole();
       disposalProbe.dispose();
       const disposalProbeDisposed = disposalProbe.observe();
+      sampleSelect.value = "5";
+      sampleStatus.textContent = "Showing GLB — textured box. Some material or texture details are not available yet.";
+      loadSampleButton.disabled = false;
       report.textContent = JSON.stringify({
         status: "complete",
-        authority: "mvp2-live-browser-manifest-picking-view-presentation-and-logical-replacement-pressure",
-        firstObservation,
-        secondObservation,
+        authority: "mvp3-single-viewer-multi-format-sample-and-logical-replacement-pressure",
+        initialObservation,
+        svgExerciseObservations,
+        unavailableSampleObservations,
+        glbExerciseObservations,
         svgLoadObservation,
         svgManifest,
         svgResolvedTarget,
@@ -383,7 +457,7 @@
         glbChangedCamera,
         glbResetObservation,
         glbResetCamera,
-        foreignTargetRejection,
+        retiredSvgTargetRejection,
         pressureObservation,
         pressureFailureCount: pressureFailures.length,
         partialLoadObservation,
@@ -392,11 +466,10 @@
         partialDiagnostics,
         disposalProbeDisposed,
         disposalProbeCanvasCountAfterDispose: document.querySelector("#disposal-probe").querySelectorAll("canvas").length,
-        firstCanvasCount: document.querySelector("#first").querySelectorAll("canvas").length,
-        secondCanvasCount: document.querySelector("#second").querySelectorAll("canvas").length,
+        viewerCanvasCount: document.querySelector("#viewer").querySelectorAll("canvas").length,
       }, null, 2);
       document.documentElement.dataset.state = "complete";
-      window.__tokimuAssetViewerMvp1 = { first, second, disposalProbe };
+      window.__tokimuAssetViewerMvp1 = { viewer, disposalProbe, samples, loadSample };
     } catch (error) {
       report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
       document.documentElement.dataset.state = "failed";
