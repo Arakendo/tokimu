@@ -33,6 +33,9 @@ These are product-adapter bounds, not general Tokimu console semantics.
   and transcript operations; and
 - Edge/WebGPU run `32444-1788031087062537100` completed through the external
   terminal observer with reason `asset-viewer-mvp3-live-bounded-console-witness`.
+- package-only Edge/WebGPU run `38092-1788031592900471900` completed through
+  the external terminal observer with reason
+  `asset-viewer-package-non-root-host-with-bounded-console`.
 
 The live witness opened the console, compared `ITEMS` with all four SVG
 manifest targets, resolved `ITEM` and `SELECTION`, selected through the ordinary
@@ -46,9 +49,17 @@ middle-drag orbit, and Shift+middle-drag 3D pan. Ctrl, Meta, and Alt modified
 wheel/drag gestures remain browser-owned. Pointer release after middle-drag
 does not invoke picking.
 
+The package-only witness restored a uniquely versioned local NuGet candidate,
+published a consumer with no product project reference, served it below
+`/tokimu-asset-viewer/`, and exercised the NuGet-provided Blazor component API.
+The component opened the console, executed `HELP` and `STATUS`, and read the
+resulting transcript before terminal success. The consumer declares
+console-only logging; it does not require authority to write the Windows Event
+Log.
+
 ## Remaining Gate
 
 Exact camera-state reporting, target-specific fit, interop/host diagnostic
-injection, richer diagnostic source integration, and package-consumer live
-confirmation remain open. Unsupported parts reject rather than fabricating
-observations. No stable general console abstraction is admitted by this slice.
+injection, and richer diagnostic source integration remain open. Unsupported
+parts reject rather than fabricating observations. No stable general console
+abstraction is admitted by this slice.

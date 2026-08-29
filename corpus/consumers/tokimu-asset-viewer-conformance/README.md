@@ -16,8 +16,10 @@ Run `serve-package-consumer.ps1` to host the restored package at
 `/tokimu-asset-viewer/`. The page emits ADR-0017-compatible heartbeat and
 terminal records when launched through `hello-browser-terminal-observer`.
 Package JS/WASM resolution, the cyan diagnostic triangle, and external terminal
-closure have passed in Edge; broader viewer features remain governed by the
-product plan.
+closure have passed in Edge. The current package-only gate additionally opens
+the bounded console, executes `HELP` and `STATUS`, and reads its transcript
+through the NuGet-provided C# component API before reporting terminal success;
+broader viewer features remain governed by the product plan.
 
 The host also prints the package's explicit MVP 1 capability record. Press and
 release the pointer over the canvas, then choose **Refresh observation** to

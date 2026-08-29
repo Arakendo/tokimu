@@ -14,7 +14,7 @@ function emit(event, detail = "") {
     subjectId,
     sequence,
     event,
-    operation: "asset-viewer-package-non-root-host",
+    operation: "asset-viewer-package-non-root-host-with-bounded-console",
     detail: String(detail).slice(0, 4096),
   });
   void fetch(endpoint, {

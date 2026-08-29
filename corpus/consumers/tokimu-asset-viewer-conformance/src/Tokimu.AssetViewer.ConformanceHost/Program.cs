@@ -1,6 +1,8 @@
 using Tokimu.AssetViewer.ConformanceHost.Components;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Logging.ClearProviders();
+builder.Logging.AddSimpleConsole(options => options.SingleLine = true);
 builder.WebHost.UseStaticWebAssets();
 builder.Services
     .AddRazorComponents()
