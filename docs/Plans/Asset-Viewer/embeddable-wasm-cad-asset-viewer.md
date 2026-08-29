@@ -938,6 +938,9 @@ open, but it must not be described as proving cross-format replacement.
       (`34524-1788038273811847600`). The mixed-format plus 27-replacement run
       completed as `42640-1788038014490105500` after bounding visible evidence
       output and adding task boundaries between replacement presentations.
+- [x] CGM format-specific controls, DPI-aware resize, malformed and decoder-
+      oversized last-known-good preservation, unload/reload, and disposal
+      completed in terminal-observed run `48192-1788039759216693700`.
 - [ ] One isolated `COLVAL01` attempt ended as unresolved heartbeat loss
       (`48184-1788038159531327100`) before an identical retry completed. Keep
       this intermittent browser observation open and unassigned under ADR-0017;

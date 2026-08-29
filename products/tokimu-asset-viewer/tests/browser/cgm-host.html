@@ -56,7 +56,9 @@
     const report = document.querySelector("#report");
     const status = document.querySelector("#status");
     try {
-      const requested = Number(new URLSearchParams(window.location.search).get("fixture") ?? "0");
+      const parameters = new URLSearchParams(window.location.search);
+      const requested = Number(parameters.get("fixture") ?? "0");
+      const exerciseLifecycle = parameters.get("lifecycle") === "1";
       if (!Number.isInteger(requested) || requested < 0 || requested >= fixtures.length) {
         throw new Error(`CGM fixture index must be between 0 and ${fixtures.length - 1}.`);
       }
@@ -110,9 +112,151 @@
       ) {
         throw new Error("CGM console status did not match the presentation manifest.");
       }
+      let lifecycle = null;
+      if (exerciseLifecycle) {
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `lifecycle:${fixture.label}:controls`,
+        }));
+        const manifestBeforeControls = viewer.getManifest();
+        const pan = viewer.panView(0.1, -0.05);
+        const zoom = viewer.zoomView(1.2);
+        const fit = viewer.fitView();
+        const reset = viewer.resetView();
+        if (viewer.getManifest() !== manifestBeforeControls) {
+          throw new Error("CGM view controls changed the committed manifest.");
+        }
+
+        const host = document.querySelector("#viewer");
+        const canvas = host.querySelector("canvas");
+        const initialCanvas = { width: canvas.width, height: canvas.height };
+        host.style.width = "640px";
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const resizedCanvas = { width: canvas.width, height: canvas.height };
+        const expectedWidth = Math.max(1, Math.round(host.clientWidth * devicePixelRatio));
+        const expectedHeight = Math.max(1, Math.round(host.clientHeight * devicePixelRatio));
+        if (
+          resizedCanvas.width === initialCanvas.width ||
+          resizedCanvas.width !== expectedWidth ||
+          resizedCanvas.height !== expectedHeight ||
+          viewer.getManifest() !== manifestBeforeControls
+        ) {
+          throw new Error("CGM resize/DPI handling changed content or did not resize the backing surface.");
+        }
+
+        let malformedRejection = null;
+        const contentBeforeMalformed = viewer.observe().content;
+        try {
+          await viewer.load({
+            fileName: fixture.path.split("/").at(-1),
+            format: "cgm",
+            bytes: new Uint8Array([0xff]),
+          });
+          throw new Error("Malformed CGM unexpectedly loaded.");
+        } catch (error) {
+          malformedRejection = String(error);
+          if (!malformedRejection.includes("asset-viewer-cgm-decode")) throw error;
+        }
+        if (
+          viewer.getManifest() !== manifestBeforeControls ||
+          viewer.observe().content !== contentBeforeMalformed
+        ) {
+          throw new Error("Malformed CGM changed the last-known-good presentation.");
+        }
+
+        let oversizedRejection = null;
+        try {
+          const oversizedBytes = new Uint8Array((16 * 1024 * 1024) + 1);
+          await viewer.load({
+            fileName: fixture.path.split("/").at(-1),
+            format: "cgm",
+            bytes: oversizedBytes,
+          });
+          throw new Error("Oversized CGM unexpectedly loaded.");
+        } catch (error) {
+          oversizedRejection = String(error);
+          if (
+            !oversizedRejection.includes("asset-viewer-cgm-decode") ||
+            !oversizedRejection.includes("exceeding the limit")
+          ) {
+            throw error;
+          }
+        }
+        if (
+          viewer.getManifest() !== manifestBeforeControls ||
+          viewer.observe().content !== contentBeforeMalformed
+        ) {
+          throw new Error("Oversized CGM changed the last-known-good presentation.");
+        }
+
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `lifecycle:${fixture.label}:unload-reload`,
+        }));
+        const unload = await viewer.unload();
+        const unloadedManifest = viewer.getManifest();
+        if (
+          unloadedManifest.source !== null ||
+          unloadedManifest.presentationStatus !== "unavailable" ||
+          unloadedManifest.targets.length !== 0 ||
+          viewer.observe().content !== null
+        ) {
+          throw new Error("CGM unload did not commit an empty presentation.");
+        }
+        const reload = await viewer.load({
+          fileName: fixture.path.split("/").at(-1),
+          format: "cgm",
+          bytes,
+        });
+        const reloadedManifest = viewer.getManifest();
+        if (
+          reloadedManifest.presentationStatus !== manifest.presentationStatus ||
+          reloadedManifest.targets.length !== manifest.targets.length ||
+          reloadedManifest.contentRevision <= unloadedManifest.contentRevision
+        ) {
+          throw new Error("CGM reload did not commit the expected successor presentation.");
+        }
+        const beforeDispose = viewer.observe();
+        viewer.dispose();
+        const afterDispose = viewer.observe();
+        if (
+          afterDispose.state !== "disposed" ||
+          host.querySelectorAll("canvas").length !== 0
+        ) {
+          throw new Error("CGM viewer disposal did not release its owned canvas.");
+        }
+        lifecycle = {
+          pan,
+          zoom,
+          fit,
+          reset,
+          initialCanvas,
+          resizedCanvas,
+          devicePixelRatio,
+          malformedRejection,
+          oversizedRejection,
+          unload,
+          unloaded: {
+            contentRevision: unloadedManifest.contentRevision,
+            presentationStatus: unloadedManifest.presentationStatus,
+            targets: unloadedManifest.targets.length,
+          },
+          reload,
+          reloaded: {
+            contentRevision: reloadedManifest.contentRevision,
+            presentationStatus: reloadedManifest.presentationStatus,
+            targets: reloadedManifest.targets.length,
+          },
+          lifecycleBeforeDispose: beforeDispose.lifecycle,
+          stateAfterDispose: afterDispose.state,
+          canvasCountAfterDispose: host.querySelectorAll("canvas").length,
+        };
+      }
       status.textContent = fixture.warnings === 0
-        ? `Showing CGM — ${fixture.label}.`
-        : `Showing CGM — ${fixture.label}, with omitted source details reported below the image.`;
+        ? exerciseLifecycle
+          ? `CGM lifecycle completed — ${fixture.label}.`
+          : `Showing CGM — ${fixture.label}.`
+        : exerciseLifecycle
+          ? `CGM partial-presentation lifecycle completed — ${fixture.label}.`
+          : `Showing CGM — ${fixture.label}, with omitted source details reported below the image.`;
       report.textContent = JSON.stringify({
         status: "complete",
         authority: "ar-0034-isolated-bounded-cgm-fill-browser-presentation",
@@ -127,6 +271,7 @@
         },
         camera,
         session: viewer.observe(),
+        lifecycle,
       }, null, 2);
       document.documentElement.dataset.state = "complete";
     } catch (error) {

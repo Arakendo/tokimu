@@ -38,10 +38,23 @@ The following Edge runs were observed outside the page and classified as
 - `COLTAB01`: `34524-1788038273811847600`
 - single-viewer SVG/CGM/FBX-warning/GLB sequence plus 27 logical replacements:
   `42640-1788038014490105500`
+- `COLVAL01` controls/resize/malformed/oversized/unload/reload/disposal lifecycle:
+  `48192-1788039759216693700`
 
 The mixed run retained the exact complete/partial status and warning codes for
 all three CGM files while also exercising last-known-good replacement behavior.
 Its physical GPU reclamation behavior remains unobserved.
+
+The lifecycle run keeps the accepted partial result authoritative while it:
+
+- applies pan, zoom, fit, and reset without changing the manifest;
+- resizes the CSS host and verifies the canvas backing size against the current
+  device-pixel ratio;
+- rejects malformed bytes and a 16 MiB-plus-one-byte source at the CGM decoder
+  boundary without changing the last-known-good content or manifest;
+- commits an empty resource set on unload, then reloads the same source into a
+  newer content revision; and
+- disposes the session and removes its owned canvas.
 
 One isolated `COLVAL01` attempt, `48184-1788038159531327100`, stopped
 heartbeating while Edge remained live and was classified as an unresolved

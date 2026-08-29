@@ -518,6 +518,11 @@ test("partial manifest warnings remain visibly attributed until unload", async (
               stage: "preparation",
               targetId: manifest.targets[0].id,
               message: "test presentation meaning is deferred",
+            }, {
+              code: "test-deferred",
+              stage: "preparation",
+              targetId: manifest.targets[0].id,
+              message: "test presentation meaning is deferred",
             }];
           }
           return JSON.stringify(manifest);
@@ -532,6 +537,10 @@ test("partial manifest warnings remain visibly attributed until unload", async (
   await session.load({ fileName: "fixture.svg", format: "svg", bytes: new Uint8Array([1]) });
   assert.equal(warningPanel.hidden, false);
   assert.match(warningPanel.textContent, /test presentation meaning is deferred/);
+  assert.equal(
+    warningPanel.textContent.match(/test presentation meaning is deferred/g)?.length,
+    1,
+  );
   assert.equal(
     warningPanel.getAttribute("data-tokimu-asset-viewer-presentation-status"),
     "partial",
