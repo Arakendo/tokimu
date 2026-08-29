@@ -27,6 +27,7 @@ public sealed record AssetViewerSessionObservation(
 /// </summary>
 public sealed record AssetViewerCapabilityObservation(
     [property: JsonPropertyName("formats")] IReadOnlyList<string> Formats,
+    [property: JsonPropertyName("formatProfiles")] IReadOnlyDictionary<string, AssetViewerFormatCapabilityObservation> FormatProfiles,
     [property: JsonPropertyName("load")] bool Load,
     [property: JsonPropertyName("replace")] bool Replace,
     [property: JsonPropertyName("unload")] bool Unload,
@@ -42,6 +43,22 @@ public sealed record AssetViewerCapabilityObservation(
     [property: JsonPropertyName("opacity")] bool Opacity,
     [property: JsonPropertyName("pngCapture")] bool PngCapture,
     [property: JsonPropertyName("console")] bool Console);
+
+/// <summary>
+/// Provisional capability report for one enabled source format. Coverage is
+/// intentionally limited to selected files rather than claiming full format
+/// support.
+/// </summary>
+public sealed record AssetViewerFormatCapabilityObservation(
+    [property: JsonPropertyName("coverage")] string Coverage,
+    [property: JsonPropertyName("preview")] bool Preview,
+    [property: JsonPropertyName("presentationStatuses")] IReadOnlyList<string> PresentationStatuses,
+    [property: JsonPropertyName("itemManifest")] bool ItemManifest,
+    [property: JsonPropertyName("inspectItems")] bool InspectItems,
+    [property: JsonPropertyName("picking")] bool Picking,
+    [property: JsonPropertyName("appearanceOverrides")] bool AppearanceOverrides,
+    [property: JsonPropertyName("controls")] IReadOnlyList<string> Controls,
+    [property: JsonPropertyName("pngCapture")] bool PngCapture);
 
 /// <summary>
 /// Logical session-boundary accounting. These counts do not claim physical GPU

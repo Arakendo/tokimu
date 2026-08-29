@@ -58,8 +58,20 @@
     {
         var capabilities = observation.Capabilities;
         var input = observation.Input;
+        var formatProfiles = string.Join(
+            "; ",
+            capabilities.Formats.Select(format =>
+            {
+                var profile = capabilities.FormatProfiles[format];
+                return $"{format}:coverage={profile.Coverage},preview={profile.Preview}," +
+                    $"statuses={string.Join('/', profile.PresentationStatuses)}," +
+                    $"items={profile.ItemManifest},inspect={profile.InspectItems},picking={profile.Picking}," +
+                    $"overrides={profile.AppearanceOverrides},controls={string.Join('/', profile.Controls)}," +
+                    $"png={profile.PngCapture}";
+            }));
         return $"ready; protocol={observation.ProtocolVersion}; state={observation.State}\n" +
             $"formats=[{string.Join(',', capabilities.Formats)}]\n" +
+            $"format-profiles=[{formatProfiles}]\n" +
             $"load={capabilities.Load}; replace={capabilities.Replace}; unload={capabilities.Unload}; " +
             $"resize-dpi={capabilities.ResizeDpi}; canvas-focus-pointer-capture={capabilities.CanvasFocusPointerCapture}\n" +
             $"manifest={capabilities.Manifest}; target-ids={capabilities.TargetIds}; picking={capabilities.Picking}; " +

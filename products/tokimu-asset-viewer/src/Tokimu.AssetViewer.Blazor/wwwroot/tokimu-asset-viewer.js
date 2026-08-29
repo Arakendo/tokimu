@@ -1,8 +1,68 @@
 const protocolVersion = "tokimu-asset-viewer-mvp1-v1";
 const sessionsByHost = new WeakMap();
 let nextSessionScope = 1;
+const twoDimensionalControls = Object.freeze(["pan", "zoom", "fit", "reset"]);
+const threeDimensionalControls = Object.freeze(["orbit", "pan", "zoom", "fit", "reset"]);
+const formatCapabilities = Object.freeze({
+  svg: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["complete"]),
+    itemManifest: true,
+    inspectItems: true,
+    picking: true,
+    appearanceOverrides: true,
+    controls: twoDimensionalControls,
+    pngCapture: false,
+  }),
+  glb: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["complete", "partial"]),
+    itemManifest: true,
+    inspectItems: true,
+    picking: true,
+    appearanceOverrides: true,
+    controls: threeDimensionalControls,
+    pngCapture: false,
+  }),
+  png: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["complete"]),
+    itemManifest: false,
+    inspectItems: false,
+    picking: false,
+    appearanceOverrides: false,
+    controls: twoDimensionalControls,
+    pngCapture: false,
+  }),
+  cgm: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["complete", "partial"]),
+    itemManifest: true,
+    inspectItems: true,
+    picking: true,
+    appearanceOverrides: true,
+    controls: twoDimensionalControls,
+    pngCapture: false,
+  }),
+  fbx: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["partial"]),
+    itemManifest: true,
+    inspectItems: true,
+    picking: true,
+    appearanceOverrides: true,
+    controls: threeDimensionalControls,
+    pngCapture: false,
+  }),
+});
 const mvp1Capabilities = Object.freeze({
   formats: Object.freeze(["svg", "glb", "png", "cgm", "fbx"]),
+  formatProfiles: formatCapabilities,
   load: true,
   replace: true,
   unload: true,

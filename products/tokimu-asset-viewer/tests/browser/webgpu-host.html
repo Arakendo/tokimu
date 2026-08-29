@@ -85,7 +85,15 @@
         !initialObservation.capabilities.presentationOverrides ||
         initialObservation.capabilities.opacity ||
         initialObservation.capabilities.pngCapture ||
-        !initialObservation.capabilities.console
+        !initialObservation.capabilities.console ||
+        !initialObservation.capabilities.formatProfiles.png.preview ||
+        initialObservation.capabilities.formatProfiles.png.itemManifest ||
+        initialObservation.capabilities.formatProfiles.png.inspectItems ||
+        initialObservation.capabilities.formatProfiles.png.picking ||
+        initialObservation.capabilities.formatProfiles.png.appearanceOverrides ||
+        !initialObservation.capabilities.formatProfiles.fbx.controls.includes("orbit") ||
+        initialObservation.capabilities.formatProfiles.fbx.presentationStatuses.join(",") !== "partial" ||
+        initialObservation.capabilities.formatProfiles.cgm.presentationStatuses.join(",") !== "complete,partial"
       ) {
         throw new Error("mvp1-capability-observation-mismatch");
       }

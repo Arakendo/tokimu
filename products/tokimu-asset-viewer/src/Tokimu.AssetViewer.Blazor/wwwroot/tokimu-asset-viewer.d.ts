@@ -19,6 +19,17 @@ export type AssetViewerSessionObservation = Readonly<{
   console: Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
   capabilities: Readonly<{
     formats: readonly ["svg", "glb", "png", "cgm", "fbx"];
+    formatProfiles: Readonly<Record<"svg" | "glb" | "png" | "cgm" | "fbx", Readonly<{
+      coverage: "selected-files";
+      preview: true;
+      presentationStatuses: readonly ("complete" | "partial")[];
+      itemManifest: boolean;
+      inspectItems: boolean;
+      picking: boolean;
+      appearanceOverrides: boolean;
+      controls: readonly ("orbit" | "pan" | "zoom" | "fit" | "reset")[];
+      pngCapture: false;
+    }>>>;
     load: true;
     replace: true;
     unload: true;

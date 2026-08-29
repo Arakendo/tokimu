@@ -882,7 +882,7 @@ open, but it must not be described as proving cross-format replacement.
 
 ### Acceptance criteria
 
-- [ ] Every enabled format names its inspect/preview/manifest/override/capture
+- [x] Every enabled format names its inspect/preview/manifest/override/capture
       capabilities independently.
 - [x] The sample exposes one viewport and several selectable SVG, GLB, PNG,
       CGM, and FBX witnesses; it does not imply that a placeholder or diagnostic
@@ -965,6 +965,14 @@ open, but it must not be described as proving cross-format replacement.
       (`48184-1788038159531327100`) before an identical retry completed. Keep
       this intermittent browser observation open and unassigned under ADR-0017;
       it does not invalidate the successful run or establish a physical cause.
+- [x] The provisional TypeScript and C# session observations now expose a
+      `selected-files` capability profile for each enabled format. PNG
+      explicitly reports no item manifest, picking, appearance overrides, or
+      capture; 2D and 3D control sets and complete/partial result sets are
+      format-specific. Clean-package compilation and terminal-observed browser
+      runs `43992-1788041666996268600` and `48684-1788041848936407600`
+      passed, with the latter covering the final preview/inspect fields. See
+      `Evidence/mvp-7-format-capabilities.md`.
 
 ## MVP 8: Hardening, Admission, And Release Decision
 
