@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Reopened -- bounded thumbnail sizing under review |
+| Status | Closed -- Accepted provisional maximum-bounds package extension; no ADR |
 | Opened | 2026-08-29 |
 | Last reviewed | 2026-08-29 |
 | Scope | Asset Viewer browser adapter / capture transaction |
@@ -160,27 +160,42 @@ No browser canvas, Blob, or JavaScript promise may enter Tokimu engine crates.
 19. The experiment uses browser 2D-canvas default resampling. It establishes
     operational suitability for thumbnail bounds, not a cross-browser filter
     or pixel-identity guarantee.
+20. The first package implementation tried to draw the live WebGPU canvas
+    directly into a smaller 2D canvas. Edge run `49460-1788047333572567100`
+    completed but decoded both thumbnails with alpha range 0-0 and identical
+    1,280-byte output. The result correctly falsified that implementation
+    mechanism; it did not satisfy the admitted presentation claim.
+21. The corrected package first encodes the committed viewport, then decodes
+    and downsamples that snapshot. Edge run `45788-1788047433869396600`
+    completed externally: SVG and GLB both produced `320x115` output from
+    `998x360` sources with alpha range 255-255, at 2,034 and 2,433 bytes. The
+    partial GLB warning remained attached and the live canvas did not change.
+22. Clean NuGet-only Blazor consumer run `32168-1788047679883547200`
+    completed externally after C# supplied `AssetViewerPngCaptureOptions` with
+    `320x200` maxima and validated bounded SVG and partial GLB results. The
+    consumer has no product project reference.
 
 ## Disposition
 
 Accepted as a provisional Asset Viewer product/browser-adapter transaction.
-`capturePng()` may encode only the current committed viewport at its existing
-canvas backing dimensions and must return bounded bytes plus revision, camera,
+`capturePng()` may encode the current committed viewport at its existing canvas
+backing dimensions or accept optional `maxWidth` and/or `maxHeight` bounds. A
+bound fits the encoded result within the supplied axis while preserving aspect
+ratio and only downscaling. It never implies an exact dimension. Capture must
+return bounded bytes plus source/output dimensions, revision, camera,
 completeness, and warning observations. No ADR is required because no renderer
-or engine contract changes. Requested sizing, transparent-background policy,
-cancellation, server/headless generation, renderer readback, and compatibility
-stability remain unadmitted.
-
-Cycle 4 reopens only requested thumbnail sizing. The accepted fixed-current-
-viewport transaction remains binding while an aspect-preserving, downscale-
-only maximum-bounds experiment is evaluated. Exact-size stretch, crop,
-letterbox/background policy, live resize, dedicated re-render, and upscaling
+or engine contract changes. Exact-size stretch, crop, letterbox/padding,
+background policy, live resize, dedicated re-render, upscaling, cancellation,
+server/headless generation, renderer readback, and compatibility stability
 remain unadmitted.
 
 ## Consequences
 
-- The experiment may call browser canvas encoding directly from the witness.
-- It must not add `capturePng` to the package session yet.
+- The package may encode the current canvas directly for unscaled capture. A
+  downscale must derive from that committed encoded snapshot rather than draw
+  the live WebGPU canvas directly into a 2D canvas.
+- One supplied maximum constrains only that axis; two supplied maxima fit
+  within both. Larger maxima leave the current dimensions unchanged.
 - Any transparent-output, stale-frame, or browser/provider inconsistency is an
   architectural finding, not permission to silently composite or re-render.
 - Physical GPU completion and reclamation remain unobserved unless a provider
@@ -200,7 +215,7 @@ remain unadmitted.
 - [x] Admit the narrow Blob and C# bounded-byte package transports.
 - [x] Test aspect-preserving downscale-only `maxWidth`/`maxHeight` output for
       complete 2D and partial 3D captures without changing the live canvas.
-- [ ] Decide whether maximum bounds are sufficient for the thumbnail-grid
+- [x] Decide whether maximum bounds are sufficient for the thumbnail-grid
       consumer or whether exact-size output needs a separate policy review.
 
 ## Reopening Triggers
@@ -254,14 +269,18 @@ remain unadmitted.
 ### Cycle 4 -- 2026-08-29
 
 - Status entering review: Closed -- Accepted product-local transaction
-- New evidence: consumer pressure for requested thumbnail dimensions and live
-  Edge/WebGPU run `39364-1788046522929002600` for complete SVG and partial GLB.
+- New evidence: consumer pressure for requested thumbnail dimensions; live
+  Edge/WebGPU experiment `39364-1788046522929002600`; corrected package run
+  `45788-1788047433869396600`; and clean NuGet-only C# consumer run
+  `32168-1788047679883547200` for complete SVG and partial GLB.
 - Participants or reviewers: project maintainer and implementation agent.
 - Findings: exact dimensions conflate scaling, crop, background, and live-view
   mutation. Maximum aspect-preserving bounds are the narrowest separable
   hypothesis and passed without live-surface mutation.
-- Disposition: Under Review for provisional maximum-bounds package admission.
-- Resulting ADR or documentation change: pending.
+- Disposition: Closed -- Accepted as a provisional maximum-bounds package
+  extension; no ADR. Exact-size output remains a separate reopening trigger.
+- Resulting ADR or documentation change: Asset Viewer package API, TypeScript
+  declarations, C# wrapper, tests, and MVP 4 evidence updated.
 
 ## References
 

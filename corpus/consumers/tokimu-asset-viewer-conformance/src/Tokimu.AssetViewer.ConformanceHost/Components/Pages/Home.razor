@@ -40,27 +40,34 @@
                 "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48' viewBox='0 0 64 48'>" +
                 "<rect x='8' y='8' width='48' height='32' fill='#39b9d5'/></svg>");
             await _viewer.LoadSvgAsync("package-capture.svg", svgBytes);
-            var capture = await _viewer.CapturePngAsync();
+            var thumbnailBounds = new AssetViewerPngCaptureOptions(MaxWidth: 320, MaxHeight: 200);
+            var capture = await _viewer.CapturePngAsync(thumbnailBounds);
             if (capture.Bytes.Length < 8 ||
                 !capture.Bytes.AsSpan(0, 8).SequenceEqual(
                     new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }) ||
                 capture.Observation.ContentRevision <= 0 ||
                 capture.Observation.PresentationStatus != "complete" ||
                 capture.Observation.EncodedBytes != capture.Bytes.Length ||
-                capture.Observation.MediaType != "image/png")
+                capture.Observation.MediaType != "image/png" ||
+                capture.Observation.Width > 320 || capture.Observation.Height > 200 ||
+                capture.Observation.Width > capture.Observation.SourceWidth ||
+                capture.Observation.Height > capture.Observation.SourceHeight ||
+                capture.Observation.Sizing != "aspect-preserving-downscale-within-maximum-bounds")
             {
                 throw new InvalidOperationException("The package PNG capture contract did not complete.");
             }
             var boxBytes = Convert.FromBase64String(PinnedKhronosBoxGlbBase64);
             await _viewer.LoadGlbAsync("Box.glb", boxBytes);
-            var boxCapture = await _viewer.CapturePngAsync();
+            var boxCapture = await _viewer.CapturePngAsync(thumbnailBounds);
             if (boxCapture.Bytes.Length < 8 ||
                 !boxCapture.Bytes.AsSpan(0, 8).SequenceEqual(
                     new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }) ||
                 boxCapture.Observation.PresentationStatus != "partial" ||
                 !boxCapture.Observation.Warnings.Any(
                     warning => warning.Code == "glb-material-presentation-deferred") ||
-                boxCapture.Observation.EncodedBytes != boxCapture.Bytes.Length)
+                boxCapture.Observation.EncodedBytes != boxCapture.Bytes.Length ||
+                boxCapture.Observation.Width > 320 || boxCapture.Observation.Height > 200 ||
+                boxCapture.Observation.Sizing != "aspect-preserving-downscale-within-maximum-bounds")
             {
                 throw new InvalidOperationException("The package GLB PNG capture contract did not complete.");
             }
@@ -68,9 +75,11 @@
                 $"\npackage-console-open={opened.Open}; package-console-lines={opened.Lines}; " +
                 "package-console-help=True; package-console-status=True; package-console-transcript=True" +
                 $"\npackage-png-capture=True; capture-revision={capture.Observation.ContentRevision}; " +
+                $"capture-source-size={capture.Observation.SourceWidth}x{capture.Observation.SourceHeight}; " +
                 $"capture-size={capture.Observation.Width}x{capture.Observation.Height}; " +
                 $"capture-bytes={capture.Bytes.Length}; capture-status={capture.Observation.PresentationStatus}; " +
                 $"glb-capture-revision={boxCapture.Observation.ContentRevision}; " +
+                $"glb-capture-size={boxCapture.Observation.Width}x{boxCapture.Observation.Height}; " +
                 $"glb-capture-bytes={boxCapture.Bytes.Length}; " +
                 $"glb-capture-status={boxCapture.Observation.PresentationStatus}; " +
                 "glb-capture-warning=True";

@@ -138,14 +138,21 @@ export type AssetViewerCameraObservation = Readonly<{
 
 export type AssetViewerPngCaptureObservation = Readonly<{
   kind: "tokimu-asset-viewer-png-capture";
-  schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v1";
+  schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v2";
   contentRevision: number;
   presentationStatus: "complete" | "partial";
   warnings: readonly AssetViewerManifestWarning[];
   camera: AssetViewerCameraObservation;
+  sourceWidth: number;
+  sourceHeight: number;
   width: number;
   height: number;
   pixels: number;
+  maxWidth: number | null;
+  maxHeight: number | null;
+  scale: number;
+  sizing: "current-viewport-no-upscale" | "aspect-preserving-downscale-within-maximum-bounds";
+  resampling: "none" | "browser-2d-canvas-default";
   encodedBytes: number;
   mediaType: "image/png";
   background: "current-presented-viewport";
@@ -153,7 +160,14 @@ export type AssetViewerPngCaptureObservation = Readonly<{
   colorSpace: "browser-canvas-encoding-default";
   cancellation: "not-supported";
   physicalGpuCompletion: "unobserved";
-  authority: "ar-0037-fixed-current-viewport-browser-canvas-encoding";
+  authority: "ar-0037-current-viewport-or-maximum-bounds-browser-canvas-encoding";
+}>;
+
+export type AssetViewerPngCaptureOptions = Readonly<{
+  /** Optional inclusive width bound. A larger bound never upscales the viewport. */
+  maxWidth?: number;
+  /** Optional inclusive height bound. A larger bound never upscales the viewport. */
+  maxHeight?: number;
 }>;
 
 export type AssetViewerPngCaptureResult = Readonly<{
@@ -180,8 +194,8 @@ export interface AssetViewerSession {
   resolveTarget(query: AssetViewerTargetQuery): AssetViewerManifestTarget;
   pick(request: AssetViewerPickRequest): AssetViewerPickResult;
   observeCamera(): AssetViewerCameraObservation;
-  capturePng(): Promise<AssetViewerPngCaptureResult>;
-  capturePngBytes(): Promise<AssetViewerPngCaptureByteResult>;
+  capturePng(options?: AssetViewerPngCaptureOptions): Promise<AssetViewerPngCaptureResult>;
+  capturePngBytes(options?: AssetViewerPngCaptureOptions): Promise<AssetViewerPngCaptureByteResult>;
   panView(horizontal: number, vertical: number): string;
   zoomView(factor: number): string;
   orbitView(yawDelta: number, pitchDelta: number): string;

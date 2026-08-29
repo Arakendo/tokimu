@@ -11,9 +11,11 @@ session. The surface accepts bounded, explicitly incubating SVG opaque-fill and
 selected multi-format profiles and replaces or unloads them through the
 ADR-0018 resource-set transaction. It now exposes an explicitly provisional,
 session/revision-scoped presentation manifest and exact/unique-name target
-lookup for those profiles, bounded picking and controls, and AR-0037 fixed-
-current-viewport browser PNG capture. Capture returns committed completeness,
-warnings, view metadata, and bounded bytes; it does not provide requested
+lookup for those profiles, bounded picking and controls, and AR-0037 current-
+viewport browser PNG capture with optional maximum width/height bounds. Bounds
+preserve aspect ratio, only downscale, and never crop, pad, or mutate the live
+surface. Capture returns committed completeness, warnings, source/output
+dimensions, view metadata, and bounded bytes; it does not provide exact output
 dimensions, transparent-background policy, cancellation, renderer readback,
 or server/headless generation. This is not general asset, model, durable
 identity, or cross-version manifest authority. A compatibility guarantee

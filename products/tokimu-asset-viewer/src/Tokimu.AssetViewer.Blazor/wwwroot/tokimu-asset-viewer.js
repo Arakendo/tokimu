@@ -346,7 +346,7 @@ class AssetViewerSession {
     return deepFreeze(JSON.parse(this.#surface.cameraObservation()));
   }
 
-  async capturePng() {
+  async capturePng(options = undefined) {
     if (this.#state !== "ready") {
       throw new Error(`asset-viewer-session-cannot-capture-png-from-${this.#state}`);
     }
@@ -354,14 +354,44 @@ class AssetViewerSession {
     if (manifest.source === null || manifest.presentationStatus === "unavailable") {
       throw new Error("asset-viewer-png-capture-current-presentation-unavailable");
     }
-    const width = this.#canvas.width;
-    const height = this.#canvas.height;
-    const pixels = width * height;
-    if (!Number.isSafeInteger(pixels) || pixels <= 0 || pixels > pngCaptureMaxPixels) {
+    const requestedOptions = options ?? {};
+    if (
+      typeof requestedOptions !== "object" ||
+      Array.isArray(requestedOptions) ||
+      Object.keys(requestedOptions).some((key) => key !== "maxWidth" && key !== "maxHeight")
+    ) {
+      throw new Error("asset-viewer-png-capture-options-invalid");
+    }
+    const validateMaximum = (name) => {
+      const value = requestedOptions[name];
+      if (value === undefined || value === null) return null;
+      if (!Number.isSafeInteger(value) || value <= 0) {
+        throw new Error(`asset-viewer-png-capture-${name}-must-be-positive-integer`);
+      }
+      return value;
+    };
+    const maxWidth = validateMaximum("maxWidth");
+    const maxHeight = validateMaximum("maxHeight");
+    const sourceWidth = this.#canvas.width;
+    const sourceHeight = this.#canvas.height;
+    const sourcePixels = sourceWidth * sourceHeight;
+    if (
+      !Number.isSafeInteger(sourcePixels) ||
+      sourcePixels <= 0 ||
+      sourcePixels > pngCaptureMaxPixels
+    ) {
       throw new Error(
-        `asset-viewer-png-capture-pixel-limit:actual=${pixels};maximum=${pngCaptureMaxPixels}`,
+        `asset-viewer-png-capture-pixel-limit:actual=${sourcePixels};maximum=${pngCaptureMaxPixels}`,
       );
     }
+    const scale = Math.min(
+      maxWidth === null ? 1 : maxWidth / sourceWidth,
+      maxHeight === null ? 1 : maxHeight / sourceHeight,
+      1,
+    );
+    const width = Math.max(1, Math.round(sourceWidth * scale));
+    const height = Math.max(1, Math.round(sourceHeight * scale));
+    const pixels = width * height;
     if (typeof this.#canvas.toBlob !== "function") {
       throw new Error("asset-viewer-png-capture-browser-encoder-unavailable");
     }
@@ -371,14 +401,44 @@ class AssetViewerSession {
       warnings: structuredClone(manifest.warnings),
       camera: this.observeCamera(),
     };
-    const blob = await new Promise((resolve, reject) => {
-      this.#canvas.toBlob(
+    const encodeCanvas = (canvas) => new Promise((resolve, reject) => {
+      canvas.toBlob(
         (candidate) => candidate === null
           ? reject(new Error("asset-viewer-png-capture-browser-encoder-returned-null"))
           : resolve(candidate),
         "image/png",
       );
     });
+    const sourceBlob = await encodeCanvas(this.#canvas);
+    if (sourceBlob.type !== "image/png") {
+      throw new Error(`asset-viewer-png-capture-media-type:${sourceBlob.type}`);
+    }
+    if (sourceBlob.size <= 0 || sourceBlob.size > pngCaptureMaxEncodedBytes) {
+      throw new Error(
+        `asset-viewer-png-capture-source-byte-limit:actual=${sourceBlob.size};maximum=${pngCaptureMaxEncodedBytes}`,
+      );
+    }
+    let blob = sourceBlob;
+    if (scale < 1) {
+      const browserWindow = this.#host.ownerDocument.defaultView;
+      const createBitmap = browserWindow?.createImageBitmap?.bind(browserWindow)
+        ?? globalThis.createImageBitmap;
+      if (typeof createBitmap !== "function") {
+        throw new Error("asset-viewer-png-capture-browser-resampler-unavailable");
+      }
+      const sourceBitmap = await createBitmap(sourceBlob);
+      const encodingCanvas = this.#host.ownerDocument.createElement("canvas");
+      encodingCanvas.width = width;
+      encodingCanvas.height = height;
+      const context = encodingCanvas.getContext?.("2d");
+      if (context === null || context === undefined || typeof context.drawImage !== "function") {
+        sourceBitmap.close?.();
+        throw new Error("asset-viewer-png-capture-browser-resampler-unavailable");
+      }
+      context.drawImage(sourceBitmap, 0, 0, width, height);
+      sourceBitmap.close?.();
+      blob = await encodeCanvas(encodingCanvas);
+    }
     if (blob.type !== "image/png") {
       throw new Error(`asset-viewer-png-capture-media-type:${blob.type}`);
     }
@@ -389,14 +449,23 @@ class AssetViewerSession {
     }
     const observation = deepFreeze({
       kind: "tokimu-asset-viewer-png-capture",
-      schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v1",
+      schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v2",
       contentRevision: capturedState.contentRevision,
       presentationStatus: capturedState.presentationStatus,
       warnings: capturedState.warnings,
       camera: capturedState.camera,
+      sourceWidth,
+      sourceHeight,
       width,
       height,
       pixels,
+      maxWidth,
+      maxHeight,
+      scale,
+      sizing: scale < 1
+        ? "aspect-preserving-downscale-within-maximum-bounds"
+        : "current-viewport-no-upscale",
+      resampling: scale < 1 ? "browser-2d-canvas-default" : "none",
       encodedBytes: blob.size,
       mediaType: blob.type,
       background: "current-presented-viewport",
@@ -404,7 +473,7 @@ class AssetViewerSession {
       colorSpace: "browser-canvas-encoding-default",
       cancellation: "not-supported",
       physicalGpuCompletion: "unobserved",
-      authority: "ar-0037-fixed-current-viewport-browser-canvas-encoding",
+      authority: "ar-0037-current-viewport-or-maximum-bounds-browser-canvas-encoding",
     });
     this.#recordDiagnostic(
       "info",
@@ -416,8 +485,8 @@ class AssetViewerSession {
     return Object.freeze({ blob, observation });
   }
 
-  async capturePngBytes() {
-    const result = await this.capturePng();
+  async capturePngBytes(options = undefined) {
+    const result = await this.capturePng(options);
     return Object.freeze({
       bytes: new Uint8Array(await result.blob.arrayBuffer()),
       observation: result.observation,

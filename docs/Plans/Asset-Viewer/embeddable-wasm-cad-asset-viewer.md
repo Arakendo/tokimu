@@ -373,7 +373,7 @@ await viewer.setTargetPresentation(targetId, {
   opacityMultiplier: 0.45,
   emphasis: "hotspot"
 });
-const png = await viewer.capturePng({ width: 320, height: 200 });
+const png = await viewer.capturePng({ maxWidth: 320, maxHeight: 200 });
 await viewer.dispose();
 ```
 
@@ -721,11 +721,12 @@ defined committed visibility boundary.
       bounded PNG bytes.
 - [ ] Support explicit width, height, background/alpha, fit/camera, and target
       selection options where demonstrated.
-  - [x] Corpus-private maximum-bounds experiment: a `998x360` SVG and GLB
-        capture each downscaled without upscaling or live-canvas mutation to
-        `320x115` inside requested `320x200` bounds in Edge run
-        `39364-1788046522929002600`. Package admission remains under AR-0037
-        review; exact dimensions/background/camera/target options remain open.
+  - [x] Provisional maximum-bounds package API: optional `maxWidth` and/or
+        `maxHeight` preserve aspect ratio and only downscale. Externally
+        observed Edge run `45788-1788047433869396600` produced `320x115` SVG
+        and GLB PNGs from `998x360` committed views without live-canvas
+        mutation; clean NuGet-only C# run `32168-1788047679883547200` also
+        completed. Exact dimensions/background/camera/target options remain open.
 - [x] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
       result to Blazor/C# without base64-by-default.
 - [ ] Add a thumbnail-grid/hover scenario with application-owned caching.

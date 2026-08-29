@@ -14,6 +14,9 @@ class FakeHost {
   clientHeight = 180;
   ownerDocument = {
     createElement: () => new FakeCanvas(),
+    defaultView: {
+      createImageBitmap: async () => ({ close() {} }),
+    },
   };
 
   getAttribute(name) {
@@ -52,6 +55,7 @@ class FakeCanvas {
   style = {};
   scrollTop = 0;
   scrollHeight = 0;
+  drawImageCalls = [];
 
   setAttribute(name, value) {
     this.#attributes.set(name, String(value));
@@ -109,6 +113,13 @@ class FakeCanvas {
 
   getBoundingClientRect() {
     return { width: this.width, height: this.height };
+  }
+
+  getContext(type) {
+    if (type !== "2d") return null;
+    return {
+      drawImage: (...arguments_) => this.drawImageCalls.push(arguments_),
+    };
   }
 
   toBlob(callback, type) {
@@ -456,9 +467,17 @@ test("fixed-current-viewport PNG capture carries committed state and bounded byt
   assert.equal(result.blob.type, "image/png");
   assert.equal(result.observation.contentRevision, session.getManifest().contentRevision);
   assert.equal(result.observation.presentationStatus, "complete");
+  assert.equal(result.observation.schemaVersion, "tokimu-asset-viewer-png-capture-mvp4-v2");
+  assert.equal(result.observation.sourceWidth, 320);
+  assert.equal(result.observation.sourceHeight, 180);
   assert.equal(result.observation.width, 320);
   assert.equal(result.observation.height, 180);
   assert.equal(result.observation.pixels, 57_600);
+  assert.equal(result.observation.maxWidth, null);
+  assert.equal(result.observation.maxHeight, null);
+  assert.equal(result.observation.scale, 1);
+  assert.equal(result.observation.sizing, "current-viewport-no-upscale");
+  assert.equal(result.observation.resampling, "none");
   assert.equal(result.observation.encodedBytes, 12);
   assert.equal(result.observation.background, "current-presented-viewport");
   assert.equal(result.observation.cancellation, "not-supported");
@@ -470,6 +489,43 @@ test("fixed-current-viewport PNG capture carries committed state and bounded byt
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   );
   assert.equal(byteResult.observation.contentRevision, result.observation.contentRevision);
+
+  const widthBounded = await session.capturePng({ maxWidth: 160 });
+  assert.equal(widthBounded.observation.sourceWidth, 320);
+  assert.equal(widthBounded.observation.sourceHeight, 180);
+  assert.equal(widthBounded.observation.width, 160);
+  assert.equal(widthBounded.observation.height, 90);
+  assert.equal(widthBounded.observation.maxWidth, 160);
+  assert.equal(widthBounded.observation.maxHeight, null);
+  assert.equal(widthBounded.observation.scale, 0.5);
+  assert.equal(
+    widthBounded.observation.sizing,
+    "aspect-preserving-downscale-within-maximum-bounds",
+  );
+  assert.equal(widthBounded.observation.resampling, "browser-2d-canvas-default");
+
+  const heightBoundedBytes = await session.capturePngBytes({ maxHeight: 60 });
+  assert.equal(heightBoundedBytes.observation.width, 107);
+  assert.equal(heightBoundedBytes.observation.height, 60);
+  assert.equal(heightBoundedBytes.observation.maxWidth, null);
+  assert.equal(heightBoundedBytes.observation.maxHeight, 60);
+  assert.equal(host.children[0].width, 320);
+  assert.equal(host.children[0].height, 180);
+
+  const noUpscale = await session.capturePng({ maxWidth: 640, maxHeight: 360 });
+  assert.equal(noUpscale.observation.width, 320);
+  assert.equal(noUpscale.observation.height, 180);
+  assert.equal(noUpscale.observation.scale, 1);
+  assert.equal(noUpscale.observation.sizing, "current-viewport-no-upscale");
+
+  await assert.rejects(
+    () => session.capturePng({ maxWidth: 0 }),
+    /asset-viewer-png-capture-maxWidth-must-be-positive-integer/,
+  );
+  await assert.rejects(
+    () => session.capturePng({ width: 160 }),
+    /asset-viewer-png-capture-options-invalid/,
+  );
   session.dispose();
 });
 

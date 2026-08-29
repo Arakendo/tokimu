@@ -69,57 +69,6 @@
       option.textContent = sample.label;
       sampleSelect.appendChild(option);
     }
-    const downscaleCaptureWithinBoundsExperiment = async (sourceBlob, sourceWidth, sourceHeight) => {
-      const maxWidth = 320;
-      const maxHeight = 200;
-      const scale = Math.min(maxWidth / sourceWidth, maxHeight / sourceHeight, 1);
-      const width = Math.max(1, Math.round(sourceWidth * scale));
-      const height = Math.max(1, Math.round(sourceHeight * scale));
-      if (width > maxWidth || height > maxHeight || width > sourceWidth || height > sourceHeight) {
-        throw new Error(`thumbnail-experiment-invalid-derived-size:${width}x${height}`);
-      }
-      const sourceBitmap = await createImageBitmap(sourceBlob);
-      const output = document.createElement("canvas");
-      output.width = width;
-      output.height = height;
-      const context = output.getContext("2d", { alpha: false, willReadFrequently: true });
-      context.drawImage(sourceBitmap, 0, 0, width, height);
-      sourceBitmap.close();
-      const blob = await new Promise((resolve, reject) => output.toBlob(
-        (candidate) => candidate === null
-          ? reject(new Error("thumbnail-experiment-browser-encoder-returned-null"))
-          : resolve(candidate),
-        "image/png",
-      ));
-      const decoded = await createImageBitmap(blob);
-      if (decoded.width !== width || decoded.height !== height) {
-        throw new Error(`thumbnail-experiment-dimension-mismatch:${decoded.width}x${decoded.height}`);
-      }
-      const pixels = context.getImageData(0, 0, width, height).data;
-      let minimumAlpha = 255;
-      let maximumAlpha = 0;
-      for (let offset = 3; offset < pixels.length; offset += 4) {
-        minimumAlpha = Math.min(minimumAlpha, pixels[offset]);
-        maximumAlpha = Math.max(maximumAlpha, pixels[offset]);
-      }
-      decoded.close();
-      return {
-        authority: "ar-0037-corpus-private-aspect-preserving-maximum-bounds-experiment",
-        maxWidth,
-        maxHeight,
-        sourceWidth,
-        sourceHeight,
-        width,
-        height,
-        scale,
-        encodedBytes: blob.size,
-        decodedAlphaRange: [minimumAlpha, maximumAlpha],
-        resampling: "browser-2d-canvas-default",
-        fit: "contain-without-bars",
-        upscaling: false,
-        liveCanvasMutation: false,
-      };
-    };
     const captureCurrentCanvasExperiment = async (viewer, label) => {
       const manifest = viewer.getManifest();
       if (manifest.presentationStatus === "unavailable" || manifest.source === null) {
@@ -187,14 +136,56 @@
       if (differingPixels === 0) throw new Error("capture-experiment-contained-only-background");
       const liveWidthBeforeThumbnail = canvas.width;
       const liveHeightBeforeThumbnail = canvas.height;
-      const boundedThumbnailExperiment = await downscaleCaptureWithinBoundsExperiment(
-        blob,
-        canvas.width,
-        canvas.height,
-      );
+      const boundedPackageResult = await viewer.capturePng({ maxWidth: 320, maxHeight: 200 });
       if (canvas.width !== liveWidthBeforeThumbnail || canvas.height !== liveHeightBeforeThumbnail) {
         throw new Error("thumbnail-experiment-mutated-live-canvas");
       }
+      const boundedObservation = boundedPackageResult.observation;
+      if (
+        boundedObservation.sourceWidth !== canvas.width ||
+        boundedObservation.sourceHeight !== canvas.height ||
+        boundedObservation.width > 320 ||
+        boundedObservation.height > 200 ||
+        boundedObservation.width > boundedObservation.sourceWidth ||
+        boundedObservation.height > boundedObservation.sourceHeight ||
+        boundedObservation.sizing !== "aspect-preserving-downscale-within-maximum-bounds" ||
+        boundedObservation.resampling !== "browser-2d-canvas-default"
+      ) {
+        throw new Error(`thumbnail-package-observation-invalid:${JSON.stringify(boundedObservation)}`);
+      }
+      const boundedBitmap = await createImageBitmap(boundedPackageResult.blob);
+      if (
+        boundedBitmap.width !== boundedObservation.width ||
+        boundedBitmap.height !== boundedObservation.height
+      ) {
+        throw new Error(
+          `thumbnail-package-dimension-mismatch:${boundedBitmap.width}x${boundedBitmap.height}`,
+        );
+      }
+      const boundedProbe = document.createElement("canvas");
+      boundedProbe.width = boundedBitmap.width;
+      boundedProbe.height = boundedBitmap.height;
+      const boundedContext = boundedProbe.getContext("2d", { willReadFrequently: true });
+      boundedContext.drawImage(boundedBitmap, 0, 0);
+      boundedBitmap.close();
+      const boundedPixels = boundedContext.getImageData(
+        0,
+        0,
+        boundedProbe.width,
+        boundedProbe.height,
+      ).data;
+      let boundedMinimumAlpha = 255;
+      let boundedMaximumAlpha = 0;
+      for (let offset = 3; offset < boundedPixels.length; offset += 4) {
+        boundedMinimumAlpha = Math.min(boundedMinimumAlpha, boundedPixels[offset]);
+        boundedMaximumAlpha = Math.max(boundedMaximumAlpha, boundedPixels[offset]);
+      }
+      const boundedThumbnailExperiment = {
+        ...boundedObservation,
+        decodedAlphaRange: [boundedMinimumAlpha, boundedMaximumAlpha],
+        upscaling: false,
+        liveCanvasMutation: false,
+      };
       const manifestAfter = viewer.getManifest();
       const cameraAfter = viewer.observeCamera();
       if (

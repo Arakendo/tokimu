@@ -87,6 +87,36 @@ bounds. Edge/WebGPU run `39364-1788046522929002600` completed with:
 
 The experiment uses browser 2D-canvas default resampling and `contain` without
 bars. It neither stretches nor crops content, adds no bar/background policy,
-does not upscale, and does not resize or re-render the live viewport. This is
-decision evidence only; the package still exposes fixed-current-viewport
-capture until AR-0037 accepts or rejects the maximum-bounds option.
+does not upscale, and does not resize or re-render the live viewport.
+
+## Maximum-Bounds Package Confirmation
+
+The first package implementation directly drew the live WebGPU canvas into a
+smaller 2D canvas. Edge run `49460-1788047333572567100` completed, but both
+outputs were transparent (`alpha 0-0`) and identically 1,280 bytes. This is
+retained as a falsified implementation mechanism, not successful capture
+evidence.
+
+The package was corrected to encode the committed viewport first and then
+decode/downscale that snapshot. Externally observed Edge run
+`45788-1788047433869396600` completed with:
+
+| Observation | SVG | GLB |
+| --- | ---: | ---: |
+| Source capture | 998x360 | 998x360 |
+| Maximum bounds | 320x200 | 320x200 |
+| Package result | 320x115 | 320x115 |
+| Encoded bytes | 2,034 | 2,433 |
+| Decoded alpha range | 255-255 | 255-255 |
+| Live canvas mutated | no | no |
+
+The package result retains source and output dimensions, the committed camera,
+revision, completeness, and warnings. The GLB result remained partial with its
+plain-language deferred-material warning. AR-0037 accepts this narrow package
+extension; exact dimensions and all crop/padding/background policies remain
+unadmitted.
+
+Clean NuGet-only Blazor consumer run `32168-1788047679883547200` also completed
+externally. Its C# component supplied `AssetViewerPngCaptureOptions(MaxWidth:
+320, MaxHeight: 200)` for complete SVG and partial GLB captures and rejected any
+result exceeding either maximum. The consumer has no product project reference.
