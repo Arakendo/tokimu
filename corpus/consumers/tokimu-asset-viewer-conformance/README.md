@@ -30,6 +30,13 @@ hover/focus thumbnail grid. The external observer waits until both images
 decode and the partial-result badge exists. This cache is sample application
 policy and is not part of the Tokimu package.
 
+The same host mounts a second package component alongside the main viewer,
+verifies its session scope differs, then disposes and removes it. Package
+instances share only the asynchronous WASM module-initialization operation;
+each still owns a distinct browser session scope, surface, canvas, and content
+lifecycle. The external completion gate requires the probe to be gone and
+exactly one ready viewer canvas to remain.
+
 The host also prints the package's explicit MVP 1 capability record. Press and
 release the pointer over the canvas, then choose **Refresh observation** to
 inspect canvas-local focus/capture/release accounting. These counters prove

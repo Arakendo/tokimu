@@ -5,6 +5,7 @@ const twoDimensionalControls = Object.freeze(["pan", "zoom", "fit", "reset"]);
 const threeDimensionalControls = Object.freeze(["orbit", "pan", "zoom", "fit", "reset"]);
 const pngCaptureMaxPixels = 16_777_216;
 const pngCaptureMaxEncodedBytes = 32 * 1024 * 1024;
+let wasmBindingsInitialization;
 const formatCapabilities = Object.freeze({
   svg: Object.freeze({
     coverage: "selected-files",
@@ -1200,8 +1201,20 @@ function createSurfaceCanvas(host, options) {
 }
 
 async function createTokimuWebGpuSurface(canvas, sessionScope) {
-  const bindings = await import("./wasm/tokimu_asset_viewer_wasm.js");
-  await bindings.default();
+  if (wasmBindingsInitialization === undefined) {
+    wasmBindingsInitialization = (async () => {
+      const bindings = await import("./wasm/tokimu_asset_viewer_wasm.js");
+      await bindings.default();
+      return bindings;
+    })();
+  }
+  let bindings;
+  try {
+    bindings = await wasmBindingsInitialization;
+  } catch (error) {
+    wasmBindingsInitialization = undefined;
+    throw error;
+  }
   return bindings.createAssetViewerSurface(canvas, sessionScope);
 }
 

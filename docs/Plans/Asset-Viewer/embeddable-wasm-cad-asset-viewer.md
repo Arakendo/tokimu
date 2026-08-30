@@ -760,19 +760,25 @@ asset model.
 
 ### Deliverables
 
-- [ ] Create the Razor Class Library package under a consumer/package boundary
+- [x] Create the Razor Class Library package under a consumer/package boundary
       that does not add .NET dependencies to Tokimu engine crates.
-- [ ] Package version-matched JS, `.d.ts`, WASM, and required static assets.
-- [ ] Add protocol/version mismatch diagnostics before session creation.
-- [ ] Add C# component, async session facade, requests, observations, events,
-      cancellation, and async disposal.
+- [x] Package version-matched JS, `.d.ts`, WASM, and required static assets.
+- [x] Add protocol/version mismatch diagnostics before session creation.
+- [x] Add the provisional C# component, async operations/observations/events,
+      load/unload cancellation, and idempotent async disposal. Operations such
+      as browser PNG encoding that do not admit cancellation report that fact
+      explicitly rather than accepting an ineffective token.
 - [ ] Generate or mechanically validate DTO equivalence so C# does not become a
       second semantic source of truth.
 - [ ] Add package README, license/notices, symbols/source-link policy, package
       metadata, and reproducible asset hashes.
-- [ ] Run `dotnet pack`, inspect `.nupkg` contents, and install from a local feed
+  - [x] Package README, MIT expression, repository URL, description, authors,
+        and tags are present and inspected in the package candidate.
+  - [ ] Add explicit notices, symbols/source-link policy, and reproducible
+        hashes for the packaged JS, declarations, and WASM assets.
+- [x] Run `dotnet pack`, inspect `.nupkg` contents, and install from a local feed
       into a clean consumer.
-- [ ] Verify release/publish output has no repo-relative or developer-machine
+- [x] Verify release/publish output has no repo-relative or developer-machine
       dependencies.
 
 ### Acceptance criteria
@@ -781,7 +787,10 @@ asset model.
       dependencies.
 - [x] Static assets resolve under a non-root base path.
 - [x] Package and runtime versions cannot drift silently.
-- [ ] Multiple components have isolated sessions and deterministic disposal.
+- [x] Multiple clean-package C# components have isolated session scopes and
+      deterministic disposal under simultaneous initialization. Edge run
+      `38532-1788048914801414100` retained scopes 1 and 2, removed the disposed
+      probe canvas, and left one ready main viewer.
 - [x] The package contains no corpus fixtures or source-format parsing in C#.
 
 ## MVP 6: Handoff-Ready ASP.NET / Blazor Integration Sample

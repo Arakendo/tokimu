@@ -21,3 +21,8 @@ or server/headless generation. This is not general asset, model, durable
 identity, or cross-version manifest authority. A compatibility guarantee
 remains gated by the
 [Asset Viewer campaign](https://github.com/Arakendo/Tokimu/tree/main/docs/Plans/Asset-Viewer).
+
+Multiple component instances may initialize concurrently and own separate
+browser session scopes, surfaces, canvases, and content lifecycles. Package
+instances share only the asynchronous initialization of the package-owned WASM
+module. Disposing one instance does not dispose or expose another instance.

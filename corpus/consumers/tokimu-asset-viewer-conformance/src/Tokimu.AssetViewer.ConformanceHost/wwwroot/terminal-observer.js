@@ -36,11 +36,21 @@ function inspectObservation() {
     if (
       thumbnails.length !== 2 ||
       thumbnails.some((thumbnail) => !thumbnail.complete || thumbnail.naturalWidth <= 0) ||
-      document.querySelector('[data-thumbnail-status="partial"]') === null
+      document.querySelector('[data-thumbnail-status="partial"]') === null ||
+      document.querySelector("#disposal-probe") !== null ||
+      document.querySelectorAll('[data-tokimu-asset-viewer-component-state="ready"] canvas').length !== 1
     ) return;
+    const isolation = observation
+      .split("\n")
+      .find((line) => line.startsWith("component-sessions-isolated=")) ?? "";
+    const cache = observation
+      .split("\n")
+      .find((line) => line.startsWith("thumbnail-grid=")) ?? "";
     emit(
       "operation-completed",
-      `${observation}\nthumbnail-images=${thumbnails.length}; thumbnail-images-decoded=True`,
+      `${isolation}\n${cache}\nthumbnail-images=${thumbnails.length}; ` +
+        "thumbnail-images-decoded=True; remaining-viewer-canvases=1; " +
+        `disposal-probe-removed=True\n${observation}`,
     );
     terminal = true;
   } else if (observation.startsWith("Asset Viewer startup failed:")) {

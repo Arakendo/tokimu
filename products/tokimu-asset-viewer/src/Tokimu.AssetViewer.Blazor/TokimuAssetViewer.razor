@@ -36,7 +36,7 @@
     [Parameter]
     public EventCallback<string> StartupFailed { get; set; }
 
-    public bool IsReady => _observation?.State == "ready";
+    public bool IsReady => !_disposed && _observation?.State == "ready";
 
     public async ValueTask<AssetViewerSessionObservation> ObserveAsync()
     {

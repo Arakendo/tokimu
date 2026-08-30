@@ -250,6 +250,36 @@ positions, and retains explicit rejection for scale, shear, reflection,
 projection, and multiple-instance cases. Focused tests freeze the exact Khronos
 Box axis conversion and the rejected transform families.
 
+## Clean C# Multi-Component Disposal
+
+The package-only Blazor consumer now mounts a main viewer and a temporary
+disposal probe. The first attempt initialized both concurrently and then waited
+for the probe from the main component's `Ready` workflow. Edge run
+`18916-1788048420355520900` retained the page error `closure invoked
+recursively or after being dropped` and closed as a structured timeout. That
+run is failed evidence, not session-isolation success.
+
+The failure exposed two ordinary package-lifecycle defects rather than a need
+for shared viewer state. The JavaScript adapter now shares one cached
+asynchronous WASM module-initialization operation while retaining an independent
+session scope, surface, canvas, and content lifecycle for every component. A
+failed module initialization clears the cached operation so a later attempt may
+retry. The consumer also waits for the probe's `Ready` callback to unwind
+through a parent render boundary before disposal, avoiding re-entrant disposal
+without a timing delay. Disposed state is authoritative for the component's
+`IsReady` property.
+
+The sequential diagnostic control, externally observed Edge run
+`4324-1788048595519815100`, completed with distinct session scopes 1 and 2.
+After the module-initialization correction, externally observed Edge run
+`38532-1788048914801414100` mounted both clean-package components in the same
+initial render and also completed with scopes 1 and 2. The probe reported
+not-ready after disposal, its host and canvas disappeared, exactly one ready
+viewer canvas remained, and the main viewer continued through capture and
+thumbnail decoding. This establishes simultaneous clean-package C# component
+initialization, session isolation, and deterministic disposal. It does not
+admit shared surface/session state or a general browser resource registry.
+
 The complete `cargo test --workspace` run passes, including the new product
 adapter. Focused native strict Clippy, `wasm32-unknown-unknown` check, Rust
 formatting, both .NET format checks, Node lifecycle tests, package verification,

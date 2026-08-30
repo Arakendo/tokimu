@@ -11,6 +11,15 @@
         project reference.
     </p>
     <TokimuAssetViewer @ref="_viewer" Class="viewer" Ready="OnReady" StartupFailed="OnFailure" />
+    @if (_showDisposalProbe)
+    {
+        <aside id="disposal-probe" aria-label="Temporary session-isolation probe">
+            <TokimuAssetViewer @ref="_disposalProbe"
+                               Class="disposal-probe"
+                               Ready="OnDisposalProbeReady"
+                               StartupFailed="OnDisposalProbeFailure" />
+        </aside>
+    }
     @if (_thumbnails.Count > 0)
     {
         <section class="thumbnail-section" aria-labelledby="thumbnail-heading">
@@ -55,8 +64,13 @@
 
 @code {
     private TokimuAssetViewer? _viewer;
+    private TokimuAssetViewer? _disposalProbe;
     private string _observation = "initializing";
     private IReadOnlyList<ThumbnailCard> _thumbnails = [];
+    private readonly TaskCompletionSource<AssetViewerSessionObservation> _disposalProbeReady =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private AssetViewerSessionObservation? _pendingDisposalProbeObservation;
+    private bool _showDisposalProbe = true;
 
     private async Task OnReady(AssetViewerSessionObservation observation)
     {
@@ -65,6 +79,15 @@
             if (_viewer is null)
             {
                 throw new InvalidOperationException("The component reference was unavailable at Ready.");
+            }
+            var probeObservation = await _disposalProbeReady.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var mainSessionScope = observation.Manifest?.SessionScope
+                ?? throw new InvalidOperationException("The main component did not report a session scope.");
+            var probeSessionScope = probeObservation.Manifest?.SessionScope
+                ?? throw new InvalidOperationException("The probe component did not report a session scope.");
+            if (mainSessionScope == probeSessionScope)
+            {
+                throw new InvalidOperationException("The two package components shared one browser session scope.");
             }
             var opened = await _viewer.OpenConsoleAsync();
             var help = await _viewer.ExecuteConsoleCommandAsync("HELP");
@@ -126,6 +149,16 @@
                 ThumbnailCard.From("GLB model", glbCacheHit),
             ];
             var thumbnailCache = ThumbnailCache.Observe();
+            if (_disposalProbe is null)
+            {
+                throw new InvalidOperationException("The disposal-probe component reference was unavailable.");
+            }
+            await _disposalProbe.DisposeAsync();
+            if (_disposalProbe.IsReady)
+            {
+                throw new InvalidOperationException("The disposed probe still reported itself ready.");
+            }
+            _showDisposalProbe = false;
             _observation = FormatObservation(await _viewer.ObserveAsync()) +
                 $"\npackage-console-open={opened.Open}; package-console-lines={opened.Lines}; " +
                 "package-console-help=True; package-console-status=True; package-console-transcript=True" +
@@ -143,7 +176,9 @@
                 $"thumbnail-cache-bytes={thumbnailCache.Bytes}; " +
                 $"thumbnail-cache-hits={thumbnailCache.Hits}; " +
                 $"thumbnail-cache-evictions={thumbnailCache.Evictions}; " +
-                "thumbnail-source-reloads=0; server-source-parsing=False";
+                "thumbnail-source-reloads=0; server-source-parsing=False" +
+                $"\ncomponent-sessions-isolated=True; main-session-scope={mainSessionScope}; " +
+                $"disposed-session-scope={probeSessionScope}; disposal-probe-ready=False";
         }
         catch (Exception error)
         {
@@ -157,6 +192,27 @@
         {
             _observation = FormatObservation(await _viewer.ObserveAsync());
         }
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_pendingDisposalProbeObservation is not null)
+        {
+            _disposalProbeReady.TrySetResult(_pendingDisposalProbeObservation);
+            _pendingDisposalProbeObservation = null;
+        }
+        return Task.CompletedTask;
+    }
+
+    private void OnDisposalProbeReady(AssetViewerSessionObservation observation)
+    {
+        _pendingDisposalProbeObservation = observation;
+    }
+
+    private void OnDisposalProbeFailure(string failure)
+    {
+        _disposalProbeReady.TrySetException(new InvalidOperationException(failure));
+        OnFailure(failure);
     }
 
     private static string FormatObservation(AssetViewerSessionObservation observation)
