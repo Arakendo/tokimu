@@ -13,7 +13,7 @@
 | Existing starting point | `corpus/consumers/aspnet-wasm-asset-workbench` |
 | Consumer tier | Tier 2 while importer and model boundaries remain incubating; Tier 1 is a later admission target |
 | Related plans | `consumer-corpora.md`, `typescript-shader-material-presentation-control.md`, `tokimu-console-command-window-corpus.md`, `vrml97-importer-corpus.md`, `step-importer-corpus.md` |
-| Related reviews | AR-0011, AR-0036 |
+| Related reviews | AR-0011, AR-0036, AR-0038 |
 | Related decisions | ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0013, ADR-0017, ADR-0018, ADR-0019 |
 
 ## Purpose
@@ -513,6 +513,28 @@ Before promising opacity for arbitrary intersecting 3D geometry, resolve the
 continuous-blend ordering and depth limitations retained by ADR-0013 and
 AR-0023. Before promising imported per-vertex colour, close AR-0036 and its
 native/browser shader/provider gates.
+
+The current `LitColor3d` pipeline uses a hard-coded world-space direction, and
+the viewer's object-centric orbit is implemented as camera movement. AR-0038
+therefore gates configurable lighting, camera-relative inspection lighting,
+and true three-dimensional object transforms. Until that review closes, GLB
+and FBX lighting remains partial and the product must not describe the current
+face shading as imported or configurable lighting.
+
+AR-0038 Cycle 3 now provides a feature-gated, direction-only world-space light
+binding. The viewer derives its inspection direction from camera policy while
+an independent native caller supplies a stationary world direction. This is
+implementation evidence, not stable admission: actual-browser visual and
+terminal closure remains required, and color, intensity, multiple lights,
+shadows, PBR, and imported-light semantics remain outside the plan.
+
+The first Cycle 4 browser replay exposed and retained a provider-layout defect:
+the fragment shader's light binding had inherited vertex-only visibility from
+the camera/instance layout helper, leaving the 3D surface background-only and
+causing the PNG containment probe to reject it. The repaired release assets
+subsequently passed manual live visual replay: the GLB witness presents and
+camera-relative face illumination changes during orbit. ADR-0017 terminal
+closure and review of the final stable name/update surface remain open.
 
 ### Gate C: PNG authority
 

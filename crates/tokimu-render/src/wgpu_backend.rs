@@ -173,6 +173,7 @@ struct SurfaceState {
     camera_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
     material_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
     instance_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
+    directional_light_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
 }
 
 struct ResourceSetStageContext {
@@ -180,6 +181,7 @@ struct ResourceSetStageContext {
     camera_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
     material_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
     instance_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
+    directional_light_bind_group_layout: ProviderShared<wgpu::BindGroupLayout>,
 }
 
 #[repr(C)]
@@ -225,6 +227,21 @@ struct GpuCameraBinding {
     bind_group: wgpu::BindGroup,
 }
 
+#[cfg(feature = "experimental-directional-light")]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+struct GpuDirectionalLightUniform {
+    direction_to_light: [f32; 3],
+    _padding: f32,
+}
+
+#[cfg(feature = "experimental-directional-light")]
+struct GpuDirectionalLightBinding {
+    uniform: GpuDirectionalLightUniform,
+    _buffer: wgpu::Buffer,
+    bind_group: wgpu::BindGroup,
+}
+
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 
 pub struct WgpuBackend {
@@ -238,11 +255,17 @@ pub struct WgpuBackend {
     materials: HashMap<MaterialHandle, GpuMaterial>,
     derived_materials: HashMap<DerivedMaterialKey, GpuMaterial>,
     pipelines: HashMap<PipelineHandle, wgpu::RenderPipeline>,
+    #[cfg(feature = "experimental-directional-light")]
+    lit_pipelines: std::collections::HashSet<PipelineHandle>,
     pipeline_registry: PipelineRegistry,
     renderables: HashMap<RenderableHandle, Renderable>,
     textures: HashMap<TextureHandle, GpuTexture>,
     cameras: HashMap<crate::resources::CameraHandle, Camera>,
     active_camera: crate::resources::CameraHandle,
+    #[cfg(feature = "experimental-directional-light")]
+    directional_light: crate::ExperimentalWorldDirectionalLight,
+    #[cfg(feature = "experimental-directional-light")]
+    directional_light_binding: Option<GpuDirectionalLightBinding>,
     _instance: ProviderShared<wgpu::Instance>,
     _device: ProviderShared<wgpu::Device>,
     _queue: ProviderShared<wgpu::Queue>,
@@ -274,6 +297,7 @@ impl WgpuBackend {
         &wgpu::BindGroupLayout,
         &wgpu::BindGroupLayout,
         &wgpu::BindGroupLayout,
+        &wgpu::BindGroupLayout,
     )> {
         if let Some(state) = self.surface_state.as_ref() {
             return Some((
@@ -281,6 +305,7 @@ impl WgpuBackend {
                 state.material_bind_group_layout.as_ref(),
                 state.instance_bind_group_layout.as_ref(),
                 state.camera_bind_group_layout.as_ref(),
+                state.directional_light_bind_group_layout.as_ref(),
             ));
         }
         self.resource_set_stage_context.as_ref().map(|context| {
@@ -289,6 +314,7 @@ impl WgpuBackend {
                 context.material_bind_group_layout.as_ref(),
                 context.instance_bind_group_layout.as_ref(),
                 context.camera_bind_group_layout.as_ref(),
+                context.directional_light_bind_group_layout.as_ref(),
             )
         })
     }
@@ -303,6 +329,35 @@ impl WgpuBackend {
 
     pub fn set_active_camera(&mut self, handle: crate::resources::CameraHandle) {
         self.active_camera = handle;
+    }
+
+    #[cfg(feature = "experimental-directional-light")]
+    pub fn update_experimental_world_directional_light(
+        &mut self,
+        light: crate::ExperimentalWorldDirectionalLight,
+    ) -> crate::ExperimentalDirectionalLightUpdateObservation {
+        let previous = self.directional_light;
+        self.directional_light = light;
+        let mut provider_buffer_write = false;
+        if let Some(binding) = self.directional_light_binding.as_mut() {
+            let uniform = GpuDirectionalLightUniform {
+                direction_to_light: light.direction_to_light(),
+                _padding: 0.0,
+            };
+            if binding.uniform != uniform {
+                self._queue
+                    .write_buffer(&binding._buffer, 0, bytemuck::bytes_of(&uniform));
+                binding.uniform = uniform;
+                self.stats.record_uniform_buffer_write();
+                provider_buffer_write = true;
+            }
+        }
+        crate::ExperimentalDirectionalLightUpdateObservation {
+            resource_set: self.current_resource_set,
+            previous,
+            current: light,
+            provider_buffer_write,
+        }
     }
 
     /// Retires all logical resources owned by the current scene while keeping

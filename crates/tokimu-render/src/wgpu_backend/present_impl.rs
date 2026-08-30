@@ -8,6 +8,8 @@ use super::{
     wgpu_camera_uniform, GpuCameraBinding, GpuInstanceBinding, GpuInstanceUniform, QueuedGeometry,
     WgpuBackend, WgpuBackendError,
 };
+#[cfg(feature = "experimental-directional-light")]
+use super::{GpuDirectionalLightBinding, GpuDirectionalLightUniform};
 
 impl WgpuBackend {
     pub fn present(&mut self) -> Result<RenderStats, WgpuBackendError> {
@@ -15,6 +17,8 @@ impl WgpuBackend {
             return Ok(self.end_frame());
         }
         self.prepare_derived_materials()?;
+        #[cfg(feature = "experimental-directional-light")]
+        self.prepare_experimental_directional_light_binding();
         let Some(surface_state) = self.surface_state.as_ref() else {
             return Ok(self.end_frame());
         };
@@ -219,6 +223,18 @@ impl WgpuBackend {
                     }
                     render_pass.set_pipeline(pipeline);
                     render_pass.set_bind_group(2, camera_bind_group, &[]);
+                    #[cfg(feature = "experimental-directional-light")]
+                    if self.lit_pipelines.contains(&draw.pipeline) {
+                        render_pass.set_bind_group(
+                            3,
+                            &self
+                                .directional_light_binding
+                                .as_ref()
+                                .expect("directional light binding prepared before render pass")
+                                .bind_group,
+                            &[],
+                        );
+                    }
                     render_pass.set_bind_group(0, &gpu_material.bind_group, &[]);
                     render_pass.set_bind_group(1, &self.instance_bindings[index].bind_group, &[]);
                     render_pass.set_vertex_buffer(0, gpu_mesh.vertex_buffer.slice(..));
@@ -246,5 +262,44 @@ impl WgpuBackend {
             ..RenderFrameCpuTimings::default()
         });
         Ok(self.end_frame())
+    }
+
+    #[cfg(feature = "experimental-directional-light")]
+    fn prepare_experimental_directional_light_binding(&mut self) {
+        if self.directional_light_binding.is_some()
+            || self.surface_state.is_none()
+            || self.lit_pipelines.is_empty()
+        {
+            return;
+        }
+        let uniform = GpuDirectionalLightUniform {
+            direction_to_light: self.directional_light.direction_to_light(),
+            _padding: 0.0,
+        };
+        let buffer = self
+            ._device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("tokimu-experimental-directional-light-buffer"),
+                contents: bytemuck::bytes_of(&uniform),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+        let bind_group = self._device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("tokimu-experimental-directional-light-bind-group"),
+            layout: &self
+                .surface_state
+                .as_ref()
+                .expect("surface checked above")
+                .directional_light_bind_group_layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: buffer.as_entire_binding(),
+            }],
+        });
+        self.directional_light_binding = Some(GpuDirectionalLightBinding {
+            uniform,
+            _buffer: buffer,
+            bind_group,
+        });
+        self.stats.record_binding_allocation();
     }
 }

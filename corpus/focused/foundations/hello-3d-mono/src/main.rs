@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use tokimu::{
-    run_window_with_app, Camera, CameraHandle, ClearCommand, Color, DrawMeshCommand, FrameOutcome,
-    Instance2d, Material, MaterialHandle, Mesh, MeshHandle, NativeWindow, Pipeline, PipelineHandle,
-    PipelineKind, PlatformEventHandler, PlatformInputEvent, PlatformResult, RenderCommand,
-    Renderer, WgpuBackend, WindowConfig,
+    run_window_with_app, Camera, CameraHandle, ClearCommand, Color, DrawMeshCommand,
+    ExperimentalWorldDirectionalLight, FrameOutcome, Instance2d, Material, MaterialHandle, Mesh,
+    MeshHandle, NativeWindow, Pipeline, PipelineHandle, PipelineKind, PlatformEventHandler,
+    PlatformInputEvent, PlatformResult, RenderCommand, Renderer, WgpuBackend, WindowConfig,
 };
 use tokimu_core::math::{Mat4, Vec3};
 
@@ -63,6 +63,15 @@ impl PlatformEventHandler for Hello3dMonoApp {
         )?;
         self.pipeline = renderer
             .register_pipeline(&Pipeline::new("cube-pipeline", PipelineKind::LitColor3d))?;
+        let light = ExperimentalWorldDirectionalLight::new([0.35, 0.85, 0.45])
+            .expect("fixed corpus light must be finite and nonzero");
+        let light_observation = renderer.update_experimental_world_directional_light(light);
+        println!(
+            "hello-3d-mono directional-light ready: space=world; direction={:?}; resource-set={:?}; provider-buffer-write={}; authority=ar-0038-independent-native-caller",
+            light_observation.current.direction_to_light(),
+            light_observation.resource_set,
+            light_observation.provider_buffer_write,
+        );
         self.renderer = Some(renderer);
         Ok(())
     }

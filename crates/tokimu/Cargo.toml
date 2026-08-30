@@ -21,6 +21,10 @@ experimental-scene-resource-staging = [
     "render",
     "tokimu-render/experimental-scene-resource-staging",
 ]
+experimental-directional-light = [
+    "render",
+    "tokimu-render/experimental-directional-light",
+]
 
 [dependencies]
 tokimu-assets = { path = "../tokimu-assets" }

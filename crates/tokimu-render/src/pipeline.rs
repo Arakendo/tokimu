@@ -352,7 +352,11 @@ fn fs_main() -> @location(0) vec4<f32> {
 }
 
 pub fn default_lit_3d_shader_source() -> &'static str {
-    r#"
+    #[cfg(feature = "experimental-directional-light")]
+    return experimental_directional_light_shader_source();
+    #[cfg(not(feature = "experimental-directional-light"))]
+    {
+        r#"
 struct MaterialColor {
     color: vec4<f32>,
 };
@@ -399,6 +403,38 @@ fn vs_main(
 fn fs_main(@location(0) normal: vec3<f32>) -> @location(0) vec4<f32> {
     let light_direction = normalize(vec3<f32>(0.35, 0.85, 0.45));
     let diffuse = max(dot(normalize(normal), light_direction), 0.0);
+    let lighting = 0.20 + diffuse * 0.80;
+    return vec4<f32>(material_color.color.rgb * lighting, material_color.color.a);
+}
+"#
+    .trim()
+    }
+}
+
+#[cfg(feature = "experimental-directional-light")]
+fn experimental_directional_light_shader_source() -> &'static str {
+    r#"
+struct MaterialColor { color: vec4<f32>, };
+@group(0) @binding(0) var<uniform> material_color: MaterialColor;
+struct InstanceParams { translation: vec2<f32>, scale: vec2<f32>, rotation: vec2<f32>, padding: vec2<f32>, };
+@group(1) @binding(0) var<uniform> instance_params: InstanceParams;
+@group(2) @binding(0) var<uniform> camera_params: mat4x4<f32>;
+struct DirectionalLight { direction_to_light: vec3<f32>, padding: f32, };
+@group(3) @binding(0) var<uniform> directional_light: DirectionalLight;
+struct VertexOutput { @builtin(position) position: vec4<f32>, @location(0) normal: vec3<f32>, };
+@vertex fn vs_main(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) -> VertexOutput {
+    let scaled_position = position.xy * instance_params.scale;
+    let rotated_position = vec2<f32>(
+        (scaled_position.x * instance_params.rotation.y) - (scaled_position.y * instance_params.rotation.x),
+        (scaled_position.x * instance_params.rotation.x) + (scaled_position.y * instance_params.rotation.y)
+    );
+    var output: VertexOutput;
+    output.position = camera_params * vec4<f32>(rotated_position + instance_params.translation, position.z, 1.0);
+    output.normal = normal;
+    return output;
+}
+@fragment fn fs_main(@location(0) normal: vec3<f32>) -> @location(0) vec4<f32> {
+    let diffuse = max(dot(normalize(normal), directional_light.direction_to_light), 0.0);
     let lighting = 0.20 + diffuse * 0.80;
     return vec4<f32>(material_color.color.rgb * lighting, material_color.color.a);
 }
@@ -1154,7 +1190,10 @@ mod tests {
             .expect("built-in pipeline declaration must be valid");
 
         assert_eq!(shader.vertex_inputs.len(), 2);
+        #[cfg(not(feature = "experimental-directional-light"))]
         assert_eq!(shader.bindings.len(), 5);
+        #[cfg(feature = "experimental-directional-light")]
+        assert_eq!(shader.bindings.len(), 6);
     }
 
     #[test]

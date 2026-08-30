@@ -34,9 +34,10 @@ use tokimu::{BlendMode, Camera, ColorWriteMask, CullMode, DepthTest, PipelineRen
 #[cfg(target_arch = "wasm32")]
 use tokimu::{
     CameraHandle, ClearCommand, Color, DrawMeshCommand, DrawMeshMaterialOverrideCommand,
-    Instance2d, Material, MaterialHandle, MaterialOverride, Mesh, MeshHandle, Pipeline,
-    PipelineKind, RenderCommand, RenderResourceSetLifecycle, Rgba8TextureColorSpace,
-    Rgba8TextureDescriptor, TextureHandle, WgpuBackend, WgpuResourceSetSession,
+    ExperimentalWorldDirectionalLight, Instance2d, Material, MaterialHandle, MaterialOverride,
+    Mesh, MeshHandle, Pipeline, PipelineKind, RenderCommand, RenderResourceSetLifecycle,
+    Rgba8TextureColorSpace, Rgba8TextureDescriptor, TextureHandle, WgpuBackend,
+    WgpuResourceSetSession,
 };
 #[cfg(target_arch = "wasm32")]
 use ui_tools::lowering::{tessellate_general_fill_with_rule, VectorFillRule};
@@ -524,9 +525,22 @@ impl AssetViewerSurface {
             .as_mut()
             .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
         renderer.upload_camera(CAMERA, camera);
+        let light_observation = inspection_light_for_profile(self.camera_profile)?
+            .map(|light| renderer.update_experimental_world_directional_light(light));
         present(renderer)?;
+        let light_observation = light_observation.map_or_else(
+            || "light=not-applicable".to_owned(),
+            |observation| {
+                format!(
+                    "light=ar-0038-world-directional; light-direction={:?}; light-buffer-write={}; light-resource-set={:?}",
+                    observation.current.direction_to_light(),
+                    observation.provider_buffer_write,
+                    observation.resource_set,
+                )
+            },
+        );
         Ok(format!(
-            "kind=tokimu-asset-viewer-view; operation={operation}; mode={}; content-revision={}; authority=mvp2-product-private-camera-control",
+            "kind=tokimu-asset-viewer-view; operation={operation}; mode={}; content-revision={}; {light_observation}; authority=mvp2-product-private-camera-control-with-ar-0038-light-experiment",
             match self.camera_profile {
                 SurfaceCameraProfile::Flat { .. } => "2d",
                 SurfaceCameraProfile::RigidModel { .. } => "3d",
@@ -1274,6 +1288,9 @@ impl AssetViewerSurface {
                 Ok(())
             })
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        if let Some(light) = inspection_light_for_profile(camera_profile)? {
+            renderer.update_experimental_world_directional_light(light);
+        }
         present(renderer)?;
         let resource_set = renderer.current_resource_set();
         self.camera_profile = camera_profile;
@@ -1510,6 +1527,9 @@ impl AssetViewerSurface {
                 Ok(())
             })
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        if let Some(light) = inspection_light_for_profile(camera_profile)? {
+            renderer.update_experimental_world_directional_light(light);
+        }
         present(renderer)?;
         let resource_set = renderer.current_resource_set();
         self.camera_profile = camera_profile;
@@ -2102,6 +2122,49 @@ fn orbit_direction(yaw: f32, pitch: f32) -> Vec3 {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn inspection_light_for_profile(
+    profile: SurfaceCameraProfile,
+) -> Result<Option<ExperimentalWorldDirectionalLight>, JsValue> {
+    let SurfaceCameraProfile::RigidModel { yaw, pitch, .. } = profile else {
+        return Ok(None);
+    };
+    ExperimentalWorldDirectionalLight::new(orbit_direction(yaw, pitch).to_array())
+        .map(Some)
+        .map_err(|error| JsValue::from_str(&error.to_string()))
+}
+
+/// Product-private semantic shadow for AR-0038.
+///
+/// This deliberately returns only the bounded ambient-plus-Lambert calculation
+/// already used by `LitColor3d`. It does not declare a renderer light resource,
+/// coordinate-space contract, or imported material meaning.
+#[cfg(test)]
+fn inspection_light_intensity(normal: Vec3, direction_to_light: Vec3) -> Option<f32> {
+    if !normal.is_finite() || !direction_to_light.is_finite() {
+        return None;
+    }
+    let normal = normal.normalize_or_zero();
+    let direction_to_light = direction_to_light.normalize_or_zero();
+    if normal.length_squared() == 0.0 || direction_to_light.length_squared() == 0.0 {
+        return None;
+    }
+    Some(0.20 + normal.dot(direction_to_light).max(0.0) * 0.80)
+}
+
+#[cfg(test)]
+fn rotate_direction_about_y(direction: Vec3, angle: f32) -> Option<Vec3> {
+    if !direction.is_finite() || !angle.is_finite() {
+        return None;
+    }
+    let (sin, cos) = angle.sin_cos();
+    Some(Vec3::new(
+        direction.x * cos + direction.z * sin,
+        direction.y,
+        -direction.x * sin + direction.z * cos,
+    ))
+}
+
+#[cfg(target_arch = "wasm32")]
 struct GlbSceneInstance {
     transform: TransformMatrix,
     scene_index: usize,
@@ -2308,13 +2371,15 @@ fn transform_direction(matrix: TransformMatrix, direction: [f32; 3]) -> [f32; 3]
 #[cfg(test)]
 mod tests {
     use super::{
-        bounded_source_name, camera_for_profile, camera_observation, is_rigid_affine_transform,
-        opaque_model_render_state, presentation_target_id, transform_direction, transform_point,
+        bounded_source_name, camera_for_profile, camera_observation, inspection_light_intensity,
+        is_rigid_affine_transform, opaque_model_render_state, orbit_direction,
+        presentation_target_id, rotate_direction_about_y, transform_direction, transform_point,
         SurfaceCameraProfile, ViewerManifest, ViewerManifestSource, ViewerManifestTarget,
         ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY, MANIFEST_AUTHORITY,
         MANIFEST_SCHEMA_VERSION, SURFACE_AUTHORITY,
     };
     use presentation_control::PresentationTargetKind;
+    use tokimu::math::Vec3;
     use tokimu::{BlendMode, Camera, CullMode, DepthTest};
 
     #[test]
@@ -2434,5 +2499,40 @@ mod tests {
         assert!(encoded.contains("\"center\":[1.0,2.0,3.0]"));
         assert!(encoded.contains(CAMERA_OBSERVATION_AUTHORITY));
         assert!(!encoded.contains("CameraHandle"));
+    }
+
+    #[test]
+    fn ar_0038_separates_world_light_camera_light_and_object_rotation() {
+        let normal = Vec3::Z;
+        let world_light = Vec3::new(0.35, 0.85, 0.45);
+        let first_yaw = 0.0;
+        let second_yaw = core::f32::consts::FRAC_PI_2;
+
+        let stationary_world_first = inspection_light_intensity(normal, world_light).unwrap();
+        let stationary_world_second = inspection_light_intensity(normal, world_light).unwrap();
+        assert_eq!(stationary_world_first, stationary_world_second);
+
+        let camera_light_first =
+            inspection_light_intensity(normal, orbit_direction(first_yaw, 0.0)).unwrap();
+        let camera_light_second =
+            inspection_light_intensity(normal, orbit_direction(second_yaw, 0.0)).unwrap();
+        assert!(camera_light_first > camera_light_second);
+
+        let rotated_normal = rotate_direction_about_y(normal, second_yaw).unwrap();
+        let object_rotation_first = inspection_light_intensity(normal, world_light).unwrap();
+        let object_rotation_second =
+            inspection_light_intensity(rotated_normal, world_light).unwrap();
+        assert_ne!(object_rotation_first, object_rotation_second);
+
+        for intensity in [
+            stationary_world_first,
+            camera_light_first,
+            camera_light_second,
+            object_rotation_first,
+            object_rotation_second,
+        ] {
+            assert!(intensity.is_finite());
+            assert!((0.20..=1.0).contains(&intensity));
+        }
     }
 }

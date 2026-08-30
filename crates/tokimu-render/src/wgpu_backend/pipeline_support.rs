@@ -22,6 +22,7 @@ pub(super) fn create_solid_color_pipeline(
         material_bind_group_layout,
         instance_bind_group_layout,
         camera_bind_group_layout,
+        None,
         "tokimu-solid-color-pipeline",
         "tokimu-solid-color-shader",
         PipelineKind::SolidColor2d.default_shader_source().unwrap(),
@@ -40,6 +41,7 @@ pub(super) fn create_custom_pipeline(
     material_bind_group_layout: &wgpu::BindGroupLayout,
     instance_bind_group_layout: &wgpu::BindGroupLayout,
     camera_bind_group_layout: &wgpu::BindGroupLayout,
+    directional_light_bind_group_layout: Option<&wgpu::BindGroupLayout>,
     pipeline_label: &str,
     shader_label: &str,
     shader_source: &str,
@@ -53,13 +55,17 @@ pub(super) fn create_custom_pipeline(
         source: wgpu::ShaderSource::Wgsl(shader_source.into()),
     });
 
+    let mut bind_group_layouts = vec![
+        material_bind_group_layout,
+        instance_bind_group_layout,
+        camera_bind_group_layout,
+    ];
+    if let Some(layout) = directional_light_bind_group_layout {
+        bind_group_layouts.push(layout);
+    }
     let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some(pipeline_label),
-        bind_group_layouts: &[
-            material_bind_group_layout,
-            instance_bind_group_layout,
-            camera_bind_group_layout,
-        ],
+        bind_group_layouts: &bind_group_layouts,
         push_constant_ranges: &[],
     });
 
@@ -232,6 +238,29 @@ pub(super) fn create_camera_bind_group_layout(device: &wgpu::Device) -> wgpu::Bi
     uniform_bind_group_layout(device, "tokimu-camera-bind-group-layout")
 }
 
+pub(super) fn create_directional_light_bind_group_layout(
+    device: &wgpu::Device,
+) -> wgpu::BindGroupLayout {
+    let entry = directional_light_bind_group_layout_entry();
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("tokimu-experimental-directional-light-layout"),
+        entries: &[entry],
+    })
+}
+
+fn directional_light_bind_group_layout_entry() -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding: 0,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    }
+}
+
 fn uniform_bind_group_layout(device: &wgpu::Device, label: &str) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
@@ -285,6 +314,21 @@ pub(super) fn create_material_bind_group_layout(device: &wgpu::Device) -> wgpu::
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directional_light_uniform_is_visible_to_its_fragment_shader_consumer() {
+        let entry = directional_light_bind_group_layout_entry();
+        assert_eq!(entry.binding, 0);
+        assert_eq!(entry.visibility, wgpu::ShaderStages::FRAGMENT);
+        assert!(matches!(
+            entry.ty,
+            wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            }
+        ));
+    }
 
     #[test]
     fn stencil_modes_map_to_the_low_bit_only() {

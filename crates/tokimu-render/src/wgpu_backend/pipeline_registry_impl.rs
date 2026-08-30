@@ -18,8 +18,13 @@ impl WgpuBackend {
             ));
             return Err(error.into());
         }
-        let Some((surface_format, material_layout, instance_layout, camera_layout)) =
-            self.pipeline_compilation_context()
+        let Some((
+            surface_format,
+            material_layout,
+            instance_layout,
+            camera_layout,
+            _directional_light_layout,
+        )) = self.pipeline_compilation_context()
         else {
             return Ok(());
         };
@@ -43,6 +48,7 @@ impl WgpuBackend {
                 material_layout,
                 instance_layout,
                 camera_layout,
+                None,
                 &pipeline.label,
                 &shader_label,
                 pipeline
@@ -55,15 +61,43 @@ impl WgpuBackend {
                 pipeline.render_state,
                 pipeline.stencil_mode,
             ),
-            PipelineKind::LitColor3d
-            | PipelineKind::Textured3d
-            | PipelineKind::Textured3dCutout => create_custom_pipeline(
+            PipelineKind::LitColor3d => create_custom_pipeline(
                 &self._device,
                 surface_format,
                 DEPTH_FORMAT,
                 material_layout,
                 instance_layout,
                 camera_layout,
+                {
+                    #[cfg(feature = "experimental-directional-light")]
+                    {
+                        Some(_directional_light_layout)
+                    }
+                    #[cfg(not(feature = "experimental-directional-light"))]
+                    {
+                        None
+                    }
+                },
+                &pipeline.label,
+                &shader_label,
+                pipeline
+                    .shader_source
+                    .as_deref()
+                    .or_else(|| pipeline.kind.default_shader_source())
+                    .unwrap_or(Pipeline::default_2d_shader_source()),
+                &pipeline.vertex_entry_point,
+                &pipeline.fragment_entry_point,
+                pipeline.render_state,
+                pipeline.stencil_mode,
+            ),
+            PipelineKind::Textured3d | PipelineKind::Textured3dCutout => create_custom_pipeline(
+                &self._device,
+                surface_format,
+                DEPTH_FORMAT,
+                material_layout,
+                instance_layout,
+                camera_layout,
+                None,
                 &pipeline.label,
                 &shader_label,
                 pipeline
@@ -83,6 +117,7 @@ impl WgpuBackend {
                 material_layout,
                 instance_layout,
                 camera_layout,
+                None,
                 &pipeline.label,
                 &shader_label,
                 pipeline
@@ -100,6 +135,12 @@ impl WgpuBackend {
         self.pipeline_registry
             .register_with_handle(handle, pipeline);
         self.pipelines.insert(handle, compiled);
+        #[cfg(feature = "experimental-directional-light")]
+        if pipeline.kind == PipelineKind::LitColor3d {
+            self.lit_pipelines.insert(handle);
+        } else {
+            self.lit_pipelines.remove(&handle);
+        }
         self.stats.record_pipeline_creation(replaced_existing);
         Ok(())
     }

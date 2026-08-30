@@ -1,6 +1,9 @@
 pub mod camera;
 pub mod color;
 pub mod commands;
+#[cfg(feature = "experimental-directional-light")]
+#[doc(hidden)]
+pub mod experimental_directional_light;
 #[cfg(feature = "experimental-submission-local-geometry")]
 #[doc(hidden)]
 pub mod experimental_submission_local_geometry;
@@ -21,6 +24,11 @@ pub use color::Color;
 pub use commands::{
     ClearCommand, DrawMeshCommand, DrawMeshMaterialOverrideCommand, DrawRenderableCommand,
     RenderCommand, ViewportRect,
+};
+#[cfg(feature = "experimental-directional-light")]
+pub use experimental_directional_light::{
+    ExperimentalDirectionalLightError, ExperimentalDirectionalLightUpdateObservation,
+    ExperimentalWorldDirectionalLight,
 };
 pub use instance::Instance2d;
 pub use material::{

@@ -14,6 +14,7 @@ use wgpu::SurfaceTargetUnsafe;
 use crate::{Color, PipelineRegistry};
 
 use super::diagnostics::install_backend_diagnostic_sink;
+use super::pipeline_support::create_directional_light_bind_group_layout;
 use super::pipeline_support::{
     create_camera_bind_group_layout, create_depth_texture, create_instance_bind_group_layout,
     create_material_bind_group_layout,
@@ -66,11 +67,17 @@ impl WgpuBackend {
             materials: HashMap::new(),
             derived_materials: HashMap::new(),
             pipelines: HashMap::new(),
+            #[cfg(feature = "experimental-directional-light")]
+            lit_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),
             cameras: HashMap::new(),
             active_camera: crate::resources::CameraHandle::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light: Default::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light_binding: None,
             _instance: ProviderShared::new(instance),
             _device: ProviderShared::new(device),
             _queue: ProviderShared::new(queue),
@@ -130,6 +137,8 @@ impl WgpuBackend {
         let camera_bind_group_layout = create_camera_bind_group_layout(&device);
         let material_bind_group_layout = create_material_bind_group_layout(&device);
         let instance_bind_group_layout = create_instance_bind_group_layout(&device);
+        let directional_light_bind_group_layout =
+            create_directional_light_bind_group_layout(&device);
         let (depth_texture, depth_view) = create_depth_texture(&device, width, height);
         surface.configure(&device, &config);
 
@@ -144,11 +153,17 @@ impl WgpuBackend {
             materials: HashMap::new(),
             derived_materials: HashMap::new(),
             pipelines: HashMap::new(),
+            #[cfg(feature = "experimental-directional-light")]
+            lit_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),
             cameras: HashMap::new(),
             active_camera: crate::resources::CameraHandle::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light: Default::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light_binding: None,
             _instance: ProviderShared::new(instance),
             _device: ProviderShared::new(device),
             _queue: ProviderShared::new(queue),
@@ -162,6 +177,9 @@ impl WgpuBackend {
                 camera_bind_group_layout: ProviderShared::new(camera_bind_group_layout),
                 material_bind_group_layout: ProviderShared::new(material_bind_group_layout),
                 instance_bind_group_layout: ProviderShared::new(instance_bind_group_layout),
+                directional_light_bind_group_layout: ProviderShared::new(
+                    directional_light_bind_group_layout,
+                ),
             }),
             backend_diagnostic_messages,
             resource_set_stage_context: None,
@@ -227,6 +245,8 @@ impl WgpuBackend {
         let camera_bind_group_layout = create_camera_bind_group_layout(&device);
         let material_bind_group_layout = create_material_bind_group_layout(&device);
         let instance_bind_group_layout = create_instance_bind_group_layout(&device);
+        let directional_light_bind_group_layout =
+            create_directional_light_bind_group_layout(&device);
         let (depth_texture, depth_view) = create_depth_texture(&device, width, height);
         surface.configure(&device, &config);
 
@@ -241,11 +261,17 @@ impl WgpuBackend {
             materials: HashMap::new(),
             derived_materials: HashMap::new(),
             pipelines: HashMap::new(),
+            #[cfg(feature = "experimental-directional-light")]
+            lit_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),
             cameras: HashMap::new(),
             active_camera: crate::resources::CameraHandle::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light: Default::default(),
+            #[cfg(feature = "experimental-directional-light")]
+            directional_light_binding: None,
             _instance: ProviderShared::new(instance),
             _device: ProviderShared::new(device),
             _queue: ProviderShared::new(queue),
@@ -259,6 +285,9 @@ impl WgpuBackend {
                 camera_bind_group_layout: ProviderShared::new(camera_bind_group_layout),
                 material_bind_group_layout: ProviderShared::new(material_bind_group_layout),
                 instance_bind_group_layout: ProviderShared::new(instance_bind_group_layout),
+                directional_light_bind_group_layout: ProviderShared::new(
+                    directional_light_bind_group_layout,
+                ),
             }),
             backend_diagnostic_messages,
             resource_set_stage_context: None,

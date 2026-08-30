@@ -103,6 +103,15 @@ impl WgpuResourceSetSession {
         self.backend.upload_camera(handle, camera);
     }
 
+    #[cfg(feature = "experimental-directional-light")]
+    pub fn update_experimental_world_directional_light(
+        &mut self,
+        light: crate::ExperimentalWorldDirectionalLight,
+    ) -> crate::ExperimentalDirectionalLightUpdateObservation {
+        self.backend
+            .update_experimental_world_directional_light(light)
+    }
+
     #[cfg(feature = "experimental-submission-local-geometry")]
     pub fn submit_experimental_submission_local_geometry(
         &mut self,
@@ -246,6 +255,9 @@ impl WgpuBackend {
             camera_bind_group_layout: surface.camera_bind_group_layout.clone(),
             material_bind_group_layout: surface.material_bind_group_layout.clone(),
             instance_bind_group_layout: surface.instance_bind_group_layout.clone(),
+            directional_light_bind_group_layout: surface
+                .directional_light_bind_group_layout
+                .clone(),
         };
         let candidate_resource_set = self.resource_set_authority.allocate_id()?;
         Ok(WgpuResourceSetStage {
@@ -261,11 +273,17 @@ impl WgpuBackend {
                 materials: HashMap::new(),
                 derived_materials: HashMap::new(),
                 pipelines: HashMap::new(),
+                #[cfg(feature = "experimental-directional-light")]
+                lit_pipelines: Default::default(),
                 pipeline_registry: PipelineRegistry::new(),
                 renderables: HashMap::new(),
                 textures: HashMap::new(),
                 cameras: HashMap::new(),
                 active_camera: CameraHandle::default(),
+                #[cfg(feature = "experimental-directional-light")]
+                directional_light: self.directional_light,
+                #[cfg(feature = "experimental-directional-light")]
+                directional_light_binding: None,
                 _instance: self._instance.clone(),
                 _device: self._device.clone(),
                 _queue: self._queue.clone(),
@@ -314,6 +332,10 @@ impl WgpuBackend {
         self.textures = std::mem::take(&mut stage.backend.textures);
         self.meshes = std::mem::take(&mut stage.backend.meshes);
         self.pipelines = std::mem::take(&mut stage.backend.pipelines);
+        #[cfg(feature = "experimental-directional-light")]
+        {
+            self.lit_pipelines = std::mem::take(&mut stage.backend.lit_pipelines);
+        }
         self.pipeline_registry = std::mem::replace(
             &mut stage.backend.pipeline_registry,
             PipelineRegistry::new(),

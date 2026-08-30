@@ -12,6 +12,7 @@ experimental-scene-resource-reset = []
 # staging is now part of the ordinary tokimu-render surface.
 experimental-scene-resource-staging = []
 experimental-submission-local-geometry = []
+experimental-directional-light = []
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }

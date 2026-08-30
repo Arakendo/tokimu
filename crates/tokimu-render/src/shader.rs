@@ -100,7 +100,7 @@ impl ShaderModuleDefinition {
             source,
             vertex_entry_point,
             fragment_entry_point,
-            standard_bindings(),
+            standard_bindings(kind),
             vertex_inputs,
         )
     }
@@ -181,6 +181,8 @@ impl ShaderModuleDefinition {
                     (texture_parameter, MaterialParameterKind::Texture)
                 }
                 ShaderBindingSource::InstanceTransform | ShaderBindingSource::Camera => continue,
+                #[cfg(feature = "experimental-directional-light")]
+                ShaderBindingSource::DirectionalLight => continue,
             };
 
             let declaration = material.parameter(parameter).ok_or_else(|| {
@@ -263,6 +265,8 @@ impl ShaderBindingDeclaration {
                 validate_identifier("texture parameter", texture_parameter)
             }
             ShaderBindingSource::InstanceTransform | ShaderBindingSource::Camera => Ok(()),
+            #[cfg(feature = "experimental-directional-light")]
+            ShaderBindingSource::DirectionalLight => Ok(()),
         }
     }
 }
@@ -279,6 +283,8 @@ pub enum ShaderBindingSource {
     },
     InstanceTransform,
     Camera,
+    #[cfg(feature = "experimental-directional-light")]
+    DirectionalLight,
 }
 
 /// A vertex attribute required by a shader module.
@@ -396,8 +402,8 @@ pub enum ShaderMeshCompatibilityError {
     },
 }
 
-fn standard_bindings() -> Vec<ShaderBindingDeclaration> {
-    vec![
+fn standard_bindings(kind: PipelineKind) -> Vec<ShaderBindingDeclaration> {
+    let bindings = vec![
         ShaderBindingDeclaration::new(
             0,
             0,
@@ -423,7 +429,24 @@ fn standard_bindings() -> Vec<ShaderBindingDeclaration> {
         ),
         ShaderBindingDeclaration::new(1, 0, ShaderBindingSource::InstanceTransform),
         ShaderBindingDeclaration::new(2, 0, ShaderBindingSource::Camera),
-    ]
+    ];
+    #[cfg(feature = "experimental-directional-light")]
+    {
+        let mut bindings = bindings;
+        if kind == PipelineKind::LitColor3d {
+            bindings.push(ShaderBindingDeclaration::new(
+                3,
+                0,
+                ShaderBindingSource::DirectionalLight,
+            ));
+        }
+        bindings
+    }
+    #[cfg(not(feature = "experimental-directional-light"))]
+    {
+        let _ = kind;
+        bindings
+    }
 }
 
 fn validate_identifier(kind: &'static str, value: &str) -> Result<(), ShaderModuleValidationError> {
@@ -481,7 +504,10 @@ mod tests {
         assert_eq!(shader.vertex_entry_point, "vs_main");
         assert_eq!(shader.fragment_entry_point, "fs_main");
         assert_eq!(shader.vertex_inputs.len(), 2);
+        #[cfg(not(feature = "experimental-directional-light"))]
         assert_eq!(shader.bindings.len(), 5);
+        #[cfg(feature = "experimental-directional-light")]
+        assert_eq!(shader.bindings.len(), 6);
     }
 
     #[test]

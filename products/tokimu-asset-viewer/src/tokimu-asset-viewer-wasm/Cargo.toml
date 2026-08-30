@@ -17,7 +17,7 @@ presentation-control = { path = "../../../../corpus/lib/presentation-control" }
 raster-image-corpus = { path = "../../../../corpus/lib/raster-image-corpus" }
 serde.workspace = true
 serde_json = "1"
-tokimu = { path = "../../../../crates/tokimu", features = ["render"] }
+tokimu = { path = "../../../../crates/tokimu", features = ["experimental-directional-light", "render"] }
 ui-tools = { path = "../../../../corpus/lib/ui-tools" }
 wasm-bindgen.workspace = true
 
