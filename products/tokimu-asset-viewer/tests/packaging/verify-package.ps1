@@ -11,6 +11,12 @@ $workspaceRoot = Resolve-Path (Join-Path $productRoot "../..")
 $project = Join-Path $productRoot "src/Tokimu.AssetViewer.Blazor/Tokimu.AssetViewer.Blazor.csproj"
 $output = Join-Path $workspaceRoot "target/asset-viewer/package"
 $wasmBuild = Join-Path $productRoot "build-wasm.ps1"
+$noticeGenerator = Join-Path $productRoot "generate-third-party-notices.ps1"
+
+& $noticeGenerator -Mode Verify
+if ($LASTEXITCODE -ne 0) {
+    throw "Third-party notice verification failed with exit code $LASTEXITCODE."
+}
 
 & $wasmBuild -Profile release
 if ($LASTEXITCODE -ne 0) {
@@ -43,7 +49,8 @@ try {
         "staticwebassets/ASSET-HASHES.sha256",
         "staticwebassets/wasm/tokimu_asset_viewer_wasm.js",
         "staticwebassets/wasm/tokimu_asset_viewer_wasm_bg.wasm",
-        "PACKAGE.md"
+        "PACKAGE.md",
+        "THIRD-PARTY-NOTICES.md"
     )
 
     foreach ($entry in $required) {
@@ -57,6 +64,30 @@ try {
     )
     if ($unexpectedDebugEntries.Count -ne 0) {
         throw "The prerelease package unexpectedly contains symbol artifacts: $($unexpectedDebugEntries -join ', ')."
+    }
+
+    $noticeEntry = $archive.GetEntry("THIRD-PARTY-NOTICES.md")
+    $noticeStream = $noticeEntry.Open()
+    try {
+        $packagedNoticeBytes = [System.IO.MemoryStream]::new()
+        try {
+            $noticeStream.CopyTo($packagedNoticeBytes)
+            $sourceNoticeBytes = [System.IO.File]::ReadAllBytes(
+                (Join-Path $productRoot "src/Tokimu.AssetViewer.Blazor/THIRD-PARTY-NOTICES.md"))
+            $sourceNoticeHash = [Convert]::ToHexString(
+                [System.Security.Cryptography.SHA256]::HashData($sourceNoticeBytes))
+            $packagedNoticeHash = [Convert]::ToHexString(
+                [System.Security.Cryptography.SHA256]::HashData($packagedNoticeBytes.ToArray()))
+            if ($sourceNoticeHash -ne $packagedNoticeHash) {
+                throw "The packaged third-party notice differs from the verified source notice."
+            }
+        }
+        finally {
+            $packagedNoticeBytes.Dispose()
+        }
+    }
+    finally {
+        $noticeStream.Dispose()
     }
 
     $assemblyEntry = $archive.GetEntry("lib/net8.0/Tokimu.AssetViewer.Blazor.dll")
@@ -256,6 +287,7 @@ finally {
     protocol = $dotnetProtocol
     validatedDtoTypes = $dtoTypes.Count
     validatedAssetHashes = $hashLines.Count
+    thirdPartyNotice = "verified-product-local-release-wasm-closure"
     symbolPolicy = "no-pdb-or-snupkg-in-prerelease-package"
     staticWebAsset = "_content/Tokimu.AssetViewer.Blazor/tokimu-asset-viewer.js"
 } | ConvertTo-Json

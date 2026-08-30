@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active sustained consumer; MVP 0 and MVP 1 complete; MVP 2 opaque profile complete with opacity gated; MVP 3 bounded console active |
+| Status | Active sustained consumer; MVP 0 through MVP 5 complete; MVP 6 is the next gated handoff slice; opacity remains gated |
 | Opened | 2026-08-29 |
 | Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
 | Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
@@ -770,13 +770,13 @@ asset model.
       explicitly rather than accepting an ineffective token.
 - [x] Mechanically validate DTO wire-property equivalence so C# does not become a
       second semantic source of truth.
-- [ ] Add package README, license/notices, symbols/source-link policy, package
+- [x] Add package README, license/notices, symbols/source-link policy, package
       metadata, and reproducible asset hashes.
   - [x] Package README, MIT expression, repository URL, description, authors,
         and tags are present and inspected in the package candidate.
   - [x] Add an explicit prerelease symbols/SourceLink policy and reproducible
         hashes for the packaged JS, declarations, and WASM assets.
-  - [ ] Add a generated and verified third-party notice covering the shipped
+  - [x] Add a generated and verified third-party notice covering the shipped
         WASM dependency closure, applicable license texts, and upstream NOTICE
         files. Cargo package SPDX fields alone are not accepted as sufficient
         distribution evidence.

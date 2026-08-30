@@ -311,12 +311,33 @@ SourceLink support is not claimed. Package inspection rejects unexpected symbol
 artifacts. The repository URL remains ordinary provenance metadata rather than
 a SourceLink guarantee.
 
-Third-party notices remain the final MVP 5 packaging gap. The shipped WASM has
-a broad transitive Rust dependency closure. Cargo metadata supplies package,
-version, repository, and SPDX-like license expressions, but that alone does not
-establish which full license texts or upstream NOTICE files must accompany this
-distribution. This evidence does not convert that unresolved provenance work
-into a guessed notice file.
+The product-local notice generator closes the final MVP 5 packaging gap without
+creating a repository-wide licensing subsystem. It walks the Cargo
+`wasm32-unknown-unknown` normal-library graph rooted at
+`tokimu-asset-viewer-wasm`, excluding dev, build, native-only, and
+proc-macro-only packages. The current closure contains 87 third-party library
+packages and retains 50 deduplicated exact license/NOTICE texts. Every inventory
+row records the Cargo checksum or pinned local source, declared expression,
+selected branch, repository, retained-text hash, provenance, and explicit
+release-WASM closure role.
+
+Disjunctive expressions select MIT only when an exact upstream MIT text exists;
+conjunctive expressions retain every branch. Unknown expressions, absent or
+ambiguous texts, stale generated output, unused supplements, dependency drift,
+and changed or missing supplements fail verification. Nine published crate
+archives omitted their selected text. Those cases use hash-pinned files from
+the exact upstream VCS revision. `hexf-parse 0.2.1` was the exceptional witness:
+its tag and crate metadata declare CC0-1.0 but contain no license file, so the
+supplement pins Creative Commons' official CC0 1.0 legal code and records both
+facts instead of attributing the repository's later 0BSD file retroactively.
+
+Candidate `0.0.0-mvp1.notices` passed package inspection with the generated
+notice at the NuGet root. A uniquely versioned clean install/publish also passed
+without a product project reference. The package's other shipped files were
+audited separately: its JS, declarations, .NET component, and styles are
+Tokimu-authored, while wasm-bindgen-generated glue is covered by the retained
+Rust dependency entry. The drift falsifier rejects stale notice output and
+changed or missing pinned supplement bytes.
 
 The complete `cargo test --workspace` run passes, including the new product
 adapter. Focused native strict Clippy, `wasm32-unknown-unknown` check, Rust

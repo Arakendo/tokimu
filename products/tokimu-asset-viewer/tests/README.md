@@ -13,6 +13,11 @@ authority over literal values and product semantics.
 The same package inspection validates the four SHA-256 entries in the packaged
 asset manifest and rejects PDB or `.snupkg` output under the explicit prerelease
 symbol policy.
+`packaging/third-party-notices.test.ps1` proves the product-local notice gate
+rejects a stale generated notice and changed or missing pinned license
+supplements. The normal package verifier regenerates the release-WASM closure,
+requires the notice to match, and verifies the exact notice bytes in the
+`.nupkg`.
 `browser/session-lifecycle.test.mjs` proves host ownership,
 replacement accounting, isolation, failure/disposal behavior, and provisional
 manifest resolution without claiming live WebGPU. `browser/webgpu-host.html`

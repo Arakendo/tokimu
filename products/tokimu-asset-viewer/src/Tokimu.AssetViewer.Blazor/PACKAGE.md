@@ -38,3 +38,12 @@ those digests against the bytes in the `.nupkg`. This prerelease package does
 not ship PDB or `.snupkg` symbol artifacts and does not claim SourceLink support;
 the repository URL identifies the corresponding source project. Symbol and
 SourceLink publication may be selected for a stable package later.
+
+`THIRD-PARTY-NOTICES.md` is generated from the pinned, WASM-targeted normal
+dependency closure and ships at the package root. It records 87 redistributed
+Rust library packages, selected license branches, Cargo checksums, exact license
+and NOTICE hashes, supplement provenance, and the 50 deduplicated retained
+texts. Build/dev/native-only and proc-macro-only packages are excluded. The
+package's remaining JavaScript, declarations, .NET assembly, and CSS are
+Tokimu-authored; wasm-bindgen's generated glue is covered by the retained Rust
+dependency notice.
