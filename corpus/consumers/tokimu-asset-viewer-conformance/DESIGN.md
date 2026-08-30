@@ -40,6 +40,7 @@ repository-relative runtime assets.
 - supported 2D and 3D load/view/manifest/control scenarios;
 - visible complete, partial, and unavailable lowering outcomes;
 - PNG thumbnail bytes and warning metadata returned to the host;
+- application-owned bounded thumbnail caching and decoded hover-grid images;
 - multi-instance, replacement, failure containment, and disposal behavior;
 - scrollable console and diagnostic attribution; and
 - externally observed browser terminal closure under ADR-0017.

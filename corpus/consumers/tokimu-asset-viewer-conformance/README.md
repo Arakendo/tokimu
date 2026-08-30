@@ -24,6 +24,12 @@ both PNG signatures and downscale observations, and retains the GLB lowering
 warning before reporting terminal success. Broader viewer features remain
 governed by the product plan.
 
+The consumer then copies the returned PNGs into its own bounded in-memory cache
+under application record IDs and serves them through PNG-only endpoints to a
+hover/focus thumbnail grid. The external observer waits until both images
+decode and the partial-result badge exists. This cache is sample application
+policy and is not part of the Tokimu package.
+
 The host also prints the package's explicit MVP 1 capability record. Press and
 release the pointer over the canvas, then choose **Refresh observation** to
 inspect canvas-local focus/capture/release accounting. These counters prove

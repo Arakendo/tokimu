@@ -120,3 +120,18 @@ Clean NuGet-only Blazor consumer run `32168-1788047679883547200` also completed
 externally. Its C# component supplied `AssetViewerPngCaptureOptions(MaxWidth:
 320, MaxHeight: 200)` for complete SVG and partial GLB captures and rejected any
 result exceeding either maximum. The consumer has no product project reference.
+
+## Application-Owned Thumbnail Grid
+
+Clean NuGet-only Blazor run `49476-1788048053172497100` retained those returned
+PNG bytes in a consumer-owned cache bounded to eight entries and 4 MiB. The
+application assigned its own record keys, exposed PNG-only HTTP endpoints, and
+rendered a two-card hover/focus grid. The browser fetched both endpoints with
+HTTP 200 (`1,599`-byte SVG and `3,677`-byte GLB), decoded both images, and found
+the GLB `partial` badge before the external observer reported `completed`.
+
+Cache hits did not call the viewer again, re-send source bytes, or parse SVG or
+GLB on the server. Tokimu owns the capture observation; the consumer owns cache
+keys, copies, byte/entry ceilings, eviction order, endpoint URLs, and UI policy.
+The cache keys are application record IDs and are not Tokimu target or durable
+asset identities.

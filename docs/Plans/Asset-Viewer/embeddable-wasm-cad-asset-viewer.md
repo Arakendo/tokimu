@@ -529,17 +529,12 @@ headless thumbnail generation. If the consuming CAD service requires PNG
 generation without a browser page, stop and open a separate provider/hosting
 review before implementing a hidden-browser or native-renderer dependency.
 
-AR-0037 now incubates this gate and authorizes only a corpus-private capture of
-the already-presented canvas at its current backing dimensions. It does not yet
-admit a package `capturePng` transaction, requested-size resampling/re-render,
-or cancellation guarantee.
-
-That experiment passed in terminal-observed Edge/WebGPU run
-`35872-1788043984916702600` for one complete SVG view and one partial GLB view.
-AR-0037 accepted narrow provisional package admission for fixed-current-
-viewport capture. Gate C remains closed to requested sizing, transparent-
-background policy, cancellation, renderer readback, and server/headless
-generation.
+AR-0037 accepts provisional package capture of the already-presented canvas at
+its current backing dimensions, plus optional aspect-preserving,
+downscale-only `maxWidth` and/or `maxHeight` bounds. The package returns source
+and encoded dimensions, committed completeness/warnings, and bounded bytes.
+Exact sizing, crop/padding, upscaling, transparent-background policy,
+cancellation, renderer readback, and server/headless generation remain closed.
 
 ### Gate D: Public package boundary
 
@@ -729,7 +724,10 @@ defined committed visibility boundary.
         completed. Exact dimensions/background/camera/target options remain open.
 - [x] Return a browser `Blob`/byte stream to TypeScript and a bounded async byte
       result to Blazor/C# without base64-by-default.
-- [ ] Add a thumbnail-grid/hover scenario with application-owned caching.
+- [x] Add a thumbnail-grid/hover scenario with application-owned caching.
+      Clean NuGet-only Edge run `49476-1788048053172497100` served and decoded
+      two cached PNG endpoints, retained the partial GLB badge, and completed
+      without source re-upload or server parsing.
 - [x] Return presentation completeness and lowering warnings beside PNG bytes
       so the host can badge, accept, or reject partial thumbnails.
 - [x] Record source asset revision, viewer state revision, fixed-current-view
@@ -747,7 +745,8 @@ defined committed visibility boundary.
       staged resource set.
 - [x] Oversized current-canvas captures reject at the pixel ceiling before
       browser encoding.
-- [ ] Thumbnail generation does not require source upload or server parsing.
+- [x] Thumbnail generation does not require source re-upload or server parsing;
+      the consumer cache serves only previously returned bounded PNG bytes.
 - [x] The report explicitly labels physical GPU completion/reclamation facts
       that remain unobserved.
 

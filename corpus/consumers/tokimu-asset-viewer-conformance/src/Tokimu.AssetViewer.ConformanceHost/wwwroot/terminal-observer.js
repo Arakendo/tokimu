@@ -32,7 +32,16 @@ function emit(event, detail = "") {
 function inspectObservation() {
   const observation = document.querySelector("#observation")?.textContent?.trim() ?? "";
   if (observation.startsWith("ready;")) {
-    emit("operation-completed", observation);
+    const thumbnails = [...document.querySelectorAll("[data-thumbnail]")];
+    if (
+      thumbnails.length !== 2 ||
+      thumbnails.some((thumbnail) => !thumbnail.complete || thumbnail.naturalWidth <= 0) ||
+      document.querySelector('[data-thumbnail-status="partial"]') === null
+    ) return;
+    emit(
+      "operation-completed",
+      `${observation}\nthumbnail-images=${thumbnails.length}; thumbnail-images-decoded=True`,
+    );
     terminal = true;
   } else if (observation.startsWith("Asset Viewer startup failed:")) {
     emit("structured-rejection", observation);
@@ -42,7 +51,10 @@ function inspectObservation() {
 
 emit("subject-started");
 emit("operation-started");
-window.setInterval(() => emit("heartbeat"), 5000);
+window.setInterval(() => {
+  emit("heartbeat");
+  inspectObservation();
+}, 1000);
 window.addEventListener("error", (event) => emit("page-error", event.message));
 window.addEventListener("unhandledrejection", (event) =>
   emit("page-error", String(event.reason)),

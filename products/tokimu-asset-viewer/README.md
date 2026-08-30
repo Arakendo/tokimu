@@ -71,6 +71,11 @@ transparent-background policy, cancellation, renderer readback, and
 server/headless generation remain unavailable. Arbitrary source coverage also
 remains unavailable.
 
+The package conformance consumer demonstrates the intended cache boundary: it
+copies returned PNG bytes into an application-owned bounded cache and serves a
+thumbnail grid without adding cache, database, or durable identity authority
+to the viewer package.
+
 ## Evidence Boundary
 
 Package-level black-box conformance belongs in
