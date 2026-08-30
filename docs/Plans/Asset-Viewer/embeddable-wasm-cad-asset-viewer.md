@@ -768,14 +768,18 @@ asset model.
       load/unload cancellation, and idempotent async disposal. Operations such
       as browser PNG encoding that do not admit cancellation report that fact
       explicitly rather than accepting an ineffective token.
-- [ ] Generate or mechanically validate DTO equivalence so C# does not become a
+- [x] Mechanically validate DTO wire-property equivalence so C# does not become a
       second semantic source of truth.
 - [ ] Add package README, license/notices, symbols/source-link policy, package
       metadata, and reproducible asset hashes.
   - [x] Package README, MIT expression, repository URL, description, authors,
         and tags are present and inspected in the package candidate.
-  - [ ] Add explicit notices, symbols/source-link policy, and reproducible
+  - [x] Add an explicit prerelease symbols/SourceLink policy and reproducible
         hashes for the packaged JS, declarations, and WASM assets.
+  - [ ] Add a generated and verified third-party notice covering the shipped
+        WASM dependency closure, applicable license texts, and upstream NOTICE
+        files. Cargo package SPDX fields alone are not accepted as sufficient
+        distribution evidence.
 - [x] Run `dotnet pack`, inspect `.nupkg` contents, and install from a local feed
       into a clean consumer.
 - [x] Verify release/publish output has no repo-relative or developer-machine

@@ -6,7 +6,14 @@ tests belong here. Black-box downstream-consumer evidence remains under
 
 `packaging/verify-package.ps1` builds the product WASM adapter, generates its
 browser bindings, packs the Razor Class Library, and inspects the NuGet static
-web assets. `browser/session-lifecycle.test.mjs` proves host ownership,
+web assets. It also reflects over 21 packaged C# wire records and requires their
+explicit JSON property sets to match the corresponding types in the packaged
+TypeScript declaration. This is a transport-shape drift gate; JavaScript keeps
+authority over literal values and product semantics.
+The same package inspection validates the four SHA-256 entries in the packaged
+asset manifest and rejects PDB or `.snupkg` output under the explicit prerelease
+symbol policy.
+`browser/session-lifecycle.test.mjs` proves host ownership,
 replacement accounting, isolation, failure/disposal behavior, and provisional
 manifest resolution without claiming live WebGPU. `browser/webgpu-host.html`
 is the retained two-surface SVG/GLB, partial-lowering, manifest, and

@@ -119,7 +119,10 @@ public enum AssetViewerEmphasis
     Hotspot
 }
 
-public sealed record AssetViewerColor(double Red, double Green, double Blue);
+public sealed record AssetViewerColor(
+    [property: JsonPropertyName("red")] double Red,
+    [property: JsonPropertyName("green")] double Green,
+    [property: JsonPropertyName("blue")] double Blue);
 
 public sealed record AssetViewerTargetPresentationObservation(
     [property: JsonPropertyName("kind")] string Kind,

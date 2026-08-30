@@ -26,3 +26,15 @@ Multiple component instances may initialize concurrently and own separate
 browser session scopes, surfaces, canvases, and content lifecycles. Package
 instances share only the asynchronous initialization of the package-owned WASM
 module. Disposing one instance does not dispose or expose another instance.
+
+Package verification mechanically compares the explicit JSON property names of
+the packaged C# transport records with the packaged TypeScript declaration.
+The C# records transport observations; they do not independently define valid
+literal values, source-format meaning, or viewer semantics.
+
+`ASSET-HASHES.sha256` records the SHA-256 digest of each package-owned
+JavaScript, TypeScript declaration, and WASM asset. Package verification checks
+those digests against the bytes in the `.nupkg`. This prerelease package does
+not ship PDB or `.snupkg` symbol artifacts and does not claim SourceLink support;
+the repository URL identifies the corresponding source project. Symbol and
+SourceLink publication may be selected for a stable package later.

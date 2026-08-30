@@ -280,6 +280,44 @@ thumbnail decoding. This establishes simultaneous clean-package C# component
 initialization, session isolation, and deterministic disposal. It does not
 admit shared surface/session state or a general browser resource registry.
 
+## Packaged DTO Drift Gate
+
+The package verifier now reads both sides from the built `.nupkg`: it reflects
+over 21 C# observation/request records in the packaged assembly and extracts
+the corresponding property sets from the packaged TypeScript declaration. All
+C# wire properties require an explicit `JsonPropertyName`; missing types,
+missing attributes, added fields, and removed fields fail package verification.
+The declaration uses private named aliases for formerly anonymous nested wire
+objects so the comparison does not export or admit new product concepts.
+
+Package candidate `0.0.0-mvp1.dto-audit` passed with
+`validatedDtoTypes=21`. The live clean consumer separately exercises the
+representative session, manifest, picking, camera, presentation, console, and
+PNG capture payloads through Blazor JSON interop. This gate establishes exact
+wire-property agreement, not duplicate C# authority over TypeScript literal
+unions or viewer semantics.
+
+## Packaged Asset Integrity And Debug Policy
+
+The package now carries `ASSET-HASHES.sha256` for its JavaScript adapter,
+TypeScript declaration, wasm-bindgen module, and WebAssembly binary. Candidate
+`0.0.0-mvp1.hash-audit` rebuilt the release WASM and passed package-local
+verification with `validatedAssetHashes=4`. The verifier resolves each relative
+manifest entry inside the `.nupkg`, rejects missing/traversing paths, computes
+SHA-256 over the packed bytes, and requires an exact digest match.
+
+The prerelease policy is also explicit: no PDB or `.snupkg` is shipped and
+SourceLink support is not claimed. Package inspection rejects unexpected symbol
+artifacts. The repository URL remains ordinary provenance metadata rather than
+a SourceLink guarantee.
+
+Third-party notices remain the final MVP 5 packaging gap. The shipped WASM has
+a broad transitive Rust dependency closure. Cargo metadata supplies package,
+version, repository, and SPDX-like license expressions, but that alone does not
+establish which full license texts or upstream NOTICE files must accompany this
+distribution. This evidence does not convert that unresolved provenance work
+into a guessed notice file.
+
 The complete `cargo test --workspace` run passes, including the new product
 adapter. Focused native strict Clippy, `wasm32-unknown-unknown` check, Rust
 formatting, both .NET format checks, Node lifecycle tests, package verification,

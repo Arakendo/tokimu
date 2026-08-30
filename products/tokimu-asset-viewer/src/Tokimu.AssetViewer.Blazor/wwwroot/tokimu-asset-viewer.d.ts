@@ -6,6 +6,63 @@ export type AssetViewerProtocolObservation = Readonly<{
   authority: "mvp0-packaging-spike-not-viewer-api";
 }>;
 
+type AssetViewerConsoleObservation = Readonly<{
+  open: boolean;
+  lines: number;
+  characters: number;
+  history: number;
+  truncations: number;
+}>;
+
+type AssetViewerFormatCapabilityObservation = Readonly<{
+  coverage: "selected-files";
+  preview: true;
+  presentationStatuses: readonly ("complete" | "partial")[];
+  itemManifest: boolean;
+  inspectItems: boolean;
+  picking: boolean;
+  appearanceOverrides: boolean;
+  controls: readonly ("orbit" | "pan" | "zoom" | "fit" | "reset")[];
+  pngCapture: true;
+}>;
+
+type AssetViewerCapabilityObservation = Readonly<{
+  formats: readonly ["svg", "glb", "png", "cgm", "fbx"];
+  formatProfiles: Readonly<Record<
+    "svg" | "glb" | "png" | "cgm" | "fbx",
+    AssetViewerFormatCapabilityObservation
+  >>;
+  load: true;
+  replace: true;
+  unload: true;
+  resizeDpi: true;
+  canvasFocusPointerCapture: true;
+  manifest: true;
+  targetIds: true;
+  picking: true;
+  viewControls: true;
+  toolbarKeyboardBindings: true;
+  mouseViewControls: true;
+  presentationOverrides: true;
+  opacity: false;
+  pngCapture: true;
+  console: true;
+}>;
+
+type AssetViewerLifecycleObservation = Readonly<{
+  loadAttempts: number;
+  loadsCommitted: number;
+  loadsFailed: number;
+  unloadsCommitted: number;
+}>;
+
+type AssetViewerInputObservation = Readonly<{
+  focusRequests: number;
+  pointerCaptures: number;
+  pointerReleases: number;
+  activePointerCaptures: number;
+}>;
+
 export type AssetViewerSessionObservation = Readonly<{
   kind: "tokimu-asset-viewer-session";
   protocolVersion: typeof protocolVersion;
@@ -16,48 +73,10 @@ export type AssetViewerSessionObservation = Readonly<{
   selectedTargetId: string | null;
   view: string | null;
   presentation: string | null;
-  console: Readonly<{ open: boolean; lines: number; characters: number; history: number; truncations: number }>;
-  capabilities: Readonly<{
-    formats: readonly ["svg", "glb", "png", "cgm", "fbx"];
-    formatProfiles: Readonly<Record<"svg" | "glb" | "png" | "cgm" | "fbx", Readonly<{
-      coverage: "selected-files";
-      preview: true;
-      presentationStatuses: readonly ("complete" | "partial")[];
-      itemManifest: boolean;
-      inspectItems: boolean;
-      picking: boolean;
-      appearanceOverrides: boolean;
-      controls: readonly ("orbit" | "pan" | "zoom" | "fit" | "reset")[];
-      pngCapture: true;
-    }>>>;
-    load: true;
-    replace: true;
-    unload: true;
-    resizeDpi: true;
-    canvasFocusPointerCapture: true;
-    manifest: true;
-    targetIds: true;
-    picking: true;
-    viewControls: true;
-    toolbarKeyboardBindings: true;
-    mouseViewControls: true;
-    presentationOverrides: true;
-    opacity: false;
-    pngCapture: true;
-    console: true;
-  }>;
-  lifecycle: Readonly<{
-    loadAttempts: number;
-    loadsCommitted: number;
-    loadsFailed: number;
-    unloadsCommitted: number;
-  }>;
-  input: Readonly<{
-    focusRequests: number;
-    pointerCaptures: number;
-    pointerReleases: number;
-    activePointerCaptures: number;
-  }>;
+  console: AssetViewerConsoleObservation;
+  capabilities: AssetViewerCapabilityObservation;
+  lifecycle: AssetViewerLifecycleObservation;
+  input: AssetViewerInputObservation;
   authority: "mvp7-host-webgpu-session-with-incubating-multi-format-profiles";
 }>;
 
@@ -66,16 +85,18 @@ export type AssetViewerManifest = Readonly<{
   schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1";
   sessionScope: number;
   contentRevision: number;
-  source: Readonly<{
-    format: "svg" | "glb" | "png" | "cgm" | "fbx";
-    fileName: string;
-    sourceBytes: number;
-    importerAuthority: string;
-  }> | null;
+  source: AssetViewerManifestSource | null;
   presentationStatus: "complete" | "partial" | "unavailable";
   warnings: readonly AssetViewerManifestWarning[];
   targets: readonly AssetViewerManifestTarget[];
   authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
+}>;
+
+type AssetViewerManifestSource = Readonly<{
+  format: "svg" | "glb" | "png" | "cgm" | "fbx";
+  fileName: string;
+  sourceBytes: number;
+  importerAuthority: string;
 }>;
 
 export type AssetViewerManifestWarning = Readonly<{
@@ -90,9 +111,19 @@ export type AssetViewerManifestTarget = Readonly<{
   kind: "vector-record" | "mesh-primitive";
   sourceName: string | null;
   hierarchyPath: string | null;
-  sourceSpan: Readonly<{ start: number; end: number }> | null;
-  bounds: Readonly<{ min: readonly [number, number, number]; max: readonly [number, number, number] }>;
+  sourceSpan: AssetViewerSourceSpan | null;
+  bounds: AssetViewerTargetBounds;
   supportedOperations: readonly ["inspect", "tint", "visibility", "emphasis", "reset"];
+}>;
+
+type AssetViewerSourceSpan = Readonly<{
+  start: number;
+  end: number;
+}>;
+
+type AssetViewerTargetBounds = Readonly<{
+  min: readonly [number, number, number];
+  max: readonly [number, number, number];
 }>;
 
 export type AssetViewerTargetQuery =
@@ -219,16 +250,17 @@ export interface AssetViewerSession {
 export type AssetViewerPresentationLayer = "application" | "selection" | "hover" | "warning" | "hotspot";
 export type AssetViewerEmphasis = "selected" | "hovered" | "warning" | "hotspot";
 export type AssetViewerColor = Readonly<{ red: number; green: number; blue: number }>;
+type AssetViewerResolvedPresentation = Readonly<{
+  color: AssetViewerColor;
+  opacity: number;
+  visible: boolean;
+  emphasis: AssetViewerEmphasis | null;
+}>;
 export type AssetViewerTargetPresentationObservation = Readonly<{
   kind: "tokimu-asset-viewer-target-presentation";
   targetId: string;
   contentRevision: number;
-  resolved: Readonly<{
-    color: AssetViewerColor;
-    opacity: number;
-    visible: boolean;
-    emphasis: AssetViewerEmphasis | null;
-  }>;
+  resolved: AssetViewerResolvedPresentation;
   activeLayers: readonly AssetViewerPresentationLayer[];
   opacityAuthority: "source-only-update-unavailable";
   authority: "mvp2-presentation-control-resolved-observation";

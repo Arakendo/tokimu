@@ -40,6 +40,7 @@ try {
         "lib/net8.0/Tokimu.AssetViewer.Blazor.dll",
         "staticwebassets/tokimu-asset-viewer.js",
         "staticwebassets/tokimu-asset-viewer.d.ts",
+        "staticwebassets/ASSET-HASHES.sha256",
         "staticwebassets/wasm/tokimu_asset_viewer_wasm.js",
         "staticwebassets/wasm/tokimu_asset_viewer_wasm_bg.wasm",
         "PACKAGE.md"
@@ -49,6 +50,13 @@ try {
         if ($entries -notcontains $entry) {
             throw "Package is missing required entry '$entry'."
         }
+    }
+
+    $unexpectedDebugEntries = @(
+        $entries | Where-Object { $_ -match '\.(?:pdb|snupkg)$' }
+    )
+    if ($unexpectedDebugEntries.Count -ne 0) {
+        throw "The prerelease package unexpectedly contains symbol artifacts: $($unexpectedDebugEntries -join ', ')."
     }
 
     $assemblyEntry = $archive.GetEntry("lib/net8.0/Tokimu.AssetViewer.Blazor.dll")
@@ -91,6 +99,150 @@ try {
     if ($moduleSource -notmatch $protocolPattern) {
         throw "The packaged browser protocol does not match the .NET protocol '$dotnetProtocol'."
     }
+
+    $declarationEntry = $archive.GetEntry("staticwebassets/tokimu-asset-viewer.d.ts")
+    $declarationStream = $declarationEntry.Open()
+    try {
+        $declarationReader = [System.IO.StreamReader]::new($declarationStream)
+        try {
+            $declarationSource = $declarationReader.ReadToEnd()
+        }
+        finally {
+            $declarationReader.Dispose()
+        }
+    }
+    finally {
+        $declarationStream.Dispose()
+    }
+
+    function Get-DeclaredProperties([string]$source, [string]$typeName) {
+        $typePattern = '(?m)^(?:export\s+)?type\s+' + [regex]::Escape($typeName) + '\s*='
+        $typeMatch = [regex]::Match($source, $typePattern)
+        if (-not $typeMatch.Success) {
+            throw "The packaged TypeScript declaration is missing '$typeName'."
+        }
+        $tail = $source.Substring($typeMatch.Index)
+        $nextDeclaration = [regex]::Match(
+            $tail.Substring($typeMatch.Length),
+            '(?m)^\s*(?:export\s+)?(?:const|type|interface|function)\s+')
+        $blockLength = if ($nextDeclaration.Success) {
+            $typeMatch.Length + $nextDeclaration.Index
+        }
+        else {
+            $tail.Length
+        }
+        $block = $tail.Substring(0, $blockLength)
+        return @(
+            [regex]::Matches($block, '(?:^|[\{;])\s*([A-Za-z][A-Za-z0-9]*)\??\s*:', 'Multiline') |
+                ForEach-Object { $_.Groups[1].Value } |
+                Sort-Object -Unique
+        )
+    }
+
+    function Get-SerializedProperties([System.Reflection.Assembly]$loadedAssembly, [string]$typeName) {
+        $fullName = "Tokimu.AssetViewer.Blazor.$typeName"
+        $type = $loadedAssembly.GetType($fullName, $true)
+        return @(
+            $type.GetProperties() |
+                ForEach-Object {
+                    $attribute = $_.GetCustomAttributes($false) |
+                        Where-Object {
+                            $_.GetType().FullName -eq "System.Text.Json.Serialization.JsonPropertyNameAttribute"
+                        } |
+                        Select-Object -First 1
+                    if ($null -eq $attribute) {
+                        throw "$fullName.$($_.Name) lacks JsonPropertyNameAttribute."
+                    }
+                    $attribute.Name
+                } |
+                Sort-Object -Unique
+        )
+    }
+
+    $dtoTypes = @(
+        "AssetViewerSessionObservation",
+        "AssetViewerCapabilityObservation",
+        "AssetViewerFormatCapabilityObservation",
+        "AssetViewerLifecycleObservation",
+        "AssetViewerInputObservation",
+        "AssetViewerConsoleObservation",
+        "AssetViewerManifest",
+        "AssetViewerManifestWarning",
+        "AssetViewerManifestSource",
+        "AssetViewerManifestTarget",
+        "AssetViewerPickResult",
+        "AssetViewerPickObservation",
+        "AssetViewerSourceSpan",
+        "AssetViewerTargetBounds",
+        "AssetViewerCameraObservation",
+        "AssetViewerColor",
+        "AssetViewerTargetPresentationObservation",
+        "AssetViewerResolvedPresentation",
+        "AssetViewerPngCaptureOptions",
+        "AssetViewerPngCaptureByteResult",
+        "AssetViewerPngCaptureObservation"
+    )
+    foreach ($dtoType in $dtoTypes) {
+        $declared = @(Get-DeclaredProperties $declarationSource $dtoType)
+        $serialized = @(Get-SerializedProperties $assembly $dtoType)
+        $difference = Compare-Object $declared $serialized
+        if ($null -ne $difference) {
+            $detail = $difference |
+                ForEach-Object { "$($_.InputObject):$($_.SideIndicator)" }
+            throw "DTO property mismatch for '$dtoType': $($detail -join ', ')."
+        }
+    }
+
+    $hashEntry = $archive.GetEntry("staticwebassets/ASSET-HASHES.sha256")
+    $hashStream = $hashEntry.Open()
+    try {
+        $hashReader = [System.IO.StreamReader]::new($hashStream)
+        try {
+            $hashLines = @(
+                $hashReader.ReadToEnd() -split "`r?`n" |
+                    Where-Object { $_ -ne "" }
+            )
+        }
+        finally {
+            $hashReader.Dispose()
+        }
+    }
+    finally {
+        $hashStream.Dispose()
+    }
+    if ($hashLines.Count -ne 4) {
+        throw "The package asset hash manifest must contain exactly four entries."
+    }
+    foreach ($hashLine in $hashLines) {
+        if ($hashLine -notmatch '^([0-9a-f]{64})  (.+)$') {
+            throw "Invalid package asset hash line '$hashLine'."
+        }
+        $expectedHash = $Matches[1]
+        $assetPath = $Matches[2]
+        if ($assetPath.Contains("..") -or [System.IO.Path]::IsPathRooted($assetPath)) {
+            throw "Invalid package asset hash path '$assetPath'."
+        }
+        $assetEntry = $archive.GetEntry("staticwebassets/$assetPath")
+        if ($null -eq $assetEntry) {
+            throw "The package asset hash manifest names missing asset '$assetPath'."
+        }
+        $assetStream = $assetEntry.Open()
+        try {
+            $sha256 = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $actualHash = [Convert]::ToHexString($sha256.ComputeHash($assetStream)).ToLowerInvariant()
+            }
+            finally {
+                $sha256.Dispose()
+            }
+        }
+        finally {
+            $assetStream.Dispose()
+        }
+        if ($actualHash -ne $expectedHash) {
+            throw "Package asset hash mismatch for '$assetPath'."
+        }
+    }
 }
 finally {
     $archive.Dispose()
@@ -102,5 +254,8 @@ finally {
     package = $package.Name
     targetFramework = "net8.0"
     protocol = $dotnetProtocol
+    validatedDtoTypes = $dtoTypes.Count
+    validatedAssetHashes = $hashLines.Count
+    symbolPolicy = "no-pdb-or-snupkg-in-prerelease-package"
     staticWebAsset = "_content/Tokimu.AssetViewer.Blazor/tokimu-asset-viewer.js"
 } | ConvertTo-Json
