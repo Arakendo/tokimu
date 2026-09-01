@@ -9,8 +9,12 @@ mod binary;
 mod error;
 mod lowering;
 mod model;
+mod s1000d;
 
-pub use binary::{inspect_binary_cgm, inspect_binary_cgm_file, parameter_bytes, DecodeLimits};
+pub use binary::{
+    decode_binary_real_source_values, inspect_binary_cgm, inspect_binary_cgm_file,
+    inspect_binary_cgm_framing, parameter_bytes, DecodeLimits,
+};
 pub use error::{CgmError, CgmResult};
 pub use lowering::{
     lower_picture_primitives, lower_primitive, CgmEdgeIntent, CgmFillIntent,
@@ -25,6 +29,13 @@ pub use model::{
     CgmMetafileDefaultsReplacement, CgmMetafileDefaultsReplacementElement, CgmMetafileDescriptor,
     CgmPartition, CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
     CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
-    CgmPrimitiveKind, CgmScalingMode, CgmSpecificationMode, CgmTextAlignment, CgmTextOrientation,
-    CgmTextRecord, CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
+    CgmPrimitiveKind, CgmRealPrecision, CgmRealSourceValue, CgmRealVdcExtent, CgmRealVdcPoint,
+    CgmScalingMode, CgmSpecificationMode, CgmTextAlignment, CgmTextOrientation, CgmTextRecord,
+    CgmTextRecordKind, CgmVdcExtent, CgmVdcExtentOrigin, CgmVdcType, DelimiterElement,
+    ElementSupport,
+};
+pub use s1000d::{
+    scan_s1000d_cgm_root, write_s1000d_scan_report, S1000dCgmFileCounts, S1000dCgmFileRecord,
+    S1000dCgmScanError, S1000dCgmScanReport, S1000dCgmScanSummary, S1000dDeferredFeature,
+    S1000dFailure, S1000dNumericProfile,
 };

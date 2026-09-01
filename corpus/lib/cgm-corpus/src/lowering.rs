@@ -11,7 +11,8 @@ use ui_tools::{VectorContour, VectorPath};
 
 use crate::{
     CgmArcClosure, CgmError, CgmInteriorStyle, CgmPicture, CgmPictureControlState,
-    CgmPresentationState, CgmPrimitive, CgmPrimitiveKind, CgmResult, CgmVdcExtent,
+    CgmPresentationState, CgmPrimitive, CgmPrimitiveKind, CgmRealVdcExtent, CgmRealVdcPoint,
+    CgmResult, CgmVdcExtent,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,22 +84,27 @@ pub struct CgmVectorPrimitive {
 
 /// Lowers every currently admitted primitive in a single picture.
 pub fn lower_picture_primitives(picture: &CgmPicture) -> CgmResult<Vec<CgmVectorPrimitive>> {
-    let extent = picture
-        .descriptor
-        .vdc_extent
-        .ok_or_else(|| CgmError::MissingVdcExtent {
-            picture: picture.name.clone(),
-        })?;
-
-    picture
-        .primitives
-        .iter()
-        // Marker records remain visible in the source inspection but have no
-        // admitted provider-neutral realization. They must not prevent the
-        // independent path records in the same picture from lowering.
-        .filter(|primitive| !matches!(&primitive.kind, CgmPrimitiveKind::Polymarker { .. }))
-        .map(|primitive| lower_primitive(primitive, extent))
-        .collect()
+    if let Some(extent) = picture.descriptor.vdc_extent {
+        return picture
+            .primitives
+            .iter()
+            // Marker records remain visible in the source inspection but have no
+            // admitted provider-neutral realization. They must not prevent the
+            // independent path records in the same picture from lowering.
+            .filter(|primitive| !matches!(&primitive.kind, CgmPrimitiveKind::Polymarker { .. }))
+            .map(|primitive| lower_primitive(primitive, extent))
+            .collect();
+    }
+    if let Some(extent) = &picture.descriptor.real_vdc_extent {
+        return picture
+            .primitives
+            .iter()
+            .map(|primitive| lower_real_primitive(primitive, extent))
+            .collect();
+    }
+    Err(CgmError::MissingVdcExtent {
+        picture: picture.name.clone(),
+    })
 }
 
 /// Lowers one CGM primitive through the currently admitted geometry profile.
@@ -144,6 +150,19 @@ pub fn lower_primitive(
             false,
             CgmPrimitiveTopology::Open,
         ),
+        CgmPrimitiveKind::RealPolyline { .. }
+        | CgmPrimitiveKind::RealPolygon { .. }
+        | CgmPrimitiveKind::RealRectangle { .. }
+        | CgmPrimitiveKind::RealCircle { .. }
+        | CgmPrimitiveKind::RealEllipse { .. }
+        | CgmPrimitiveKind::RealCircularArc { .. }
+        | CgmPrimitiveKind::RealEllipticalArc { .. }
+        | CgmPrimitiveKind::RealPolyBezier { .. } => {
+            return Err(CgmError::UnsupportedPrimitiveLowering {
+                offset: primitive.source_offset,
+                kind: "real VDC primitive requires a real VDC extent",
+            })
+        }
         CgmPrimitiveKind::Polygon { points } => (
             normalize_points(points, extent, primitive.source_offset)?,
             true,
@@ -310,6 +329,302 @@ pub fn lower_primitive(
         presentation: presentation_intent(&primitive.state, topology),
         path: VectorPath::new(vec![VectorContour::new(points, closed)]),
     })
+}
+
+fn lower_real_primitive(
+    primitive: &CgmPrimitive,
+    extent: &CgmRealVdcExtent,
+) -> CgmResult<CgmVectorPrimitive> {
+    let (points, closed, topology) = match &primitive.kind {
+        CgmPrimitiveKind::RealPolyline { points } => (
+            normalize_real_points(points, extent, primitive.source_offset)?,
+            false,
+            CgmPrimitiveTopology::Open,
+        ),
+        CgmPrimitiveKind::RealPolygon { points } => (
+            normalize_real_points(points, extent, primitive.source_offset)?,
+            true,
+            CgmPrimitiveTopology::Closed,
+        ),
+        CgmPrimitiveKind::RealRectangle { first, second } => {
+            let corners = [
+                first.clone(),
+                [second[0].clone(), first[1].clone()],
+                second.clone(),
+                [first[0].clone(), second[1].clone()],
+            ];
+            (
+                normalize_real_points(&corners, extent, primitive.source_offset)?,
+                true,
+                CgmPrimitiveTopology::Closed,
+            )
+        }
+        CgmPrimitiveKind::RealCircle { center, radius } => (
+            normalize_real_circle(center, radius.value(), extent, primitive.source_offset)?,
+            true,
+            CgmPrimitiveTopology::Closed,
+        ),
+        CgmPrimitiveKind::RealEllipse {
+            center,
+            first_axis,
+            second_axis,
+        } => (
+            normalize_real_ellipse(
+                center,
+                first_axis,
+                second_axis,
+                extent,
+                primitive.source_offset,
+            )?,
+            true,
+            CgmPrimitiveTopology::Closed,
+        ),
+        CgmPrimitiveKind::RealCircularArc {
+            center,
+            start_vector,
+            end_vector,
+            radius,
+        } => (
+            normalize_real_circular_arc(
+                center,
+                start_vector,
+                end_vector,
+                radius.value(),
+                extent,
+                primitive.source_offset,
+            )?,
+            false,
+            CgmPrimitiveTopology::Open,
+        ),
+        CgmPrimitiveKind::RealEllipticalArc {
+            center,
+            first_axis,
+            second_axis,
+            start_vector,
+            end_vector,
+        } => (
+            normalize_real_elliptical_arc(
+                center,
+                first_axis,
+                second_axis,
+                start_vector,
+                end_vector,
+                extent,
+                primitive.source_offset,
+            )?,
+            false,
+            CgmPrimitiveTopology::Open,
+        ),
+        CgmPrimitiveKind::RealPolyBezier { .. } => {
+            return Err(CgmError::UnsupportedPrimitiveLowering {
+                offset: primitive.source_offset,
+                kind: "real polybezier continuity and cubic topology",
+            })
+        }
+        _ => {
+            return Err(CgmError::UnsupportedPrimitiveLowering {
+                offset: primitive.source_offset,
+                kind: "integer VDC primitive cannot use a real VDC extent",
+            })
+        }
+    };
+    Ok(CgmVectorPrimitive {
+        source_element: primitive.source_element,
+        source_offset: primitive.source_offset,
+        attribute_count: primitive.attribute_count,
+        state: primitive.state.clone(),
+        controls: primitive.controls.clone(),
+        topology,
+        presentation: presentation_intent(&primitive.state, topology),
+        path: VectorPath::new(vec![VectorContour::new(points, closed)]),
+    })
+}
+
+fn real_point(point: &CgmRealVdcPoint) -> [f64; 2] {
+    [point[0].value(), point[1].value()]
+}
+
+fn normalize_real_circle(
+    center: &CgmRealVdcPoint,
+    radius: f64,
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    if radius <= 0.0 || !radius.is_finite() {
+        return Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: "real circle radius must be finite and positive before flattening".to_owned(),
+        });
+    }
+    let center = real_point(center);
+    (0..CURVE_FLATTENING_SEGMENTS)
+        .map(|step| {
+            let angle = step as f64 * TAU / CURVE_FLATTENING_SEGMENTS as f64;
+            normalize_real_source_point(
+                [
+                    center[0] + radius * angle.cos(),
+                    center[1] + radius * angle.sin(),
+                ],
+                extent,
+                source_offset,
+            )
+        })
+        .collect()
+}
+
+fn normalize_real_ellipse(
+    center: &CgmRealVdcPoint,
+    first_axis: &CgmRealVdcPoint,
+    second_axis: &CgmRealVdcPoint,
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let center = real_point(center);
+    let first_endpoint = real_point(first_axis);
+    let second_endpoint = real_point(second_axis);
+    let first = [first_endpoint[0] - center[0], first_endpoint[1] - center[1]];
+    let second = [
+        second_endpoint[0] - center[0],
+        second_endpoint[1] - center[1],
+    ];
+    if first == [0.0, 0.0] || second == [0.0, 0.0] {
+        return Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: "real ellipse conjugate diameters must not collapse at the center".to_owned(),
+        });
+    }
+    (0..CURVE_FLATTENING_SEGMENTS)
+        .map(|step| {
+            let angle = step as f64 * TAU / CURVE_FLATTENING_SEGMENTS as f64;
+            normalize_real_source_point(
+                [
+                    center[0] + first[0] * angle.cos() + second[0] * angle.sin(),
+                    center[1] + first[1] * angle.cos() + second[1] * angle.sin(),
+                ],
+                extent,
+                source_offset,
+            )
+        })
+        .collect()
+}
+
+fn normalize_real_circular_arc(
+    center: &CgmRealVdcPoint,
+    start: &CgmRealVdcPoint,
+    end: &CgmRealVdcPoint,
+    radius: f64,
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    if radius <= 0.0 || !radius.is_finite() {
+        return Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: "real circular arc radius must be finite and positive before flattening"
+                .to_owned(),
+        });
+    }
+    let center = real_point(center);
+    let start_angle = real_vector_angle(real_point(start), source_offset, "real arc start vector")?;
+    let end_angle = real_vector_angle(real_point(end), source_offset, "real arc end vector")?;
+    let sweep = counter_clockwise_sweep(start_angle, end_angle);
+    normalize_real_arc_samples(extent, source_offset, |fraction| {
+        let angle = start_angle + sweep * fraction;
+        [
+            center[0] + radius * angle.cos(),
+            center[1] + radius * angle.sin(),
+        ]
+    })
+}
+
+fn normalize_real_elliptical_arc(
+    center: &CgmRealVdcPoint,
+    first_axis: &CgmRealVdcPoint,
+    second_axis: &CgmRealVdcPoint,
+    start: &CgmRealVdcPoint,
+    end: &CgmRealVdcPoint,
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let center = real_point(center);
+    let first_endpoint = real_point(first_axis);
+    let second_endpoint = real_point(second_axis);
+    let first = [first_endpoint[0] - center[0], first_endpoint[1] - center[1]];
+    let second = [
+        second_endpoint[0] - center[0],
+        second_endpoint[1] - center[1],
+    ];
+    let start_coefficients =
+        solve_conjugate_coefficients(first, second, real_point(start), source_offset)?;
+    let end_coefficients =
+        solve_conjugate_coefficients(first, second, real_point(end), source_offset)?;
+    let start_angle = start_coefficients[1].atan2(start_coefficients[0]);
+    let end_angle = end_coefficients[1].atan2(end_coefficients[0]);
+    let sweep = counter_clockwise_sweep(start_angle, end_angle);
+    normalize_real_arc_samples(extent, source_offset, |fraction| {
+        let angle = start_angle + sweep * fraction;
+        [
+            center[0] + first[0] * angle.cos() + second[0] * angle.sin(),
+            center[1] + first[1] * angle.cos() + second[1] * angle.sin(),
+        ]
+    })
+}
+
+fn real_vector_angle(vector: [f64; 2], source_offset: usize, name: &str) -> CgmResult<f64> {
+    if vector == [0.0, 0.0] || !vector.iter().all(|value| value.is_finite()) {
+        return Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: format!("{name} must be finite and nonzero"),
+        });
+    }
+    Ok(vector[1].atan2(vector[0]))
+}
+
+fn normalize_real_arc_samples(
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+    sample: impl Fn(f64) -> [f64; 2],
+) -> CgmResult<Vec<[f32; 2]>> {
+    (0..=CURVE_FLATTENING_SEGMENTS)
+        .map(|step| {
+            normalize_real_source_point(
+                sample(step as f64 / CURVE_FLATTENING_SEGMENTS as f64),
+                extent,
+                source_offset,
+            )
+        })
+        .collect()
+}
+
+fn normalize_real_source_point(
+    point: [f64; 2],
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<[f32; 2]> {
+    let first = [extent.first[0].value(), extent.first[1].value()];
+    let delta = [
+        extent.second[0].value() - first[0],
+        extent.second[1].value() - first[1],
+    ];
+    if delta[0] == 0.0 || delta[1] == 0.0 || !delta.iter().all(|value| value.is_finite()) {
+        return Err(CgmError::InvalidVdcExtent {
+            offset: source_offset,
+            reason: "cannot normalize against a degenerate real VDC extent".to_owned(),
+        });
+    }
+    let normalized = [
+        ((point[0] - first[0]) / delta[0]) as f32,
+        ((point[1] - first[1]) / delta[1]) as f32,
+    ];
+    if point.iter().all(|value| value.is_finite())
+        && normalized.iter().all(|value| value.is_finite())
+    {
+        Ok(normalized)
+    } else {
+        Err(CgmError::InvalidPrimitive {
+            offset: source_offset,
+            reason: "real curve normalization produced non-finite coordinates".to_owned(),
+        })
+    }
 }
 
 fn presentation_intent(
@@ -709,6 +1024,41 @@ fn normalize_points(
         .collect()
 }
 
+fn normalize_real_points(
+    points: &[CgmRealVdcPoint],
+    extent: &CgmRealVdcExtent,
+    source_offset: usize,
+) -> CgmResult<Vec<[f32; 2]>> {
+    let first = [extent.first[0].value(), extent.first[1].value()];
+    let delta = [
+        extent.second[0].value() - first[0],
+        extent.second[1].value() - first[1],
+    ];
+    if delta[0] == 0.0 || delta[1] == 0.0 || !delta.iter().all(|value| value.is_finite()) {
+        return Err(CgmError::InvalidVdcExtent {
+            offset: source_offset,
+            reason: "cannot normalize against a degenerate real VDC extent".to_owned(),
+        });
+    }
+    points
+        .iter()
+        .map(|point| {
+            let normalized = [
+                ((point[0].value() - first[0]) / delta[0]) as f32,
+                ((point[1].value() - first[1]) / delta[1]) as f32,
+            ];
+            normalized
+                .iter()
+                .all(|value| value.is_finite())
+                .then_some(normalized)
+                .ok_or_else(|| CgmError::InvalidPrimitive {
+                    offset: source_offset,
+                    reason: "real VDC normalization produced non-finite coordinates".to_owned(),
+                })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -722,6 +1072,107 @@ mod tests {
             state: CgmPresentationState::default(),
             controls: CgmPictureControlState::default(),
             kind,
+        }
+    }
+
+    fn fixed(value: i16) -> crate::CgmRealSourceValue {
+        let [high, low] = value.to_be_bytes();
+        crate::CgmRealSourceValue {
+            precision: crate::CgmRealPrecision::Fixed32,
+            encoded: vec![high, low, 0, 0],
+        }
+    }
+
+    fn real_point(x: i16, y: i16) -> CgmRealVdcPoint {
+        [fixed(x), fixed(y)]
+    }
+
+    fn floating(value: f32) -> crate::CgmRealSourceValue {
+        crate::CgmRealSourceValue {
+            precision: crate::CgmRealPrecision::Floating32,
+            encoded: value.to_bits().to_be_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn real_primitives_lower_finitely_and_match_integer_axis_orientation() {
+        let real_extent = CgmRealVdcExtent {
+            first: real_point(0, 100),
+            second: real_point(200, 0),
+        };
+        let real_line = lower_real_primitive(
+            &primitive(CgmPrimitiveKind::RealPolyline {
+                points: vec![real_point(0, 100), real_point(200, 0)],
+            }),
+            &real_extent,
+        )
+        .unwrap();
+        let integer_line = lower_primitive(
+            &primitive(CgmPrimitiveKind::Polyline {
+                points: vec![[0, 100], [200, 0]],
+            }),
+            CgmVdcExtent {
+                first: [0, 100],
+                second: [200, 0],
+            },
+        )
+        .unwrap();
+        assert_eq!(real_line.path, integer_line.path);
+
+        let extreme_extent = CgmRealVdcExtent {
+            first: [floating(-1.0e30), floating(1.0e30)],
+            second: [floating(1.0e30), floating(-1.0e30)],
+        };
+        let extreme = primitive(CgmPrimitiveKind::RealPolyline {
+            points: vec![
+                [floating(-1.0e30), floating(1.0e30)],
+                [floating(1.0e30), floating(-1.0e30)],
+            ],
+        });
+        let first_extreme = lower_real_primitive(&extreme, &extreme_extent).unwrap();
+        let second_extreme = lower_real_primitive(&extreme, &extreme_extent).unwrap();
+        assert_eq!(first_extreme.path, second_extreme.path);
+        assert_eq!(
+            first_extreme.path.contours[0].points,
+            vec![[0.0, 0.0], [1.0, 1.0]]
+        );
+
+        let cases = [
+            CgmPrimitiveKind::RealCircle {
+                center: real_point(100, 50),
+                radius: fixed(25),
+            },
+            CgmPrimitiveKind::RealEllipse {
+                center: real_point(100, 50),
+                first_axis: real_point(125, 50),
+                second_axis: real_point(100, 75),
+            },
+            CgmPrimitiveKind::RealCircularArc {
+                center: real_point(100, 50),
+                start_vector: real_point(25, 0),
+                end_vector: real_point(0, 25),
+                radius: fixed(25),
+            },
+            CgmPrimitiveKind::RealEllipticalArc {
+                center: real_point(100, 50),
+                first_axis: real_point(125, 50),
+                second_axis: real_point(100, 75),
+                start_vector: real_point(1, 0),
+                end_vector: real_point(0, 1),
+            },
+        ];
+        for kind in cases {
+            let source = primitive(kind);
+            let lowered = lower_real_primitive(&source, &real_extent).unwrap();
+            assert_eq!(
+                lowered.path,
+                lower_real_primitive(&source, &real_extent).unwrap().path
+            );
+            assert!(lowered.path.contours[0]
+                .points
+                .iter()
+                .flatten()
+                .all(|value| value.is_finite()));
         }
     }
 

@@ -3,16 +3,16 @@
 ## Status
 
 As of 2026-07-28, acquisition, v1 selection, and the first bounded binary
-inspection slice are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
+inspection and bounded real-VDC slices are complete. WebCGM 2.1 Test Suite Release 1.2 is pinned from
 the dated OASIS archive with provenance, exact archive and selected-case
 hashes, a generated inventory, and a 27-case geometry-first selection. Offline
 verification reproduces 955 files, 353 CGM files, 341 reference PNGs, and all
 70 selected cases. The example-side `cgm-corpus` library decodes binary element
-framing, metafile/picture lifecycle, and the initial VDC descriptor profile for
-69 selected fixtures; `VDCEXT05` is retained as a typed expected source-profile
-failure because it selects real VDC coordinates outside the initial integer-only
-decoder profile. The resolved profile preserves integer VDC type and
-precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
+framing, metafile/picture lifecycle, and the selected integer/real VDC
+descriptor profiles for all 70 fixtures. `VDCEXT05` now retains its explicit
+fixed-32 real extent and lowers eight real-coordinate polyline/rectangle
+primitives into finite vector evidence. The resolved profile preserves VDC type
+and precision, color precisions, direct-color value extent, picture scaling mode, color selection mode,
 source-ordered VDC extent, explicit selected line-type, line/fill/edge attribute
 mutations, and picture-body clipping controls. Every decoded primitive carries
 a deterministic snapshot of the explicit source attributes and controls active
@@ -78,9 +78,8 @@ admitting CGM paint, edge execution, or a new shared geometry contract.
 All 70 selected fixtures are now registered in the runner at their honest
 stage boundary. `ALLELM01` stops at `source` as broad lifecycle and element
 inventory evidence, while `VDCEXT01` stops at `source` as VDC descriptor
-evidence. `VDCEXT05` records source bytes and a source-stage expected failure,
-without fabricating a decoded `cgm.json` or vector artifact: real VDC is not an
-integer-VDC lifecycle success. `CLIPNG05` adds two distinct raw-absent clip
+evidence. `VDCEXT05` records source bytes, decoded real-number provenance, and
+vector artifacts without treating real VDC as integer VDC. `CLIPNG05` adds two distinct raw-absent clip
 rectangle snapshots in one picture and remains source-only: this demonstrates
 state succession, not a composite clipping presentation claim. `CLIPNG02`,
 `CLIPNG04`, `APNTXT01`, `CHRHGT01`, `CHRORI01`, `TXTALN01`,
@@ -333,6 +332,53 @@ pipeline stops.
 This plan begins after the current SVG presentation-geometry work is stable
 enough that a new producer can exercise the shared boundary without obscuring
 existing SVG failures.
+
+## S1000D No-Redistribution Pressure
+
+A 2026-09-01 local-only scan of `third-party-no-redist/S1000D` found 199 CGM
+files representing 80 unique byte contents across five issue directories.
+Three files use the integer-VDC profile and 196 use the real-VDC profile. The
+bounded importer now decodes all 199 files. Of those, 181 fully lower 393,280
+primitives; the other 18 retain real `POLYBEZIER` records and stop explicitly
+at the unadmitted cubic-topology boundary.
+
+The scanner reports source, vector, and presentation outcomes independently.
+By unique content, source inspection is 80 `complete`; vector lowering is 73
+`complete` and 7 `unavailable`; presentation is 80 `diagnostic-only` because no
+bounded S1000D presentation profile has yet been admitted. These are local
+compatibility observations, not CGM conformance claims.
+
+The duplicate-aware scanner is opt-in and writes only non-reconstructable
+compatibility evidence below `target/`:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-scan -- --root third-party-no-redist/S1000D
+```
+
+The first bounded presentation experiment is also local-only and explicitly
+diagnostic:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --root third-party-no-redist/S1000D --file Issue4.1/ICN-07GB6-BIKECI0001-001-01.CGM
+```
+
+It verifies a uniform generic stroke over the selected 2,097-polyline witness
+and emits only metadata/range evidence under `target/`. It does not claim CGM
+line width, type, colour, text, background, bundle, or extended-control
+realization.
+
+Its framing-only descriptor inventory observes one raw real-VDC profile across
+all 196 real-coordinate files. FIPS PUB 128 / ANSI X3.122-1986 Part 3 attributes
+that profile as explicit IEEE floating-32, with the standards-defined fixed-32
+VDC default active before its picture-body override. Both source-value layouts
+are decoded with retained bytes and precision provenance. Omitted extents retain
+`standard-default` provenance rather than masquerading as explicit source data.
+
+This evidence does not expand the pinned redistributable WebCGM denominator,
+does not make the local files ordinary CI dependencies, and does not establish
+complete S1000D or CGM presentation. The staged importer, resource, and Asset
+Viewer closure work is controlled by
+[`S1000D CGM Gap Analysis And Closure Plan`](../Plans/Standalone/s1000d-cgm-gap-closure.md).
 
 ## Purpose
 
@@ -1171,12 +1217,12 @@ Deliverables:
       generic cap, dash, and stroke expansion remain unadmitted.
 - [x] Recalculate all coverage denominators after every admitted batch. The
       current pinned selection is 70/353 source files and 37/129
-      geometry-classified files; its runner disposition is 34 vector passes,
-      33 source-only cases, one expected source-profile boundary, and two
+      geometry-classified files; its runner disposition is 35 vector passes,
+      33 source-only cases, no expected source-profile boundary, and two
       expected topology boundaries.
-- [x] Add explicit expected-invalid and expected-unsupported cases: `VDCEXT05`
-      is a typed expected source-profile rejection, while `PLGSET01` and
-      `PLGSET02` retain their expected lowering boundaries.
+- [x] Preserve explicit expected-invalid and expected-unsupported cases:
+      `VDCEXT05` graduated after attributed real-VDC support, while `PLGSET01`
+      and `PLGSET02` retain their expected lowering boundaries.
 - [x] Record runtime and keep focused local execution practical. A release
       `run-prefix cgm/` observation completed the then-selected 69 cases,
       including diagnostic artifact emission, in 746.804 ms on 2026-08-25;
@@ -1391,3 +1437,5 @@ Until then, CGM remains an evidence-producing external format adapter.
   `https://www.cgmopen.org/resources/test/`
 - NISTIR 5146:
   `https://www.nist.gov/publications/detailed-design-specification-conformance-testing-computer-graphics-metafile-cgm`
+- FIPS PUB 128 / ANSI X3.122-1986 CGM standard:
+  `https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub128.pdf`

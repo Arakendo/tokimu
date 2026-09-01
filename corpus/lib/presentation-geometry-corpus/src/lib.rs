@@ -377,11 +377,10 @@ const CGM_CASES: [CgmCase; 70] = [
         "VDCEXT01.cgm",
         "WebCGM selected VDC extent and scaling descriptor",
     ),
-    CgmCase::expected_unsupported_source(
-        "cgm/webcgm/real-vdc-source-boundary",
+    CgmCase::new(
+        "cgm/webcgm/real-vdc-fixed32-vector",
         "VDCEXT05.cgm",
-        "WebCGM real VDC extent outside the initial integer-only source profile",
-        "real-vdc",
+        "WebCGM fixed-32 real VDC extent, polyline, and rectangle lowering",
     ),
     CgmCase::new(
         "cgm/webcgm/polyline",

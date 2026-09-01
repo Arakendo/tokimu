@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use crate::model::CgmRealPrecision;
+
 #[derive(Debug, thiserror::Error)]
 pub enum CgmError {
     #[error("failed to read {path}: {source}")]
@@ -34,8 +36,37 @@ pub enum CgmError {
     InvalidString { offset: usize, reason: String },
     #[error("invalid CGM lifecycle at byte {offset}: {reason}")]
     InvalidLifecycle { offset: usize, reason: String },
-    #[error("CGM VDC type {value} at byte {offset} is outside the initial integer-VDC profile")]
+    #[error("CGM VDC type {value} at byte {offset} is not defined by the admitted profile")]
     UnsupportedVdcType { offset: usize, value: u16 },
+    #[error("CGM {kind} at byte {offset} is malformed: {reason}")]
+    InvalidRealPrecision {
+        offset: usize,
+        kind: &'static str,
+        reason: String,
+    },
+    #[error(
+        "CGM {kind} ({representation},{exponent_or_whole},{fraction}) at byte {offset} is outside the admitted fixed/floating 32-bit profiles"
+    )]
+    UnsupportedRealPrecision {
+        offset: usize,
+        kind: &'static str,
+        representation: u16,
+        exponent_or_whole: u16,
+        fraction: u16,
+    },
+    #[error(
+        "CGM real VDC coordinates using {precision:?} at byte {offset} are retained by the descriptor profile but coordinate interpretation is not yet admitted"
+    )]
+    UnsupportedRealVdcCoordinates {
+        offset: usize,
+        precision: CgmRealPrecision,
+    },
+    #[error("CGM real value using {precision:?} at byte {offset} is malformed: {reason}")]
+    InvalidRealValue {
+        offset: usize,
+        precision: CgmRealPrecision,
+        reason: String,
+    },
     #[error(
         "CGM integer precision {value} at byte {offset} is outside the initial 16-bit profile"
     )]

@@ -61,3 +61,42 @@ not make source elements part of provider-neutral vector contracts.
 
 See `docs/Libraries/cgm-corpus-testing.md` for the corpus plan, fixture
 provenance, selection policy, and graduation criteria.
+
+## Local S1000D Compatibility Inventory
+
+The optional S1000D scanner inventories a separately supplied,
+no-redistribution fixture root without making that material a workspace-test or
+package dependency:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-scan -- --root third-party-no-redist/S1000D
+```
+
+The selected integer diagnostic-stroke profile can be exercised separately:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --root third-party-no-redist/S1000D --file Issue4.1/ICN-07GB6-BIKECI0001-001-01.CGM
+```
+
+It emits metadata and source-element vertex ranges below `target/`; it does not
+copy the CGM. Its uniform stroke is explicitly a diagnostic outline, not CGM
+line-style or paint realization.
+
+The default report is `target/cgm-corpus/s1000d/compatibility.json`. It contains
+relative identities, hashes, duplicate groups, bounded structural counts, raw
+numeric-descriptor bytes, typed stopping stages, and separate source, vector,
+and presentation outcomes; it contains no source CGM payload. Presentation
+remains `diagnostic-only` until a bounded product profile is admitted. Missing
+local fixtures produce an explicit
+`not-run-local-fixtures-unavailable` observation. Raw descriptor bytes are
+inventory evidence only and must not be interpreted without an authoritative
+CGM encoding source.
+
+The observed `(0,9,23)` descriptor meaning is attributed to FIPS PUB 128 / ANSI
+X3.122-1986 Part 3, clauses 5.5, 7.3, and 7.5. The importer recognizes that
+descriptor as 32-bit IEEE floating point and retains the standards-defined
+fixed-32 default separately. The bounded real-coordinate profile preserves
+explicit/defaulted extent provenance and lowers evidenced path and conic forms
+through the same provider-neutral `VectorPath` boundary as integer VDC. Real
+`POLYBEZIER` remains retained source evidence with an explicit unsupported
+cubic-topology lowering result.

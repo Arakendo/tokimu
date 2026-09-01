@@ -4,8 +4,8 @@ use cgm_corpus::{
     cgm_element_name, inspect_binary_cgm_file, lower_picture_primitives, lower_primitive,
     parameter_bytes, summarize_diagnostics, CgmArcClosure, CgmAttributeValue, CgmClipIndicator,
     CgmClipIndicatorResolution, CgmColor, CgmColorSelectionMode, CgmColorValueExtent,
-    CgmEdgeIntent, CgmError, CgmFillIntent, CgmInspection, CgmInteriorStyle,
-    CgmInteriorStyleResolution, CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology,
+    CgmEdgeIntent, CgmFillIntent, CgmInspection, CgmInteriorStyle, CgmInteriorStyleResolution,
+    CgmPolygonSetEdgeFlag, CgmPrimitiveKind, CgmPrimitiveTopology, CgmRealPrecision,
     CgmScalingMode, CgmSpecificationMode, CgmStrokeIntent, CgmTextRecordKind, CgmVdcExtent,
     DecodeLimits, DelimiterElement, ElementSupport,
 };
@@ -87,10 +87,13 @@ const SELECTED_CASES: &[&str] = &[
 fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
     assert_eq!(cgm_element_name(4, 2), "CGM disjoint polyline primitive");
     assert_eq!(cgm_element_name(4, 3), "CGM polymarker primitive");
+    assert_eq!(cgm_element_name(4, 4), "CGM text primitive");
     assert_eq!(cgm_element_name(4, 5), "CGM text primitive");
     assert_eq!(cgm_element_name(4, 6), "CGM append text primitive");
     assert_eq!(cgm_element_name(4, 9), "CGM cell array raster primitive");
     assert_eq!(cgm_element_name(4, 26), "CGM polybezier primitive");
+    assert_eq!(cgm_element_name(5, 12), "CGM character expansion factor");
+    assert_eq!(cgm_element_name(5, 14), "CGM text color");
     assert_eq!(cgm_element_name(5, 42), "CGM mitre limit");
     assert_eq!(cgm_element_name(9, 99), "CGM class 9 element 99");
 }
@@ -824,16 +827,6 @@ fn selected_polyline_fixture_has_stable_binary_lifecycle() {
 #[test]
 fn every_selected_binary_fixture_reaches_a_complete_lifecycle() {
     for name in SELECTED_CASES {
-        if *name == "VDCEXT05.cgm" {
-            let error = inspect_binary_cgm_file(fixture(name), DecodeLimits::default()).expect_err(
-                "real VDC fixture must stop at the initial integer-only source profile",
-            );
-            assert!(matches!(
-                error,
-                CgmError::UnsupportedVdcType { value: 1, .. }
-            ));
-            continue;
-        }
         let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
             .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
 
@@ -871,9 +864,6 @@ fn every_selected_binary_fixture_reaches_a_complete_lifecycle() {
 #[test]
 fn preserved_source_records_retain_exact_binary_element_provenance() {
     for name in SELECTED_CASES {
-        if *name == "VDCEXT05.cgm" {
-            continue;
-        }
         let inspection = inspect_binary_cgm_file(fixture(name), DecodeLimits::default())
             .unwrap_or_else(|error| panic!("{name} should inspect: {error}"));
 
@@ -1084,6 +1074,33 @@ fn selected_extent_fixture_exposes_picture_local_coordinate_state() {
 }
 
 #[test]
+fn real_vdc_extent_fixture_preserves_and_lowers_fixed_source_coordinates() {
+    let inspection = inspect_binary_cgm_file(fixture("VDCEXT05.cgm"), DecodeLimits::default())
+        .expect("selected real VDC extent fixture should inspect");
+    let picture = &inspection.pictures[0];
+    assert_eq!(picture.descriptor.vdc_extent, None);
+    let extent = picture.descriptor.real_vdc_extent.as_ref().unwrap();
+    assert_eq!(extent.first[0].value(), 0.0);
+    assert_eq!(extent.first[1].value(), 0.0);
+    assert_eq!(extent.second[0].value(), 1000.0);
+    assert_eq!(extent.second[1].value(), 1000.0);
+    assert_eq!(picture.primitives.len(), 8);
+    assert!(picture.primitives.iter().all(|primitive| matches!(
+        &primitive.kind,
+        CgmPrimitiveKind::RealPolyline { .. } | CgmPrimitiveKind::RealRectangle { .. }
+    )));
+
+    let lowered = lower_picture_primitives(picture).expect("real VDC paths should lower");
+    assert_eq!(lowered.len(), 8);
+    assert!(lowered.iter().all(|primitive| primitive
+        .path
+        .contours
+        .iter()
+        .flat_map(|contour| &contour.points)
+        .all(|point| point.iter().all(|value| value.is_finite()))));
+}
+
+#[test]
 fn selected_attribute_fixtures_preserve_presentation_mutations() {
     let polyline = inspect_binary_cgm_file(fixture("POLYLN01.cgm"), DecodeLimits::default())
         .expect("selected polyline fixture should inspect");
@@ -1185,12 +1202,17 @@ fn line_color_fixture_preserves_source_color_without_claiming_generic_paint() {
 }
 
 #[test]
-fn real_precision_fixture_remains_source_only_without_fabricating_real_values() {
+fn real_precision_fixture_retains_descriptor_without_fabricating_attribute_values() {
     let inspection = inspect_binary_cgm_file(fixture("REALPR01.cgm"), DecodeLimits::default())
         .expect("REALPR01 binary lifecycle should remain inspectable");
-    assert!(inspection.diagnostics.iter().any(|diagnostic| {
-        diagnostic.class == 1 && diagnostic.id == 5 && diagnostic.message.contains("not decoded")
-    }));
+    assert_eq!(
+        inspection.metafile.real_precision,
+        CgmRealPrecision::Fixed32
+    );
+    assert!(!inspection
+        .diagnostics
+        .iter()
+        .any(|diagnostic| diagnostic.class == 1 && diagnostic.id == 5));
     assert!(inspection.pictures[0].attributes.iter().any(|attribute| {
         matches!(
             attribute.value,

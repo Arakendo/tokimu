@@ -84,6 +84,68 @@ pub enum CgmVdcType {
     Real,
 }
 
+/// One standards-defined binary real-number representation selected by a CGM
+/// precision element.
+///
+/// The first S1000D profile admits `Fixed32` and `Floating32`. The other
+/// variants make legal-but-unimplemented source declarations distinguishable
+/// from malformed precision records without implying that their value decoding
+/// is supported.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmRealPrecision {
+    Floating32,
+    Floating64,
+    Fixed32,
+    Fixed64,
+}
+
+/// One decoded binary real value with its exact encoded representation and
+/// active CGM precision retained together.
+///
+/// This is importer-owned numeric evidence. `value` is not a normalized
+/// presentation coordinate and must remain finite.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmRealSourceValue {
+    pub precision: CgmRealPrecision,
+    pub encoded: Vec<u8>,
+}
+
+impl CgmRealSourceValue {
+    /// Returns the finite mathematical value validated when this record was
+    /// decoded. Exact encoded identity remains in `encoded`; the containing
+    /// descriptor records whether an extent was explicit or standards-defaulted.
+    pub fn value(&self) -> f64 {
+        match self.precision {
+            CgmRealPrecision::Floating32 => {
+                let encoded: [u8; 4] = self
+                    .encoded
+                    .as_slice()
+                    .try_into()
+                    .expect("validated floating-32 source value");
+                f64::from(f32::from_bits(u32::from_be_bytes(encoded)))
+            }
+            CgmRealPrecision::Fixed32 => {
+                let whole = i16::from_be_bytes([self.encoded[0], self.encoded[1]]);
+                let fraction = u16::from_be_bytes([self.encoded[2], self.encoded[3]]);
+                f64::from(whole) + f64::from(fraction) / 65_536.0
+            }
+            CgmRealPrecision::Floating64 | CgmRealPrecision::Fixed64 => {
+                unreachable!("64-bit source values are not constructed by the admitted decoder")
+            }
+        }
+    }
+}
+
+pub type CgmRealVdcPoint = [CgmRealSourceValue; 2];
+
+/// The exact real-valued source corners of a CGM VDC extent.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct CgmRealVdcExtent {
+    pub first: CgmRealVdcPoint,
+    pub second: CgmRealVdcPoint,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum CgmScalingMode {
@@ -250,6 +312,7 @@ mod tests {
         let explicit = CgmPictureControlState {
             clip_rectangle: None,
             clip_indicator: Some(CgmClipIndicator::Off),
+            ..Default::default()
         }
         .resolve_documented_default_on_clip_indicator();
         assert_eq!(explicit.raw, Some(CgmClipIndicator::Off));
@@ -283,6 +346,10 @@ mod tests {
 pub struct CgmMetafileDescriptor {
     pub vdc_type: CgmVdcType,
     pub integer_precision: u16,
+    pub real_precision: CgmRealPrecision,
+    /// Initial VDC real precision. Picture-body overrides are retained in the
+    /// corresponding `CgmPictureControlState`.
+    pub vdc_real_precision: CgmRealPrecision,
     pub color_precision: u16,
     pub color_index_precision: u16,
     /// The source-defined direct-color component range, when the metafile
@@ -372,6 +439,8 @@ impl Default for CgmMetafileDescriptor {
         Self {
             vdc_type: CgmVdcType::Integer,
             integer_precision: 16,
+            real_precision: CgmRealPrecision::Fixed32,
+            vdc_real_precision: CgmRealPrecision::Fixed32,
             color_precision: 8,
             color_index_precision: 8,
             color_value_extent: None,
@@ -397,6 +466,15 @@ pub struct CgmPictureDescriptor {
     /// Explicit edge-width unit convention. This remains source state.
     pub edge_width_specification_mode: Option<CgmSpecificationMode>,
     pub vdc_extent: Option<CgmVdcExtent>,
+    pub real_vdc_extent: Option<CgmRealVdcExtent>,
+    pub real_vdc_extent_origin: Option<CgmVdcExtentOrigin>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CgmVdcExtentOrigin {
+    ExplicitSource,
+    StandardDefault,
 }
 
 /// Whether the active CGM clipping rectangle applies to subsequent primitives.
@@ -438,6 +516,9 @@ pub struct CgmEffectiveClipIndicator {
 /// that later lowering stages may need to interpret in source order.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmPictureControlState {
+    /// A picture-body override for subsequent real VDC values. Absence means
+    /// the metafile descriptor's VDC real precision remains in force.
+    pub vdc_real_precision: Option<CgmRealPrecision>,
     pub clip_rectangle: Option<CgmVdcExtent>,
     pub clip_indicator: Option<CgmClipIndicator>,
 }
@@ -960,6 +1041,12 @@ pub enum CgmPrimitiveKind {
     Polyline {
         points: Vec<[i32; 2]>,
     },
+    RealPolyline {
+        points: Vec<CgmRealVdcPoint>,
+    },
+    RealPolygon {
+        points: Vec<CgmRealVdcPoint>,
+    },
     /// CGM DISJOINT POLYLINE source records.
     ///
     /// Each pair is an independent open segment; preserving pairs here keeps
@@ -989,9 +1076,21 @@ pub enum CgmPrimitiveKind {
         continuity: u16,
         points: Vec<[i32; 2]>,
     },
+    RealPolyBezier {
+        continuity: u16,
+        points: Vec<CgmRealVdcPoint>,
+    },
     Rectangle {
         first: [i32; 2],
         second: [i32; 2],
+    },
+    RealRectangle {
+        first: CgmRealVdcPoint,
+        second: CgmRealVdcPoint,
+    },
+    RealCircle {
+        center: CgmRealVdcPoint,
+        radius: CgmRealSourceValue,
     },
     Circle {
         center: [i32; 2],
@@ -1009,6 +1108,12 @@ pub enum CgmPrimitiveKind {
         start_vector: [i32; 2],
         end_vector: [i32; 2],
         radius: i32,
+    },
+    RealCircularArc {
+        center: CgmRealVdcPoint,
+        start_vector: CgmRealVdcPoint,
+        end_vector: CgmRealVdcPoint,
+        radius: CgmRealSourceValue,
     },
     CircularArcClose {
         center: [i32; 2],
@@ -1042,6 +1147,18 @@ pub enum CgmPrimitiveKind {
         start_vector: [i32; 2],
         end_vector: [i32; 2],
     },
+    RealEllipse {
+        center: CgmRealVdcPoint,
+        first_axis: CgmRealVdcPoint,
+        second_axis: CgmRealVdcPoint,
+    },
+    RealEllipticalArc {
+        center: CgmRealVdcPoint,
+        first_axis: CgmRealVdcPoint,
+        second_axis: CgmRealVdcPoint,
+        start_vector: CgmRealVdcPoint,
+        end_vector: CgmRealVdcPoint,
+    },
     EllipticalArcClose {
         center: [i32; 2],
         first_axis: [i32; 2],
@@ -1063,6 +1180,8 @@ impl Default for CgmPictureDescriptor {
             marker_size_specification_mode: None,
             edge_width_specification_mode: None,
             vdc_extent: None,
+            real_vdc_extent: None,
+            real_vdc_extent_origin: None,
         }
     }
 }
@@ -1116,10 +1235,13 @@ pub fn cgm_element_name(class: u8, id: u8) -> String {
         (2, 7) => "background color",
         (4, 2) => "disjoint polyline primitive",
         (4, 3) => "polymarker primitive",
+        (4, 4) => "text primitive",
         (4, 5) => "text primitive",
         (4, 6) => "append text primitive",
         (4, 9) => "cell array raster primitive",
         (4, 26) => "polybezier primitive",
+        (5, 12) => "character expansion factor",
+        (5, 14) => "text color",
         (5, 15) => "character height",
         (5, 16) => "character orientation",
         (5, 18) => "text alignment",

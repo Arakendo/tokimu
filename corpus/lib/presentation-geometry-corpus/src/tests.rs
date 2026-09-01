@@ -1109,22 +1109,27 @@ fn cgm_non_vector_cases_write_source_artifacts_without_fabricating_vectors() {
         .expect("read expected-boundary graph artifact");
     assert!(graph.contains("expected-failure"));
     assert!(graph.contains("not-produced"));
+}
 
+#[test]
+fn cgm_real_vdc_case_writes_decoded_and_vector_evidence() {
     let real_vdc = cgm_cases()
         .iter()
         .copied()
-        .find(|case| case.id == "cgm/webcgm/real-vdc-source-boundary")
-        .expect("real VDC source-boundary case should be registered");
-    let real_vdc_root =
-        crate::write_cgm_artifacts(real_vdc).expect("write expected source-failure artifacts");
-    assert!(real_vdc_root.join("source.cgm").is_file());
-    assert!(real_vdc_root.join("graph.json").is_file());
-    assert!(!real_vdc_root.join("cgm.json").exists());
-    assert!(!real_vdc_root.join("vector.json").exists());
-    let graph = std::fs::read_to_string(real_vdc_root.join("graph.json"))
-        .expect("read expected source-failure graph artifact");
-    assert!(graph.contains("expected-failure"));
-    assert!(graph.contains("source.cgm"));
+        .find(|case| case.id == "cgm/webcgm/real-vdc-fixed32-vector")
+        .expect("real VDC vector case should be registered");
+    let root = crate::write_cgm_artifacts(real_vdc).expect("write real VDC vector artifacts");
+
+    assert!(root.join("source.cgm").is_file());
+    assert!(root.join("cgm.json").is_file());
+    assert!(root.join("graph.json").is_file());
+    assert!(root.join("vector.json").is_file());
+    assert!(root.join("vector-fingerprint.json").is_file());
+
+    let graph =
+        std::fs::read_to_string(root.join("graph.json")).expect("read real VDC graph artifact");
+    assert!(graph.contains("\"stage\": \"vector\""));
+    assert!(graph.contains("\"status\": \"ready\""));
 }
 
 #[test]

@@ -213,7 +213,7 @@ pub(crate) fn write_cgm_artifacts_at_root(case: CgmCase, root: PathBuf) -> Resul
         .map_err(|error| format!("read CGM fixture {}: {error}", source_path.display()))?;
     let inspection = match inspect_binary_cgm_file(&source_path, DecodeLimits::default()) {
         Ok(inspection) => inspection,
-        Err(cgm_corpus::CgmError::UnsupportedVdcType { value: 1, .. })
+        Err(cgm_corpus::CgmError::UnsupportedRealVdcCoordinates { .. })
             if matches!(
                 case.expectation,
                 CgmExpectation::ExpectedUnsupportedSource { kind: "real-vdc" }

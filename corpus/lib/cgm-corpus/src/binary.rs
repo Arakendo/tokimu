@@ -7,11 +7,92 @@ use crate::{
     CgmMetafileDefaultsReplacementElement, CgmMetafileDescriptor, CgmPartition,
     CgmPatternTableRecord, CgmPicture, CgmPictureControlState, CgmPictureDescriptor,
     CgmPolygonSetEdgeFlag, CgmPolygonSetRecord, CgmPresentationState, CgmPrimitive,
-    CgmPrimitiveKind, CgmResult, CgmScalingMode, CgmSpecificationMode, CgmTextRecord,
-    CgmTextRecordKind, CgmVdcExtent, CgmVdcType, DelimiterElement, ElementSupport,
+    CgmPrimitiveKind, CgmRealPrecision, CgmRealSourceValue, CgmRealVdcExtent, CgmRealVdcPoint,
+    CgmResult, CgmScalingMode, CgmSpecificationMode, CgmTextRecord, CgmTextRecordKind,
+    CgmVdcExtent, CgmVdcExtentOrigin, CgmVdcType, DelimiterElement, ElementSupport,
 };
 
 const LONG_FORM_LENGTH: usize = 31;
+
+/// Decodes the two 32-bit binary real representations evidenced by the local
+/// S1000D profile while retaining exact source bytes and precision provenance.
+/// It does not normalize or otherwise assign presentation-coordinate meaning.
+pub fn decode_binary_real_source_values(
+    bytes: &[u8],
+    precision: CgmRealPrecision,
+    source_offset: usize,
+) -> CgmResult<Vec<CgmRealSourceValue>> {
+    if !bytes.len().is_multiple_of(4) {
+        return Err(CgmError::InvalidRealValue {
+            offset: source_offset,
+            precision,
+            reason: format!(
+                "32-bit real data requires a multiple of four bytes, found {}",
+                bytes.len()
+            ),
+        });
+    }
+    bytes
+        .chunks_exact(4)
+        .enumerate()
+        .map(|(index, encoded)| {
+            let value = match precision {
+                CgmRealPrecision::Floating32 => {
+                    let bits = u32::from_be_bytes(encoded.try_into().expect("four-byte chunk"));
+                    f64::from(f32::from_bits(bits))
+                }
+                CgmRealPrecision::Fixed32 => {
+                    let whole = i16::from_be_bytes([encoded[0], encoded[1]]);
+                    let fraction = u16::from_be_bytes([encoded[2], encoded[3]]);
+                    f64::from(whole) + f64::from(fraction) / 65_536.0
+                }
+                CgmRealPrecision::Floating64 | CgmRealPrecision::Fixed64 => {
+                    return Err(CgmError::InvalidRealValue {
+                        offset: source_offset + index * 4,
+                        precision,
+                        reason: "64-bit real values are outside the observed S1000D profile"
+                            .to_owned(),
+                    });
+                }
+            };
+            if !value.is_finite() {
+                return Err(CgmError::InvalidRealValue {
+                    offset: source_offset + index * 4,
+                    precision,
+                    reason: "non-finite values are not admitted".to_owned(),
+                });
+            }
+            Ok(CgmRealSourceValue {
+                precision,
+                encoded: encoded.to_vec(),
+            })
+        })
+        .collect()
+}
+
+/// Resolves the Part 3 binary-encoding default real VDC extent without
+/// pretending that the generated representation appeared in source bytes.
+fn default_real_vdc_extent(precision: CgmRealPrecision) -> CgmResult<CgmRealVdcExtent> {
+    let (zero, upper) = match precision {
+        CgmRealPrecision::Fixed32 => ([0, 0, 0, 0], [0, 0, 0xff, 0xff]),
+        CgmRealPrecision::Floating32 => ([0, 0, 0, 0], [0x3f, 0x7f, 0xff, 0xff]),
+        CgmRealPrecision::Floating64 | CgmRealPrecision::Fixed64 => {
+            return Err(CgmError::InvalidRealValue {
+                offset: 0,
+                precision,
+                reason: "default real VDC extent requires an admitted 32-bit precision".to_owned(),
+            })
+        }
+    };
+    let value = |encoded: [u8; 4]| CgmRealSourceValue {
+        precision,
+        encoded: encoded.to_vec(),
+    };
+    Ok(CgmRealVdcExtent {
+        first: [value(zero), value(zero)],
+        second: [value(upper), value(upper)],
+    })
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DecodeLimits {
@@ -93,6 +174,16 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
                 &mut current_picture,
                 &mut pictures,
             )?;
+            if delimiter == DelimiterElement::BeginPicture && metafile.vdc_type == CgmVdcType::Real
+            {
+                let picture = current_picture
+                    .as_mut()
+                    .expect("BEGIN PICTURE creates an active picture");
+                picture.descriptor.real_vdc_extent =
+                    Some(default_real_vdc_extent(metafile.vdc_real_precision)?);
+                picture.descriptor.real_vdc_extent_origin =
+                    Some(CgmVdcExtentOrigin::StandardDefault);
+            }
         } else if apply_metafile_defaults_replacement(
             &element,
             &parameters,
@@ -201,6 +292,66 @@ pub fn inspect_binary_cgm(bytes: &[u8], limits: DecodeLimits) -> CgmResult<CgmIn
         pictures,
         diagnostics,
     })
+}
+
+/// Inventories top-level binary element framing without interpreting CGM
+/// descriptor, control, attribute, or primitive semantics.
+///
+/// This remains useful when semantic inspection deliberately rejects an
+/// unsupported source profile early. Parameter payloads stay in the supplied
+/// byte slice and can be retrieved selectively with [`parameter_bytes`].
+pub fn inspect_binary_cgm_framing(
+    bytes: &[u8],
+    limits: DecodeLimits,
+) -> CgmResult<Vec<CgmElement>> {
+    if bytes.len() > limits.max_input_bytes {
+        return Err(CgmError::InputTooLarge {
+            actual: bytes.len(),
+            limit: limits.max_input_bytes,
+        });
+    }
+
+    let first_word = read_u16(bytes, 0, "binary element header")?;
+    let first_class = (first_word >> 12) as u8;
+    let first_id = ((first_word >> 5) & 0x7f) as u8;
+    if first_class != 0 || first_id != 1 {
+        return Err(CgmError::UnsupportedEncoding {
+            class: first_class,
+            id: first_id,
+        });
+    }
+
+    let mut elements = Vec::new();
+    let mut offset = 0;
+    let mut ended = false;
+    while offset < bytes.len() {
+        if elements.len() >= limits.max_elements {
+            return Err(CgmError::ElementLimit {
+                limit: limits.max_elements,
+            });
+        }
+        let element = decode_element(bytes, offset, elements.len(), limits)?;
+        let _ = parameter_bytes(bytes, &element)?;
+        offset = element.source_offset + element.encoded_length;
+        ended = element.delimiter == Some(DelimiterElement::EndMetafile);
+        elements.push(element);
+        if ended {
+            let trailing = &bytes[offset..];
+            let valid_record_padding = trailing.is_empty()
+                || (trailing.len() == 2 && trailing.iter().all(|byte| *byte == 0));
+            if !valid_record_padding {
+                return Err(CgmError::TrailingData {
+                    count: trailing.len(),
+                });
+            }
+            break;
+        }
+    }
+
+    if !ended {
+        return Err(CgmError::MissingEndMetafile);
+    }
+    Ok(elements)
 }
 
 fn apply_metafile_defaults_replacement(
@@ -697,6 +848,9 @@ fn apply_attribute(
     if lifecycle != Lifecycle::PictureBody || element.class != 5 {
         return Ok(false);
     }
+    if metafile.vdc_type == CgmVdcType::Real && matches!(element.id, 15 | 16) {
+        return Ok(false);
+    }
 
     let value = match element.id {
         2 => Some(CgmAttributeValue::LineType {
@@ -899,6 +1053,16 @@ fn apply_primitive(
         })?;
 
     let kind = match element.id {
+        1 if metafile.vdc_type == CgmVdcType::Real => CgmPrimitiveKind::RealPolyline {
+            points: decode_real_vdc_points(
+                parameters,
+                picture
+                    .controls
+                    .vdc_real_precision
+                    .unwrap_or(metafile.vdc_real_precision),
+                element,
+            )?,
+        },
         1 => CgmPrimitiveKind::Polyline {
             points: decode_integer_vdc_points(parameters, metafile, element)?,
         },
@@ -923,21 +1087,76 @@ fn apply_primitive(
         3 => CgmPrimitiveKind::Polymarker {
             points: decode_integer_vdc_points(parameters, metafile, element)?,
         },
+        7 if metafile.vdc_type == CgmVdcType::Real => CgmPrimitiveKind::RealPolygon {
+            points: decode_real_vdc_points_for_picture(parameters, metafile, picture, element)?,
+        },
         7 => CgmPrimitiveKind::Polygon {
             points: decode_integer_vdc_points(parameters, metafile, element)?,
         },
         8 => CgmPrimitiveKind::PolygonSet {
             records: decode_polygon_set_records(parameters, metafile, element)?,
         },
+        26 if metafile.vdc_type == CgmVdcType::Real => {
+            let continuity = read_parameter_u16(parameters, element, "polybezier continuity")?;
+            let points = decode_real_vdc_points_for_picture(
+                parameters
+                    .get(2..)
+                    .ok_or_else(|| CgmError::InvalidPrimitive {
+                        offset: element.source_offset,
+                        reason: "real polybezier requires a continuity value".to_owned(),
+                    })?,
+                metafile,
+                picture,
+                element,
+            )?;
+            if points.len() < 4 || !(points.len() - 1).is_multiple_of(3) {
+                return Err(CgmError::InvalidPrimitive {
+                    offset: element.source_offset,
+                    reason: format!(
+                        "real polybezier requires 1+3n control points, found {}",
+                        points.len()
+                    ),
+                });
+            }
+            CgmPrimitiveKind::RealPolyBezier { continuity, points }
+        }
         26 => {
             let (continuity, points) = decode_polybezier_records(parameters, metafile, element)?;
             CgmPrimitiveKind::PolyBezier { continuity, points }
+        }
+        11 if metafile.vdc_type == CgmVdcType::Real => {
+            let points = decode_real_vdc_points(
+                parameters,
+                picture
+                    .controls
+                    .vdc_real_precision
+                    .unwrap_or(metafile.vdc_real_precision),
+                element,
+            )?;
+            if points.len() != 2 {
+                return Err(CgmError::InvalidPrimitive {
+                    offset: element.source_offset,
+                    reason: format!("real rectangle requires two points, found {}", points.len()),
+                });
+            }
+            CgmPrimitiveKind::RealRectangle {
+                first: points[0].clone(),
+                second: points[1].clone(),
+            }
         }
         11 => {
             let points = decode_fixed_integer_vdc_points(parameters, metafile, element, 2)?;
             CgmPrimitiveKind::Rectangle {
                 first: points[0],
                 second: points[1],
+            }
+        }
+        12 if metafile.vdc_type == CgmVdcType::Real => {
+            let values =
+                decode_real_vdc_values_for_picture(parameters, metafile, picture, element, 3)?;
+            CgmPrimitiveKind::RealCircle {
+                center: [values[0].clone(), values[1].clone()],
+                radius: values[2].clone(),
             }
         }
         12 => {
@@ -964,12 +1183,32 @@ fn apply_primitive(
                 closure: decode_arc_closure(values[6], element)?,
             }
         }
+        17 if metafile.vdc_type == CgmVdcType::Real => {
+            let points =
+                decode_real_vdc_points_for_picture(parameters, metafile, picture, element)?;
+            require_real_point_count(&points, 3, element, "real ellipse")?;
+            CgmPrimitiveKind::RealEllipse {
+                center: points[0].clone(),
+                first_axis: points[1].clone(),
+                second_axis: points[2].clone(),
+            }
+        }
         17 => {
             let points = decode_fixed_integer_vdc_points(parameters, metafile, element, 3)?;
             CgmPrimitiveKind::Ellipse {
                 center: points[0],
                 first_axis: points[1],
                 second_axis: points[2],
+            }
+        }
+        15 if metafile.vdc_type == CgmVdcType::Real => {
+            let values =
+                decode_real_vdc_values_for_picture(parameters, metafile, picture, element, 7)?;
+            CgmPrimitiveKind::RealCircularArc {
+                center: [values[0].clone(), values[1].clone()],
+                start_vector: [values[2].clone(), values[3].clone()],
+                end_vector: [values[4].clone(), values[5].clone()],
+                radius: values[6].clone(),
             }
         }
         15 => {
@@ -989,6 +1228,18 @@ fn apply_primitive(
                 end_vector: [values[4], values[5]],
                 radius: values[6],
                 closure: decode_arc_closure(values[7], element)?,
+            }
+        }
+        18 if metafile.vdc_type == CgmVdcType::Real => {
+            let points =
+                decode_real_vdc_points_for_picture(parameters, metafile, picture, element)?;
+            require_real_point_count(&points, 5, element, "real elliptical arc")?;
+            CgmPrimitiveKind::RealEllipticalArc {
+                center: points[0].clone(),
+                first_axis: points[1].clone(),
+                second_axis: points[2].clone(),
+                start_vector: points[3].clone(),
+                end_vector: points[4].clone(),
             }
         }
         18 => {
@@ -1036,6 +1287,9 @@ fn apply_text(
     current_picture: &mut Option<PictureBuilder>,
 ) -> CgmResult<bool> {
     if lifecycle != Lifecycle::PictureBody || element.class != 4 {
+        return Ok(false);
+    }
+    if metafile.vdc_type == CgmVdcType::Real && element.id == 5 {
         return Ok(false);
     }
 
@@ -1236,6 +1490,82 @@ fn decode_integer_vdc_points(
     Ok(points)
 }
 
+fn decode_real_vdc_points(
+    parameters: &[u8],
+    precision: CgmRealPrecision,
+    element: &CgmElement,
+) -> CgmResult<Vec<CgmRealVdcPoint>> {
+    let values = decode_binary_real_source_values(parameters, precision, element.source_offset)?;
+    if !values.len().is_multiple_of(2) {
+        return Err(CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: format!(
+                "real VDC points require coordinate pairs, found {} values",
+                values.len()
+            ),
+        });
+    }
+    Ok(values
+        .chunks_exact(2)
+        .map(|pair| [pair[0].clone(), pair[1].clone()])
+        .collect())
+}
+
+fn decode_real_vdc_points_for_picture(
+    parameters: &[u8],
+    metafile: &CgmMetafileDescriptor,
+    picture: &PictureBuilder,
+    element: &CgmElement,
+) -> CgmResult<Vec<CgmRealVdcPoint>> {
+    decode_real_vdc_points(
+        parameters,
+        picture
+            .controls
+            .vdc_real_precision
+            .unwrap_or(metafile.vdc_real_precision),
+        element,
+    )
+}
+
+fn decode_real_vdc_values_for_picture(
+    parameters: &[u8],
+    metafile: &CgmMetafileDescriptor,
+    picture: &PictureBuilder,
+    element: &CgmElement,
+    expected: usize,
+) -> CgmResult<Vec<CgmRealSourceValue>> {
+    let precision = picture
+        .controls
+        .vdc_real_precision
+        .unwrap_or(metafile.vdc_real_precision);
+    let values = decode_binary_real_source_values(parameters, precision, element.source_offset)?;
+    if values.len() != expected {
+        return Err(CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: format!(
+                "real primitive requires {expected} VDC values, found {}",
+                values.len()
+            ),
+        });
+    }
+    Ok(values)
+}
+
+fn require_real_point_count(
+    points: &[CgmRealVdcPoint],
+    expected: usize,
+    element: &CgmElement,
+    kind: &str,
+) -> CgmResult<()> {
+    if points.len() != expected {
+        return Err(CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: format!("{kind} requires {expected} points, found {}", points.len()),
+        });
+    }
+    Ok(())
+}
+
 /// Decodes the bounded integer-VDC form of CGM POLYBEZIER.
 ///
 /// The first 16-bit value is the CGM continuity indicator; the remaining
@@ -1351,19 +1681,14 @@ fn apply_descriptor(
     current_picture: &mut Option<PictureBuilder>,
 ) -> CgmResult<bool> {
     match (element.class, element.id) {
-        // VDC TYPE is a metafile descriptor. The selected v1 cases use
-        // integer coordinates, which we can parse without inventing a real
-        // number policy before the corpus has required one.
+        // VDC TYPE selects coordinate representation before picture data. Both
+        // standards-defined enum values are retained here; coordinate values
+        // remain gated independently by their precision profile.
         (1, 3) if lifecycle == Lifecycle::Metafile => {
             let value = read_parameter_u16(parameters, element, "VDC type")?;
             metafile.vdc_type = match value {
                 0 => CgmVdcType::Integer,
-                1 => {
-                    return Err(CgmError::UnsupportedVdcType {
-                        offset: element.source_offset,
-                        value,
-                    })
-                }
+                1 => CgmVdcType::Real,
                 _ => {
                     return Err(CgmError::UnsupportedVdcType {
                         offset: element.source_offset,
@@ -1371,6 +1696,10 @@ fn apply_descriptor(
                     })
                 }
             };
+            Ok(true)
+        }
+        (1, 5) if lifecycle == Lifecycle::Metafile => {
+            metafile.real_precision = decode_real_precision(parameters, element, "REAL PRECISION")?;
             Ok(true)
         }
         (1, 4) if lifecycle == Lifecycle::Metafile => {
@@ -1502,8 +1831,48 @@ fn apply_descriptor(
             active_picture_descriptor(element, current_picture)?.background_color = Some(color);
             Ok(true)
         }
+        (3, 2) if lifecycle == Lifecycle::PictureBody => {
+            let precision = decode_real_precision(parameters, element, "VDC REAL PRECISION")?;
+            current_picture
+                .as_mut()
+                .ok_or_else(|| CgmError::InvalidLifecycle {
+                    offset: element.source_offset,
+                    reason: "VDC real precision has no active picture".to_owned(),
+                })?
+                .controls
+                .vdc_real_precision = Some(precision);
+            Ok(true)
+        }
         (2, 6) if lifecycle == Lifecycle::PictureDescriptor => {
-            if metafile.vdc_type != CgmVdcType::Integer || metafile.integer_precision != 16 {
+            if metafile.vdc_type == CgmVdcType::Real {
+                let points =
+                    decode_real_vdc_points(parameters, metafile.vdc_real_precision, element)?;
+                if points.len() != 2 {
+                    return Err(CgmError::InvalidVdcExtent {
+                        offset: element.source_offset,
+                        reason: format!(
+                            "real VDC extent requires two points, found {}",
+                            points.len()
+                        ),
+                    });
+                }
+                if points[0][0].value() == points[1][0].value()
+                    || points[0][1].value() == points[1][1].value()
+                {
+                    return Err(CgmError::InvalidVdcExtent {
+                        offset: element.source_offset,
+                        reason: "real extent has zero width or height".to_owned(),
+                    });
+                }
+                let descriptor = active_picture_descriptor(element, current_picture)?;
+                descriptor.real_vdc_extent = Some(CgmRealVdcExtent {
+                    first: points[0].clone(),
+                    second: points[1].clone(),
+                });
+                descriptor.real_vdc_extent_origin = Some(CgmVdcExtentOrigin::ExplicitSource);
+                return Ok(true);
+            }
+            if metafile.integer_precision != 16 {
                 return Err(CgmError::UnsupportedIntegerPrecision {
                     offset: element.source_offset,
                     value: metafile.integer_precision,
@@ -1536,6 +1905,42 @@ fn apply_descriptor(
             Ok(true)
         }
         _ => Ok(false),
+    }
+}
+
+/// Decodes the three signed 16-bit fields defined by FIPS PUB 128 / ANSI
+/// X3.122 Part 3 for REAL PRECISION and VDC REAL PRECISION. Only the observed
+/// S1000D `(0,9,23)` representation is admitted as descriptor meaning in this
+/// slice; other legal shapes remain explicit unsupported profiles.
+fn decode_real_precision(
+    parameters: &[u8],
+    element: &CgmElement,
+    kind: &'static str,
+) -> CgmResult<CgmRealPrecision> {
+    if parameters.len() != 6 {
+        return Err(CgmError::InvalidRealPrecision {
+            offset: element.source_offset,
+            kind,
+            reason: format!(
+                "expected three 16-bit fields, found {} bytes",
+                parameters.len()
+            ),
+        });
+    }
+    let values = parameters
+        .chunks_exact(2)
+        .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+        .collect::<Vec<_>>();
+    match (values[0], values[1], values[2]) {
+        (0, 9, 23) => Ok(CgmRealPrecision::Floating32),
+        (1, 16, 16) => Ok(CgmRealPrecision::Fixed32),
+        (representation, exponent_or_whole, fraction) => Err(CgmError::UnsupportedRealPrecision {
+            offset: element.source_offset,
+            kind,
+            representation,
+            exponent_or_whole,
+            fraction,
+        }),
     }
 }
 
@@ -1701,6 +2106,175 @@ mod tests {
         bytes.extend(element(0, 5, &[]));
         bytes.extend(element(0, 2, &[]));
         bytes
+    }
+
+    #[test]
+    fn admitted_real_vdc_descriptor_and_extent_preserve_fixed_source_values() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(1, 3, &[0, 1]));
+        bytes.extend(element(1, 5, &[0, 0, 0, 9, 0, 23]));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(
+            2,
+            6,
+            &[
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+                0x00, 0x00,
+            ],
+        ));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default()).unwrap();
+        let extent = inspection.pictures[0]
+            .descriptor
+            .real_vdc_extent
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            inspection.pictures[0].descriptor.real_vdc_extent_origin,
+            Some(CgmVdcExtentOrigin::ExplicitSource)
+        );
+        assert_eq!(extent.first[0].value(), 0.0);
+        assert_eq!(extent.second[0].value(), 1.0);
+        let elements = inspect_binary_cgm_framing(&bytes, DecodeLimits::default())
+            .expect("framing does not interpret the unsupported numeric profile");
+        assert_eq!(elements.len(), 8);
+        assert_eq!((elements[1].class, elements[1].id), (1, 3));
+        assert_eq!(
+            parameter_bytes(&bytes, &elements[2]).unwrap(),
+            [0, 0, 0, 9, 0, 23]
+        );
+    }
+
+    #[test]
+    fn omitted_real_vdc_extent_resolves_the_binary_standard_default_with_provenance() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(1, 3, &[0, 1]));
+        bytes.extend(element(1, 5, &[0, 0, 0, 9, 0, 23]));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(
+            4,
+            1,
+            &[
+                0x00, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x3f, 0x00,
+                0x00, 0x00,
+            ],
+        ));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default()).unwrap();
+        let picture = &inspection.pictures[0];
+        assert_eq!(
+            picture.descriptor.real_vdc_extent_origin,
+            Some(CgmVdcExtentOrigin::StandardDefault)
+        );
+        let extent = picture.descriptor.real_vdc_extent.as_ref().unwrap();
+        assert_eq!(extent.first[0].value(), 0.0);
+        assert!(extent.second[0].value() < 1.0);
+        assert!(extent.second[0].value() > 0.99);
+        let lowered = crate::lower_picture_primitives(picture).unwrap();
+        assert_eq!(lowered.len(), 1);
+        assert!(lowered[0].path.contours[0]
+            .points
+            .iter()
+            .flatten()
+            .all(|value| value.is_finite()));
+    }
+
+    #[test]
+    fn retains_the_observed_32_bit_floating_real_precision_profile() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(1, 3, &[0, 1]));
+        bytes.extend(element(1, 5, &[0, 0, 0, 9, 0, 23]));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(3, 2, &[0, 0, 0, 9, 0, 23]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default()).unwrap();
+        assert_eq!(inspection.metafile.vdc_type, CgmVdcType::Real);
+        assert_eq!(
+            inspection.metafile.real_precision,
+            CgmRealPrecision::Floating32
+        );
+        assert_eq!(
+            inspection.pictures[0].controls.vdc_real_precision,
+            Some(CgmRealPrecision::Floating32)
+        );
+    }
+
+    #[test]
+    fn rejects_unadmitted_and_malformed_real_precision_profiles() {
+        let mut unsupported = Vec::new();
+        unsupported.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        unsupported.extend(element(1, 5, &[0, 0, 0, 12, 0, 52]));
+        assert!(matches!(
+            inspect_binary_cgm(&unsupported, DecodeLimits::default()),
+            Err(CgmError::UnsupportedRealPrecision {
+                representation: 0,
+                exponent_or_whole: 12,
+                fraction: 52,
+                ..
+            })
+        ));
+
+        let mut malformed = Vec::new();
+        malformed.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        malformed.extend(element(1, 5, &[0, 0, 0, 9]));
+        assert!(matches!(
+            inspect_binary_cgm(&malformed, DecodeLimits::default()),
+            Err(CgmError::InvalidRealPrecision { .. })
+        ));
+    }
+
+    #[test]
+    fn decodes_evidenced_real_values_without_losing_source_bytes() {
+        let floating = decode_binary_real_source_values(
+            &1.25_f32.to_bits().to_be_bytes(),
+            CgmRealPrecision::Floating32,
+            40,
+        )
+        .unwrap();
+        assert_eq!(floating[0].value(), 1.25);
+        assert_eq!(floating[0].encoded, 1.25_f32.to_bits().to_be_bytes());
+
+        let fixed = decode_binary_real_source_values(
+            &[0xff, 0xff, 0x80, 0x00, 0x00, 0x01, 0x80, 0x00],
+            CgmRealPrecision::Fixed32,
+            80,
+        )
+        .unwrap();
+        assert_eq!(fixed[0].value(), -0.5);
+        assert_eq!(fixed[1].value(), 1.5);
+        assert_eq!(fixed[0].encoded, [0xff, 0xff, 0x80, 0x00]);
+    }
+
+    #[test]
+    fn rejects_truncated_non_finite_and_unobserved_real_values() {
+        assert!(matches!(
+            decode_binary_real_source_values(&[0, 0, 0], CgmRealPrecision::Floating32, 12),
+            Err(CgmError::InvalidRealValue { offset: 12, .. })
+        ));
+        assert!(matches!(
+            decode_binary_real_source_values(
+                &f32::NAN.to_bits().to_be_bytes(),
+                CgmRealPrecision::Floating32,
+                20
+            ),
+            Err(CgmError::InvalidRealValue { offset: 20, .. })
+        ));
+        assert!(matches!(
+            decode_binary_real_source_values(&[0; 8], CgmRealPrecision::Floating64, 24),
+            Err(CgmError::InvalidRealValue { offset: 24, .. })
+        ));
     }
 
     #[test]
@@ -2007,17 +2581,17 @@ mod tests {
     }
 
     #[test]
-    fn rejects_real_vdc_coordinates_before_primitive_interpretation() {
+    fn rejects_degenerate_real_vdc_extent_before_primitive_interpretation() {
         let mut bytes = Vec::new();
         bytes.extend(element(0, 1, &[1, b'x']));
         bytes.extend(element(1, 3, &[0, 1]));
+        bytes.extend(element(1, 5, &[0, 0, 0, 9, 0, 23]));
+        bytes.extend(element(0, 3, &[1, b'p']));
+        bytes.extend(element(2, 6, &[0; 16]));
 
         let error = inspect_binary_cgm(&bytes, DecodeLimits::default())
             .expect_err("real VDC coordinates must remain explicit until supported");
-        assert!(matches!(
-            error,
-            CgmError::UnsupportedVdcType { value: 1, .. }
-        ));
+        assert!(matches!(error, CgmError::InvalidVdcExtent { .. }));
     }
 
     #[test]

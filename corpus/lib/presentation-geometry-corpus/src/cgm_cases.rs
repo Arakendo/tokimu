@@ -34,7 +34,7 @@ fn run_cgm_case_from_path(case: CgmCase, source_path: PathBuf) -> CaseReport {
 
     let inspection = match inspect_binary_cgm_file(source_path, DecodeLimits::default()) {
         Ok(inspection) => inspection,
-        Err(CgmError::UnsupportedVdcType { value: 1, .. })
+        Err(CgmError::UnsupportedRealVdcCoordinates { .. })
             if matches!(
                 case.expectation,
                 CgmExpectation::ExpectedUnsupportedSource { kind: "real-vdc" }
@@ -43,7 +43,9 @@ fn run_cgm_case_from_path(case: CgmCase, source_path: PathBuf) -> CaseReport {
             report.stages[0] = StageReport {
                 stage: CorpusStage::Source,
                 status: StageStatus::ExpectedFailure,
-                summary: "expected unsupported CGM source profile: real-vdc".to_owned(),
+                summary:
+                    "expected unsupported CGM source profile: real-vdc-coordinate-interpretation"
+                        .to_owned(),
             };
             return report;
         }

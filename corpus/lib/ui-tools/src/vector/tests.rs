@@ -502,6 +502,21 @@ fn stroke_caps_change_only_the_open_end_treatment() {
 }
 
 #[test]
+fn stroke_rejects_points_that_collapse_to_one_normalized_position_without_panicking() {
+    let contour = VectorContour::new(vec![[0.25, 0.5], [0.25, 0.5]], false);
+    let style = VectorStrokeStyle {
+        half_width: 0.1,
+        cap: VectorStrokeCap::Square,
+        join: VectorStrokeJoin::Miter,
+        miter_limit: 4.0,
+    };
+
+    assert!(tessellate_stroke_with_style(&contour, style)
+        .expect("degenerate stroke should be an empty bounded result")
+        .is_empty());
+}
+
+#[test]
 fn connected_stroke_joins_produce_geometry() {
     let contour = VectorContour::new(vec![[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]], false);
     let style = VectorStrokeStyle {

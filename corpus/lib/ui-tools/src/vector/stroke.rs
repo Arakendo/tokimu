@@ -65,6 +65,9 @@ pub fn tessellate_stroke_with_style(
     let normalized_points = normalized_contour_points(&contour.points);
     let mut points = normalized_points;
     let count = points.len();
+    if count < 2 {
+        return Ok(Vec::new());
+    }
     if contour.closed && count < 3 {
         return Ok(Vec::new());
     }

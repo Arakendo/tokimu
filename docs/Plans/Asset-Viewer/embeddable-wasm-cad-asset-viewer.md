@@ -12,7 +12,7 @@
 | Black-box evidence home | `corpus/consumers/tokimu-asset-viewer-conformance` |
 | Existing starting point | `corpus/consumers/aspnet-wasm-asset-workbench` |
 | Consumer tier | Tier 2 while importer and model boundaries remain incubating; Tier 1 is a later admission target |
-| Related plans | `consumer-corpora.md`, `typescript-shader-material-presentation-control.md`, `tokimu-console-command-window-corpus.md`, `vrml97-importer-corpus.md`, `step-importer-corpus.md` |
+| Related plans | `consumer-corpora.md`, `typescript-shader-material-presentation-control.md`, `tokimu-console-command-window-corpus.md`, `vrml97-importer-corpus.md`, `step-importer-corpus.md`, `s1000d-cgm-gap-closure.md` |
 | Related reviews | AR-0011, AR-0036, AR-0038 |
 | Related decisions | ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0013, ADR-0017, ADR-0018, ADR-0019 |
 
