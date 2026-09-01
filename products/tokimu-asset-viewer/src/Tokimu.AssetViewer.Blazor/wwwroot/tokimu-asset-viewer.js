@@ -43,7 +43,7 @@ const formatCapabilities = Object.freeze({
   cgm: Object.freeze({
     coverage: "selected-files",
     preview: true,
-    presentationStatuses: Object.freeze(["complete", "partial"]),
+    presentationStatuses: Object.freeze(["complete", "partial", "diagnostic-only"]),
     itemManifest: true,
     inspectItems: true,
     picking: true,

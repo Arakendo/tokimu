@@ -621,7 +621,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
       cgm: {
         coverage: "selected-files",
         preview: true,
-        presentationStatuses: ["complete", "partial"],
+        presentationStatuses: ["complete", "partial", "diagnostic-only"],
         itemManifest: true,
         inspectItems: true,
         picking: true,

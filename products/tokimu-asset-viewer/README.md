@@ -71,6 +71,13 @@ transparent-background policy, cancellation, renderer readback, and
 server/headless generation remain unavailable. Arbitrary source coverage also
 remains unavailable.
 
+Two opt-in local S1000D CGMs additionally exercise a bounded
+`diagnostic-only` outline profile. That status means the view is useful for
+inspection but is not a complete CGM image: exact line appearance, colours,
+text, background, bundles, and extended controls are not reproduced. These
+profiles are selected and tested through local no-redistribution paths and are
+never included in the NuGet package.
+
 The package conformance consumer demonstrates the intended cache boundary: it
 copies returned PNG bytes into an application-owned bounded cache and serves a
 thumbnail grid without adding cache, database, or durable identity authority

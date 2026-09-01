@@ -167,14 +167,42 @@ foreach ($record in $supplementRecords) {
     $supplementByKey[$key] = $record
 }
 
-$metadataSource = & cargo metadata --format-version 1 --filter-platform $targetTriple
+$metadataSource = & cargo metadata --locked --format-version 1 --filter-platform $targetTriple
 if ($LASTEXITCODE -ne 0) {
     throw "cargo metadata failed with exit code $LASTEXITCODE."
 }
+$treeSource = & cargo tree --locked --package $rootPackageName --target $targetTriple `
+    --edges normal --prefix none --format '{p}'
+if ($LASTEXITCODE -ne 0) {
+    throw "cargo tree failed with exit code $LASTEXITCODE."
+}
+$activatedPackageKeys = @{}
+foreach ($line in $treeSource) {
+    $match = [regex]::Match($line, '^(?<name>\S+) v(?<version>\S+)')
+    if (-not $match.Success) {
+        throw "Could not parse cargo tree package identity '$line'."
+    }
+    $activatedPackageKeys["$($match.Groups['name'].Value)|$($match.Groups['version'].Value)"] = $true
+}
 $metadata = $metadataSource | ConvertFrom-Json
 $packageById = @{}
+$packagesByTreeKey = @{}
 foreach ($package in $metadata.packages) {
     $packageById[$package.id] = $package
+    $treeKey = "$($package.name)|$($package.version)"
+    if (-not $packagesByTreeKey.ContainsKey($treeKey)) {
+        $packagesByTreeKey[$treeKey] = @()
+    }
+    $packagesByTreeKey[$treeKey] += $package
+}
+foreach ($treeKey in $activatedPackageKeys.Keys) {
+    if (-not $packagesByTreeKey.ContainsKey($treeKey)) {
+        throw "Activated cargo tree identity '$treeKey' is missing from metadata."
+    }
+    if ($packagesByTreeKey[$treeKey].Count -gt 1) {
+        $identities = @($packagesByTreeKey[$treeKey] | ForEach-Object { $_.id }) -join ", "
+        throw "Activated cargo tree identity '$treeKey' is ambiguous in metadata: $identities."
+    }
 }
 $nodeById = @{}
 foreach ($node in $metadata.resolve.nodes) {
@@ -202,7 +230,9 @@ while ($queue.Count -gt 0) {
     $reachable[$id] = $true
     foreach ($dependency in $nodeById[$id].deps) {
         $normalKinds = @($dependency.dep_kinds | Where-Object { $null -eq $_.kind })
-        if ($normalKinds.Count -gt 0) {
+        $dependencyPackage = $packageById[$dependency.pkg]
+        $dependencyKey = "$($dependencyPackage.name)|$($dependencyPackage.version)"
+        if ($normalKinds.Count -gt 0 -and $activatedPackageKeys.ContainsKey($dependencyKey)) {
             $queue.Enqueue($dependency.pkg)
         }
     }
@@ -295,7 +325,7 @@ if ($unusedSupplements.Count -ne 0) {
 $builder = [System.Text.StringBuilder]::new()
 [void]$builder.AppendLine("# Tokimu Asset Viewer Third-Party Notices")
 [void]$builder.AppendLine()
-[void]$builder.AppendLine(('This file is generated from the pinned Cargo.lock and the normal-library dependency graph for the Asset Viewer release WASM target (`{0}`). Dev, build, native-only, and proc-macro-only packages are excluded. Inclusion means the crate is in the target''s normal dependency closure; it is a conservative redistribution inventory, not a claim that binary analysis attributed individual machine instructions to a crate.' -f $targetTriple))
+[void]$builder.AppendLine(('This file is generated from the pinned Cargo.lock and the root-package Cargo feature/target-resolved normal-library dependency graph for the Asset Viewer release WASM target (`{0}`). Dev, build, native-only, inactive optional, and proc-macro-only packages are excluded. Inclusion means the crate is in the target''s activated normal dependency closure; it is a conservative redistribution inventory, not a claim that binary analysis attributed individual machine instructions to a crate.' -f $targetTriple))
 [void]$builder.AppendLine()
 [void]$builder.AppendLine("For disjunctive license expressions, the product selects MIT when an exact upstream MIT text is present. Conjunctive expressions retain every required branch. Generation fails on unknown expressions, missing texts, or ambiguous selections.")
 [void]$builder.AppendLine()

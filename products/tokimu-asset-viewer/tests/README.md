@@ -25,3 +25,14 @@ is the retained two-surface SVG/GLB, partial-lowering, manifest, and
 replacement-pressure witness. Run
 `browser/serve-webgpu-witness.ps1` to rebuild the WASM adapter and serve that
 witness from the workspace root.
+
+`browser/s1000d-cgm-host.html` is an opt-in, local-only witness for the two
+bounded S1000D diagnostic-outline profiles. It reads fixtures directly from
+`third-party-no-redist/S1000D` at runtime and therefore is neither ordinary CI
+evidence nor a package asset. With the witness server running, use `?fixture=0`
+for the integer profile and `?fixture=1` for the broad real-coordinate profile.
+Each run checks diagnostic-only manifest/capture authority, source-element
+targets, view controls, console status, resize/DPI handling,
+malformed-successor containment, unload, and reload. Add `&dispose=1` when the
+run should also prove final canvas release rather than leave the image visible
+for inspection.

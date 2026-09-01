@@ -78,9 +78,19 @@ The selected integer diagnostic-stroke profile can be exercised separately:
 cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --root third-party-no-redist/S1000D --file Issue4.1/ICN-07GB6-BIKECI0001-001-01.CGM
 ```
 
+The broad real-coordinate pressure profile uses the same diagnostic-only
+operation with independently measured point, vertex, and mesh-byte ceilings:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --profile s1000d-real-mixed-path-diagnostic-outline-pressure-v1 --root third-party-no-redist/S1000D --file Issue2.3/ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM --output target/cgm-corpus/s1000d/diagnostic-stroke-real.json
+```
+
 It emits metadata and source-element vertex ranges below `target/`; it does not
 copy the CGM. Its uniform stroke is explicitly a diagnostic outline, not CGM
-line-style or paint realization.
+line-style or paint realization. The probe enforces profile-local work/output
+ceilings and fingerprints both grouped geometry and the source-element range
+table so repeated local preparations can be compared without treating timings
+as deterministic.
 
 The default report is `target/cgm-corpus/s1000d/compatibility.json`. It contains
 relative identities, hashes, duplicate groups, bounded structural counts, raw

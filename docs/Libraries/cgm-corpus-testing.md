@@ -362,10 +362,22 @@ diagnostic:
 cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --root third-party-no-redist/S1000D --file Issue4.1/ICN-07GB6-BIKECI0001-001-01.CGM
 ```
 
+A separate broad real-coordinate pressure profile can be selected explicitly:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --profile s1000d-real-mixed-path-diagnostic-outline-pressure-v1 --root third-party-no-redist/S1000D --file Issue2.3/ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM --output target/cgm-corpus/s1000d/diagnostic-stroke-real.json
+```
+
 It verifies a uniform generic stroke over the selected 2,097-polyline witness
 and emits only metadata/range evidence under `target/`. It does not claim CGM
 line width, type, colour, text, background, bundle, or extended-control
-realization.
+realization. Profile-local ceilings bound source, decoded structure, generated
+geometry, range-table, diagnostic, and grouped-resource counts; stable geometry
+and range fingerprints support repeated-pressure comparison.
+The real profile keeps the integer policy's 100,000-triangle ceiling and uses
+separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of
+estimated position-only mesh data. These are diagnostic-profile limits, not
+general CGM presentation or Asset Viewer limits.
 
 Its framing-only descriptor inventory observes one raw real-VDC profile across
 all 196 real-coordinate files. FIPS PUB 128 / ANSI X3.122-1986 Part 3 attributes

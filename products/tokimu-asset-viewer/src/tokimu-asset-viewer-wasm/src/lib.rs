@@ -1,6 +1,7 @@
 #[cfg(target_arch = "wasm32")]
 use cgm_corpus::{
-    inspect_binary_cgm, lower_primitive, CgmEdgeIntent, CgmFillIntent, CgmPrimitiveTopology,
+    inspect_binary_cgm, lower_picture_primitives, lower_primitive, CgmClipIndicator, CgmColor,
+    CgmEdgeIntent, CgmFillIntent, CgmPrimitiveKind, CgmPrimitiveTopology, CgmStrokeIntent,
     DecodeLimits as CgmDecodeLimits,
 };
 #[cfg(target_arch = "wasm32")]
@@ -40,7 +41,10 @@ use tokimu::{
     WgpuResourceSetSession,
 };
 #[cfg(target_arch = "wasm32")]
-use ui_tools::lowering::{tessellate_general_fill_with_rule, VectorFillRule};
+use ui_tools::lowering::{
+    tessellate_general_fill_with_rule, tessellate_stroke_with_style, VectorFillRule,
+    VectorStrokeCap, VectorStrokeJoin, VectorStrokeStyle,
+};
 #[cfg(target_arch = "wasm32")]
 use ui_tools::provider::{
     parse_svg_document_vector_records_with_viewport, SvgColor, SvgFillRule, SvgViewportSource,
@@ -81,9 +85,51 @@ const MAX_SVG_RECORDS: usize = 64;
 #[cfg(target_arch = "wasm32")]
 const MAX_CGM_PRESENTED_PRIMITIVES: usize = 32;
 #[cfg(target_arch = "wasm32")]
+const S1000D_DIAGNOSTIC_HALF_WIDTH: f32 = 0.001;
+#[cfg(target_arch = "wasm32")]
+const MAX_S1000D_DIAGNOSTIC_TRIANGLES: usize = 100_000;
+#[cfg(target_arch = "wasm32")]
 const MAX_RASTER_DIMENSION: u32 = 16_384;
 #[cfg(target_arch = "wasm32")]
 const MAX_DECODED_RASTER_BYTES: usize = 256 * 1024 * 1024;
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy)]
+struct S1000dDiagnosticProfile {
+    name: &'static str,
+    primitives: usize,
+    points: usize,
+    vertices: usize,
+    mesh_bytes: usize,
+    coordinate_kind: S1000dCoordinateKind,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone, Copy)]
+enum S1000dCoordinateKind {
+    IntegerPolyline,
+    RealMixedPath,
+}
+
+#[cfg(target_arch = "wasm32")]
+const S1000D_INTEGER_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
+    name: "s1000d-integer-open-polyline-diagnostic-stroke-v1",
+    primitives: 2_097,
+    points: 16_384,
+    vertices: 250_000,
+    mesh_bytes: 3 * 1024 * 1024,
+    coordinate_kind: S1000dCoordinateKind::IntegerPolyline,
+};
+
+#[cfg(target_arch = "wasm32")]
+const S1000D_REAL_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
+    name: "s1000d-real-mixed-path-diagnostic-outline-pressure-v1",
+    primitives: 1_776,
+    points: 32_768,
+    vertices: 524_288,
+    mesh_bytes: 4 * 1024 * 1024,
+    coordinate_kind: S1000dCoordinateKind::RealMixedPath,
+};
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -844,6 +890,14 @@ impl AssetViewerSurface {
                 bytes.len()
             )));
         }
+        let s1000d_profile = match file_name {
+            "ICN-07GB6-BIKECI0001-001-01.CGM" => Some(S1000D_INTEGER_DIAGNOSTIC),
+            "ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM" => Some(S1000D_REAL_DIAGNOSTIC),
+            _ => None,
+        };
+        if let Some(profile) = s1000d_profile {
+            return self.load_s1000d_diagnostic_outline(file_name, bytes, profile);
+        }
         let (profile, expected_elements, expected_edge, edge_warning) = match file_name {
             "INTSTL01.cgm" => (
                 "explicit-solid-resolved-colour-hidden-edge",
@@ -1123,6 +1177,346 @@ impl AssetViewerSurface {
             bytes.len(),
             prepared.len(),
             self.manifest.warnings.len(),
+        ))
+    }
+
+    fn load_s1000d_diagnostic_outline(
+        &mut self,
+        file_name: &str,
+        bytes: &[u8],
+        profile: S1000dDiagnosticProfile,
+    ) -> Result<String, JsValue> {
+        const MAX_ELEMENTS: usize = 4_096;
+        const MAX_CONTOURS: usize = 4_096;
+        const MAX_DIAGNOSTICS: usize = 256;
+        const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+
+        if bytes.len() > MAX_SOURCE_BYTES {
+            return Err(JsValue::from_str(&format!(
+                "asset-viewer-s1000d-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                bytes.len()
+            )));
+        }
+        let inspection = inspect_binary_cgm(
+            bytes,
+            CgmDecodeLimits {
+                max_input_bytes: MAX_SOURCE_BYTES,
+                max_elements: MAX_ELEMENTS,
+                max_parameter_bytes: MAX_SOURCE_BYTES,
+                max_partitions_per_element: 256,
+            },
+        )
+        .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-decode:{error}")))?;
+        if inspection.elements.len() > MAX_ELEMENTS {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-decoded-element-limit",
+            ));
+        }
+        if inspection.diagnostics.len() > MAX_DIAGNOSTICS {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-source-diagnostic-limit",
+            ));
+        }
+        if !inspection.metafile_defaults_replacements.is_empty() {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-unexecuted-metafile-defaults-replacement",
+            ));
+        }
+        let [picture] = inspection.pictures.as_slice() else {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-profile-requires-one-picture",
+            ));
+        };
+        let structural_match = picture.primitives.len() == profile.primitives
+            && match profile.coordinate_kind {
+                S1000dCoordinateKind::IntegerPolyline => picture
+                    .primitives
+                    .iter()
+                    .all(|primitive| matches!(primitive.kind, CgmPrimitiveKind::Polyline { .. })),
+                S1000dCoordinateKind::RealMixedPath => {
+                    picture.descriptor.real_vdc_extent.is_some()
+                        && picture.primitives.iter().all(|primitive| {
+                            matches!(
+                                primitive.kind,
+                                CgmPrimitiveKind::RealPolyline { .. }
+                                    | CgmPrimitiveKind::RealPolygon { .. }
+                                    | CgmPrimitiveKind::RealCircle { .. }
+                                    | CgmPrimitiveKind::RealCircularArc { .. }
+                                    | CgmPrimitiveKind::RealEllipse { .. }
+                                    | CgmPrimitiveKind::RealEllipticalArc { .. }
+                            )
+                        })
+                }
+            };
+        if !structural_match {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-diagnostic-profile-structural-mismatch",
+            ));
+        }
+        let vectors = lower_picture_primitives(picture)
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-vector:{error}")))?;
+        if vectors.len() != picture.primitives.len() {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-diagnostic-profile-lowering-mismatch",
+            ));
+        }
+        let style = VectorStrokeStyle {
+            half_width: S1000D_DIAGNOSTIC_HALF_WIDTH,
+            cap: VectorStrokeCap::Round,
+            join: VectorStrokeJoin::Miter,
+            miter_limit: 4.0,
+        };
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let mut grouped_positions = Vec::<[f32; 3]>::new();
+        let mut pick_targets = Vec::with_capacity(vectors.len());
+        let mut targets = Vec::with_capacity(vectors.len());
+        let mut point_count = 0usize;
+        let mut contour_count = 0usize;
+        let mut degenerate_contours = 0usize;
+
+        for primitive in &vectors {
+            let topology_is_admitted = match (profile.coordinate_kind, primitive.topology) {
+                (S1000dCoordinateKind::IntegerPolyline, CgmPrimitiveTopology::Open)
+                | (S1000dCoordinateKind::RealMixedPath, CgmPrimitiveTopology::Open) => {
+                    primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+                }
+                (S1000dCoordinateKind::RealMixedPath, CgmPrimitiveTopology::Closed) => true,
+                _ => false,
+            };
+            let color_kind_is_admitted = primitive.state.line_color.as_ref().is_some_and(|color| {
+                match profile.coordinate_kind {
+                    S1000dCoordinateKind::IntegerPolyline => {
+                        matches!(color, CgmColor::Direct(_))
+                    }
+                    S1000dCoordinateKind::RealMixedPath => {
+                        matches!(color, CgmColor::Indexed(_))
+                    }
+                }
+            });
+            let color_resolves = primitive
+                .state
+                .line_color
+                .as_ref()
+                .and_then(|color| {
+                    primitive
+                        .state
+                        .normalize_explicit_color(&inspection.metafile, color)
+                })
+                .is_some();
+            if !topology_is_admitted
+                || !primitive.path.is_finite()
+                || primitive.controls.clip_rectangle.is_some()
+                || primitive.controls.clip_indicator == Some(CgmClipIndicator::On)
+                || !color_kind_is_admitted
+                || !color_resolves
+                || primitive.state.line_width.is_none()
+            {
+                return Err(JsValue::from_str(
+                    "asset-viewer-s1000d-diagnostic-profile-semantic-mismatch",
+                ));
+            }
+            let mut target_positions = Vec::new();
+            for contour in &primitive.path.contours {
+                contour_count = contour_count
+                    .checked_add(1)
+                    .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-contour-overflow"))?;
+                point_count = point_count
+                    .checked_add(contour.points.len())
+                    .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-point-count-overflow"))?;
+                if contour_count > MAX_CONTOURS {
+                    return Err(JsValue::from_str(
+                        "asset-viewer-s1000d-diagnostic-contour-limit",
+                    ));
+                }
+                if point_count > profile.points {
+                    return Err(JsValue::from_str(&format!(
+                        "asset-viewer-s1000d-diagnostic-point-limit: actual={point_count}; maximum={}",
+                        profile.points
+                    )));
+                }
+                let triangles = tessellate_stroke_with_style(contour, style).map_err(|error| {
+                    JsValue::from_str(&format!("asset-viewer-s1000d-diagnostic-stroke:{error}"))
+                })?;
+                if triangles.is_empty() {
+                    degenerate_contours += 1;
+                    continue;
+                }
+                if triangles.len() % 3 != 0
+                    || !triangles
+                        .iter()
+                        .flatten()
+                        .all(|component| component.is_finite())
+                {
+                    return Err(JsValue::from_str(
+                        "asset-viewer-s1000d-diagnostic-stroke-invalid-geometry",
+                    ));
+                }
+                target_positions.extend(
+                    triangles
+                        .into_iter()
+                        .map(|position| [position[0], position[1], 0.0]),
+                );
+            }
+            let next_vertices = grouped_positions
+                .len()
+                .checked_add(target_positions.len())
+                .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-vertex-count-overflow"))?;
+            if next_vertices > profile.vertices {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-s1000d-diagnostic-vertex-limit: actual={next_vertices}; maximum={}",
+                    profile.vertices
+                )));
+            }
+            if next_vertices / 3 > MAX_S1000D_DIAGNOSTIC_TRIANGLES {
+                return Err(JsValue::from_str(
+                    "asset-viewer-s1000d-diagnostic-triangle-limit",
+                ));
+            }
+            let mesh_bytes = next_vertices
+                .checked_mul(3 * std::mem::size_of::<f32>())
+                .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-mesh-byte-overflow"))?;
+            if mesh_bytes > profile.mesh_bytes {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-s1000d-diagnostic-mesh-byte-limit: actual={mesh_bytes}; maximum={}",
+                    profile.mesh_bytes
+                )));
+            }
+            let source_element = primitive.source_element;
+            let source_record = inspection
+                .elements
+                .get(source_element)
+                .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-source-element-missing"))?;
+            let id = presentation_target_id(
+                self.manifest.session_scope,
+                content_revision,
+                PresentationTargetKind::VectorRecord,
+                &format!("cgm/element/{source_element}"),
+            )
+            .map_err(|error| JsValue::from_str(&error))?;
+            let bounds = if target_positions.is_empty() {
+                ViewerTargetBounds {
+                    min: [0.0, 0.0, 0.0],
+                    max: [0.0, 0.0, 0.0],
+                }
+            } else {
+                let (min, max) = bounds(&target_positions)?;
+                ViewerTargetBounds { min, max }
+            };
+            targets.push(ViewerManifestTarget {
+                id: id.to_string(),
+                kind: "vector-record",
+                source_name: Some(format!("CGM element {source_element}")),
+                hierarchy_path: None,
+                source_span: Some(ViewerSourceSpan {
+                    start: source_record.source_offset,
+                    end: source_record.source_offset + source_record.encoded_length,
+                }),
+                bounds,
+                supported_operations: vec!["inspect"],
+            });
+            pick_targets.push(PickTarget {
+                id: id.to_string(),
+                triangle_positions: target_positions.clone(),
+            });
+            grouped_positions.extend(target_positions);
+        }
+        if grouped_positions.is_empty() {
+            return Err(JsValue::from_str(
+                "asset-viewer-s1000d-diagnostic-produced-no-geometry",
+            ));
+        }
+        let warning_target = targets
+            .first()
+            .map(|target| target.id.clone())
+            .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-diagnostic-target-missing"))?;
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "cgm".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "s1000d-local-bounded-diagnostic-outline-profile",
+            }),
+            presentation_status: "diagnostic-only",
+            warnings: vec![
+                ViewerManifestWarning {
+                    code: "s1000d-diagnostic-outline-not-complete-presentation",
+                    stage: "preparation",
+                    target_id: warning_target.clone(),
+                    message: "This is an inspection outline, not a complete CGM image.".to_owned(),
+                },
+                ViewerManifestWarning {
+                    code: "s1000d-source-appearance-not-reproduced",
+                    stage: "preparation",
+                    target_id: warning_target,
+                    message: "Text, exact line appearance, colours, background, and extended controls are not shown.".to_owned(),
+                },
+            ],
+            targets,
+            authority: MANIFEST_AUTHORITY,
+        };
+        let camera_profile = SurfaceCameraProfile::Flat {
+            center: [0.5, 0.5],
+            zoom: 1.7,
+        };
+        let camera = camera_for_profile(camera_profile, self.width, self.height)
+            .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-camera-invalid"))?;
+        let mesh = Mesh::uniform_normal(grouped_positions, [0.0, 0.0, 1.0]);
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                let pipeline = candidate.register_pipeline(&Pipeline::new(
+                    "asset-viewer-s1000d-diagnostic-outline",
+                    PipelineKind::SolidColor2d,
+                ))?;
+                candidate.upload_camera(CAMERA, camera);
+                candidate.upload_material(
+                    MATERIAL,
+                    &Material::new(
+                        "asset-viewer-s1000d-inspection-colour",
+                        Color::rgb(0.04, 0.48, 0.68),
+                    ),
+                )?;
+                candidate.upload_mesh(MESH, &mesh);
+                candidate.begin_frame();
+                candidate.submit(&[
+                    RenderCommand::Clear(ClearCommand {
+                        color: Color::rgb(0.96, 0.97, 0.98),
+                    }),
+                    RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: MESH,
+                        material: MATERIAL,
+                        pipeline,
+                        instance: Instance2d::identity(),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    }),
+                ]);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = camera_profile;
+        self.fit_camera_profile = camera_profile;
+        self.manifest = candidate_manifest;
+        self.pick_targets = pick_targets;
+        self.presentation = None;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=cgm; status=diagnostic-only; profile={}; file={file_name}; source-bytes={}; primitives={}; triangles={}; degenerate-contours={degenerate_contours}; grouped-meshes=1; grouped-commands=1; resource-set={resource_set:?}; authority=s1000d-local-bounded-diagnostic-outline-profile",
+            profile.name,
+            bytes.len(),
+            profile.primitives,
+            mesh.positions.len() / 3,
         ))
     }
 

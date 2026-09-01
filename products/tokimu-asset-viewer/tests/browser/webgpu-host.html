@@ -253,7 +253,7 @@
         initialObservation.capabilities.formatProfiles.png.appearanceOverrides ||
         !initialObservation.capabilities.formatProfiles.fbx.controls.includes("orbit") ||
         initialObservation.capabilities.formatProfiles.fbx.presentationStatuses.join(",") !== "partial" ||
-        initialObservation.capabilities.formatProfiles.cgm.presentationStatuses.join(",") !== "complete,partial"
+        initialObservation.capabilities.formatProfiles.cgm.presentationStatuses.join(",") !== "complete,partial,diagnostic-only"
       ) {
         throw new Error("mvp1-capability-observation-mismatch");
       }

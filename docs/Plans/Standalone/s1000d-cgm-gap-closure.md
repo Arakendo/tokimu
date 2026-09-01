@@ -2,13 +2,13 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active — MVP 0–4 complete; MVP 5 scale/resource evidence in progress |
+| Status | Active — MVP 0–5 bounded preparation evidence complete; MVP 6 browser confirmation in progress |
 | Date | 2026-09-01 |
 | Scope | Local `third-party-no-redist/S1000D` CGM compatibility, importer evidence, and bounded Asset Viewer presentation |
 | Governing review | AR-0034; reopen only on its named semantic triggers |
 | Related plans | CGM corpus testing, CGM semantic lowering control matrix, Asset Viewer |
 | Fixture authority | Local evaluation material; no redistribution or package inclusion |
-| Next action | Pressure the selected diagnostic profile's grouped-mesh accounting and explicit ceilings before Asset Viewer integration |
+| Next action | Close live replacement/failure containment evidence before Asset Viewer integration |
 
 ## Purpose
 
@@ -458,14 +458,14 @@ limit disappear.
 
 ### Deliverables
 
-- [ ] Measure decode, semantic resolution, lowering, tessellation, logical
+- [x] Measure decode, semantic resolution, lowering, tessellation, logical
       resources, commands, CPU time, and estimated source/mesh bytes for the
       2,097-primitive witness and selected real-VDC representatives.
-- [ ] Compare bounded rejection, per-primitive realization, and product-private
+- [x] Compare bounded rejection, per-primitive realization, and product-private
       grouping by compatible resolved presentation state.
-- [ ] Preserve session/revision-scoped source-element lookup and picking where
+- [x] Preserve session/revision-scoped source-element lookup and picking where
       grouping is used; do not imply durable S1000D object identity.
-- [ ] Select explicit source-byte, element, primitive, contour, point,
+- [x] Select explicit source-byte, element, primitive, contour, point,
       triangle, resource, command, diagnostic, and elapsed-work ceilings.
 - [ ] Prove preparation failure leaves the last committed viewer content and
       capture result authoritative.
@@ -489,9 +489,54 @@ position-only triangle data. A naive realization would require 2,082 non-empty
 meshes and commands. One product-private grouped mesh and command can retain a
 2,097-entry source-element-to-vertex-range table, including zero-length ranges
 for the 15 degenerate contours. These source element numbers are session-local
-lookup evidence, not durable object identity. One local debug run observed
-approximately 4.0 ms inspection, 3.3 ms lowering, and 19.5 ms tessellation;
-those timings are observations, not budgets or guarantees.
+lookup evidence, not durable object identity. One 27-run local debug pressure
+sample observed approximately 3.6–5.5 ms inspection, 3.0–6.0 ms lowering, and
+105.6–122.8 ms tessellation with geometry fingerprinting; those timings are
+observations, not budgets or guarantees.
+
+The probe now enforces profile-local ceilings of 1 MiB source bytes, 4,096
+elements, 2,100 primitives, 4,096 contours, 16,384 points, 250,000 diagnostic
+vertices, 100,000 triangles, 3 MiB estimated mesh data, 4,096 source ranges,
+one grouped mesh/command, 256 source diagnostics, and 16 warnings. These are
+bounded diagnostic-profile limits, not general CGM or Asset Viewer limits.
+Wall-clock timings remain observations rather than flaky machine-independent
+acceptance gates.
+
+Across 27 repeated native debug preparations, geometry retained one SHA-256
+`6E1F168597CC375B5AA50ABB9B1DFCA50B808DDCF8104625D19A105F4D38ACC3`
+and the source-element range table retained one SHA-256
+`A35E847EE8ACADB9AC0FAF7AAFFDD59D4DAB33DDA1C7C83E045511A224393B40`.
+A broad real-VDC file deliberately fails the integer profile predicate with a
+nonzero exit, and that failed successor leaves the last successful metadata
+artifact byte-for-byte unchanged. This is corpus-artifact containment evidence;
+it does not substitute for the MVP 6 live viewer-session failure test.
+
+The broad real-coordinate representative
+`Issue2.3/ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM` now has a
+separate `s1000d-real-mixed-path-diagnostic-outline-pressure-v1` policy. Its
+1,776 admitted real paths and conics contain 26,337 points and produce 270,984
+vertices / 90,328 triangles, approximately 3,251,808 bytes of position-only
+triangle data, with no degenerate contours. A naive realization would require
+1,776 meshes and commands; the same corpus-private grouping produces one mesh
+and command with 1,776 source-element ranges.
+
+The real policy inherited the integer ceilings until retained failures showed
+the exact mismatches: 26,337 points exceeded 16,384; 270,984 vertices exceeded
+250,000; and 3,251,808 mesh bytes exceeded 3 MiB. Only the real policy was then
+widened to 32,768 points, 524,288 vertices, and 4 MiB mesh data. Its 100,000
+triangle ceiling and all source, element, primitive, contour, range, grouped
+resource, diagnostic, and warning ceilings remain unchanged. These staged
+rejections are the evidence for the larger real-coordinate limits.
+
+Across 27 repeated native debug preparations, the real geometry retained one
+SHA-256
+`7BCA9C23934C2FF699A4DE98FE5D1ABC5965976536007166E9C624D3C523AEB3`
+and its source-element range table retained one SHA-256
+`C1BB8FFB8962BE3D46D47A8502A9C2690C15A942289D41695F58C70950529990`.
+The same sample observed approximately 8.5–11.1 ms inspection, 8.3–11.2 ms
+lowering, and 151.4–160.1 ms tessellation. Those measurements are retained as
+elapsed-work observations, not machine-independent pass/fail deadlines; all
+deterministic resource ceilings are enforced before committing the artifact.
 
 ## MVP 6 — Asset Viewer Integration
 
@@ -503,10 +548,10 @@ inspection/unavailable result.
 
 ### Deliverables
 
-- [ ] Replace filename-only acceptance for the selected S1000D case with a
+- [x] Replace filename-only acceptance for the selected S1000D case with a
       bounded, importer-owned structural/profile predicate while retaining
       exact conformance fixtures.
-- [ ] Keep source bytes in Rust/WASM; TypeScript and C# consume only the
+- [x] Keep source bytes in Rust/WASM; TypeScript and C# consume only the
       versioned session observation, manifest, warnings, and commands.
 - [ ] Exercise load, replace, unload, resize/DPI, pan, zoom, fit, reset,
       selection where meaningful, console scrolling, and disposal.
@@ -514,8 +559,26 @@ inspection/unavailable result.
       manifest targets, `STATUS`, and PNG capture metadata.
 - [ ] Capture current-viewport and bounded-thumbnail PNGs without promoting a
       diagnostic preview to complete presentation.
-- [ ] Add a local-only browser witness that obtains the fixture through an
+- [x] Add a local-only browser witness that obtains the fixture through an
       explicitly supplied path and never packs it into NuGet static assets.
+
+### Integration implementation checkpoint
+
+The product adapter now recognizes the two selected local basenames only as a
+profile-selection hint. The supplied bytes must independently satisfy the
+integer or real structural, semantic, and bounded-work predicates before any
+resource-set commit. Both paths prepare one product-private grouped diagnostic
+mesh while retaining revision-scoped source-element manifest targets,
+source-byte spans, and CPU picking triangles. Diagnostic targets expose only
+`inspect`; source appearance overrides are not implied by the grouped mesh.
+
+`s1000d-cgm-host.html` is a local-only witness for both no-redistribution
+fixtures. It asserts `diagnostic-only` manifest and PNG metadata, exact measured
+target/triangle counts, one grouped mesh/command, malformed-successor
+last-known-good preservation, unload, and reload. The witness fetches the CGM
+from `third-party-no-redist/` at run time; no source bytes or derived geometry
+enter package assets. Live browser confirmation and ADR-0017 terminal closure
+remain open because no controllable browser was available at this checkpoint.
 
 ### Acceptance
 

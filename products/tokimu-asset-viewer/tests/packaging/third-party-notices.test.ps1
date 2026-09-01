@@ -33,7 +33,7 @@ try {
     }
 
     Copy-Item -LiteralPath $sourceNotice -Destination $testNotice -Force
-    $supplement = Join-Path $testSupplements "naga-23.1.0-MIT.txt"
+    $supplement = Join-Path $testSupplements "lyon_geom-1.0.19-MIT.txt"
     [System.IO.File]::AppendAllText($supplement, "`ntampered-supplement-probe`n")
     $supplementDriftRejected = $false
     try {
@@ -46,7 +46,7 @@ try {
         throw "The notice generator accepted a changed pinned license supplement."
     }
 
-    Copy-Item -LiteralPath (Join-Path $sourceSupplements "naga-23.1.0-MIT.txt") `
+    Copy-Item -LiteralPath (Join-Path $sourceSupplements "lyon_geom-1.0.19-MIT.txt") `
         -Destination $supplement -Force
     Remove-Item -LiteralPath $supplement
     $missingSupplementRejected = $false

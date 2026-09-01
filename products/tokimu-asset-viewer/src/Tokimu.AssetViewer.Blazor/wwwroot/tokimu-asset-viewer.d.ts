@@ -17,7 +17,7 @@ type AssetViewerConsoleObservation = Readonly<{
 type AssetViewerFormatCapabilityObservation = Readonly<{
   coverage: "selected-files";
   preview: true;
-  presentationStatuses: readonly ("complete" | "partial")[];
+  presentationStatuses: readonly ("complete" | "partial" | "diagnostic-only")[];
   itemManifest: boolean;
   inspectItems: boolean;
   picking: boolean;
@@ -86,7 +86,7 @@ export type AssetViewerManifest = Readonly<{
   sessionScope: number;
   contentRevision: number;
   source: AssetViewerManifestSource | null;
-  presentationStatus: "complete" | "partial" | "unavailable";
+  presentationStatus: "complete" | "partial" | "diagnostic-only" | "unavailable";
   warnings: readonly AssetViewerManifestWarning[];
   targets: readonly AssetViewerManifestTarget[];
   authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
@@ -171,7 +171,7 @@ export type AssetViewerPngCaptureObservation = Readonly<{
   kind: "tokimu-asset-viewer-png-capture";
   schemaVersion: "tokimu-asset-viewer-png-capture-mvp4-v2";
   contentRevision: number;
-  presentationStatus: "complete" | "partial";
+  presentationStatus: "complete" | "partial" | "diagnostic-only";
   warnings: readonly AssetViewerManifestWarning[];
   camera: AssetViewerCameraObservation;
   sourceWidth: number;

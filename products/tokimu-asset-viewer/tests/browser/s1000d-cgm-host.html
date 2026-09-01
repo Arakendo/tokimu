@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer local S1000D CGM witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 1200px; }
+    #viewer { min-height: 480px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 100%; height: 620px; }
+    .tokimu-asset-viewer-warning { padding: .55rem .7rem; color: #281900; background: #f5c451; }
+    .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; background: #17232c; }
+    .tokimu-asset-viewer-toolbar button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .3rem .55rem; }
+    .tokimu-asset-viewer-toolbar button:disabled { opacity: .4; }
+    .tokimu-asset-viewer-console { box-sizing: border-box; max-width: 100%; padding: .5rem; overflow: hidden; color: #7fffd4; background: #05090c; }
+    .tokimu-asset-viewer-console-transcript { overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; }
+    .tokimu-asset-viewer-console-input { box-sizing: border-box; width: 100%; color: #7fffd4; background: #020405; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Local S1000D CGM diagnostic-outline witness</h1>
+  <p id="status">Opening a bounded local fixture through Tokimu’s WebGPU presentation path…</p>
+  <main><div id="viewer"></div></main>
+  <pre id="report">initializing</pre>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const fixtures = [
+      {
+        label: "integer open-polyline diagnostic",
+        path: "/third-party-no-redist/S1000D/Issue4.1/ICN-07GB6-BIKECI0001-001-01.CGM",
+        profile: "s1000d-integer-open-polyline-diagnostic-stroke-v1",
+        targets: 2097,
+        triangles: 63220,
+      },
+      {
+        label: "real mixed-path diagnostic",
+        path: "/third-party-no-redist/S1000D/Issue2.3/ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM",
+        profile: "s1000d-real-mixed-path-diagnostic-outline-pressure-v1",
+        targets: 1776,
+        triangles: 90328,
+      },
+    ];
+    const report = document.querySelector("#report");
+    const status = document.querySelector("#status");
+    const fingerprint = async (blob) => Array.from(
+      new Uint8Array(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer())),
+      (byte) => byte.toString(16).padStart(2, "0"),
+    ).join("");
+
+    try {
+      const parameters = new URLSearchParams(location.search);
+      const requested = Number(parameters.get("fixture") ?? "0");
+      if (!Number.isInteger(requested) || requested < 0 || requested >= fixtures.length) {
+        throw new Error(`fixture must be between 0 and ${fixtures.length - 1}`);
+      }
+      const fixture = fixtures[requested];
+      const host = document.querySelector("#viewer");
+      const viewer = createAssetViewerSession(host);
+      await viewer.initialize();
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", { detail: `opening:${fixture.label}` }));
+      const response = await fetch(fixture.path);
+      if (!response.ok) throw new Error(`local S1000D fixture unavailable (${response.status})`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const observation = await viewer.load({
+        fileName: fixture.path.split("/").at(-1),
+        format: "cgm",
+        bytes,
+      });
+      const manifest = viewer.getManifest();
+      if (
+        manifest.source?.format !== "cgm" ||
+        manifest.presentationStatus !== "diagnostic-only" ||
+        manifest.targets.length !== fixture.targets ||
+        manifest.warnings.length !== 2 ||
+        !observation.includes(`profile=${fixture.profile}`) ||
+        !observation.includes(`triangles=${fixture.triangles}`) ||
+        !observation.includes("grouped-meshes=1; grouped-commands=1")
+      ) {
+        throw new Error(`S1000D diagnostic profile mismatch: ${JSON.stringify({ observation, manifest })}`);
+      }
+      if (manifest.targets.some((target) => target.supportedOperations.join(",") !== "inspect")) {
+        throw new Error("S1000D diagnostic targets exposed unsupported appearance operations.");
+      }
+      const manifestBeforeControls = viewer.getManifest();
+      const controls = {
+        pan: viewer.panView(0.08, -0.04),
+        zoom: viewer.zoomView(1.15),
+        fit: viewer.fitView(),
+        reset: viewer.resetView(),
+      };
+      if (viewer.getManifest() !== manifestBeforeControls) {
+        throw new Error("S1000D view controls changed the committed manifest.");
+      }
+      viewer.openConsole();
+      const consoleStatus = JSON.parse(viewer.executeConsoleCommand("STATUS"));
+      viewer.closeConsole();
+      if (
+        consoleStatus.manifest.presentationStatus !== "diagnostic-only" ||
+        consoleStatus.manifest.targets.length !== fixture.targets
+      ) {
+        throw new Error("S1000D console STATUS did not retain diagnostic-only authority.");
+      }
+      const canvas = host.querySelector("canvas");
+      const initialCanvas = { width: canvas.width, height: canvas.height };
+      host.style.width = "840px";
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const resizedCanvas = { width: canvas.width, height: canvas.height };
+      if (
+        resizedCanvas.width === initialCanvas.width ||
+        resizedCanvas.width !== Math.max(1, Math.round(host.clientWidth * devicePixelRatio)) ||
+        resizedCanvas.height !== Math.max(1, Math.round(host.clientHeight * devicePixelRatio)) ||
+        viewer.getManifest() !== manifestBeforeControls
+      ) {
+        throw new Error("S1000D resize/DPI handling changed content or did not resize the backing surface.");
+      }
+      const firstCapture = await viewer.capturePng({ maxWidth: 400, maxHeight: 300 });
+      if (
+        firstCapture.observation.presentationStatus !== "diagnostic-only" ||
+        firstCapture.observation.contentRevision !== manifest.contentRevision ||
+        firstCapture.observation.warnings.length !== manifest.warnings.length
+      ) {
+        throw new Error("S1000D PNG capture did not retain diagnostic-only authority.");
+      }
+      const firstCaptureFingerprint = await fingerprint(firstCapture.blob);
+      const contentBeforeFailure = viewer.observe().content;
+      let failedSuccessor = null;
+      try {
+        await viewer.load({
+          fileName: fixture.path.split("/").at(-1),
+          format: "cgm",
+          bytes: new Uint8Array([0xff]),
+        });
+        throw new Error("Malformed S1000D successor unexpectedly loaded.");
+      } catch (error) {
+        failedSuccessor = String(error);
+        if (!failedSuccessor.includes("asset-viewer-cgm-decode")) throw error;
+      }
+      const manifestAfterFailure = viewer.getManifest();
+      const captureAfterFailure = await viewer.capturePng({ maxWidth: 400, maxHeight: 300 });
+      const captureAfterFailureFingerprint = await fingerprint(captureAfterFailure.blob);
+      if (
+        manifestAfterFailure !== manifest ||
+        viewer.observe().content !== contentBeforeFailure ||
+        captureAfterFailureFingerprint !== firstCaptureFingerprint
+      ) {
+        throw new Error("Failed S1000D successor changed the last committed view or capture.");
+      }
+      const unload = await viewer.unload();
+      const unloaded = viewer.getManifest();
+      if (unloaded.source !== null || unloaded.presentationStatus !== "unavailable") {
+        throw new Error("S1000D unload did not commit an unavailable view.");
+      }
+      const reload = await viewer.load({
+        fileName: fixture.path.split("/").at(-1),
+        format: "cgm",
+        bytes,
+      });
+      const reloaded = viewer.getManifest();
+      if (
+        reloaded.presentationStatus !== "diagnostic-only" ||
+        reloaded.targets.length !== fixture.targets ||
+        reloaded.contentRevision <= unloaded.contentRevision
+      ) {
+        throw new Error("S1000D reload did not commit the expected successor.");
+      }
+      let disposal = null;
+      if (parameters.get("dispose") === "1") {
+        const beforeDispose = viewer.observe();
+        viewer.dispose();
+        const afterDispose = viewer.observe();
+        if (afterDispose.state !== "disposed" || host.querySelectorAll("canvas").length !== 0) {
+          throw new Error("S1000D disposal did not release the viewer canvas.");
+        }
+        disposal = {
+          lifecycleBeforeDispose: beforeDispose.lifecycle,
+          stateAfterDispose: afterDispose.state,
+          canvasCountAfterDispose: host.querySelectorAll("canvas").length,
+        };
+      }
+      status.textContent = `Showing ${fixture.label}; this is an inspection outline, not a complete CGM image.`;
+      report.textContent = JSON.stringify({
+        status: "complete",
+        authority: "s1000d-local-bounded-diagnostic-outline-browser-witness",
+        fixture,
+        sourceBytes: bytes.length,
+        observation,
+        manifest: {
+          contentRevision: manifest.contentRevision,
+          presentationStatus: manifest.presentationStatus,
+          targets: manifest.targets.length,
+          warnings: manifest.warnings,
+        },
+        capture: {
+          width: firstCapture.observation.width,
+          height: firstCapture.observation.height,
+          encodedBytes: firstCapture.blob.size,
+          fingerprint: firstCaptureFingerprint,
+          presentationStatus: firstCapture.observation.presentationStatus,
+        },
+        controls,
+        consoleStatus: {
+          presentationStatus: consoleStatus.manifest.presentationStatus,
+          targets: consoleStatus.manifest.targets.length,
+        },
+        resize: { initialCanvas, resizedCanvas, devicePixelRatio },
+        failedSuccessor,
+        lastKnownGoodPreserved: true,
+        unload,
+        reload,
+        lifecycle: disposal === null ? viewer.observe().lifecycle : disposal.lifecycleBeforeDispose,
+        disposal,
+      }, null, 2);
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      status.textContent = `Could not show the local S1000D CGM: ${String(error)}`;
+      report.textContent = JSON.stringify({ status: "failed", error: String(error) }, null, 2);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>
