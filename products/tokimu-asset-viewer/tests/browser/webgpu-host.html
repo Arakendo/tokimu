@@ -32,7 +32,7 @@
   </div>
   <div class="local-file-picker">
     <label for="local-file">Your file</label>
-    <input id="local-file" type="file" accept=".svg,.glb,.png,.cgm,.fbx,image/svg+xml,image/png,model/gltf-binary">
+    <input id="local-file" type="file" accept=".svg,.glb,.png,.jpg,.jpeg,.cgm,.fbx,image/svg+xml,image/png,image/jpeg,model/gltf-binary">
     <output id="local-file-status" role="status" aria-live="polite"></output>
   </div>
   <p id="sample-status" class="sample-status">Checking sample files…</p>
@@ -231,6 +231,19 @@
       const viewer = createAssetViewerSession(document.querySelector("#viewer"));
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
+      const initialCanvas = document.querySelector("#viewer canvas");
+      const initialCanvasRect = initialCanvas.getBoundingClientRect();
+      const cssAspect = initialCanvasRect.width / initialCanvasRect.height;
+      const backingAspect = initialCanvas.width / initialCanvas.height;
+      if (
+        !Number.isFinite(cssAspect) ||
+        !Number.isFinite(backingAspect) ||
+        Math.abs(cssAspect - backingAspect) > 0.01
+      ) {
+        throw new Error(
+          `asset-viewer-canvas-css-backing-aspect-mismatch:${initialCanvasRect.width}x${initialCanvasRect.height}:${initialCanvas.width}x${initialCanvas.height}`,
+        );
+      }
       viewer.bindFileInput(localFileInput, localFileStatus);
       let unavailableCaptureRejection = null;
       try {
@@ -243,7 +256,7 @@
         }
       }
       if (
-        initialObservation.capabilities.formats.join(",") !== "svg,glb,png,cgm,fbx" ||
+        initialObservation.capabilities.formats.join(",") !== "svg,glb,png,jpeg,cgm,fbx" ||
         !initialObservation.capabilities.canvasFocusPointerCapture ||
         !initialObservation.capabilities.manifest ||
         !initialObservation.capabilities.targetIds ||
@@ -260,6 +273,11 @@
         initialObservation.capabilities.formatProfiles.png.inspectItems ||
         initialObservation.capabilities.formatProfiles.png.picking ||
         initialObservation.capabilities.formatProfiles.png.appearanceOverrides ||
+        !initialObservation.capabilities.formatProfiles.jpeg.preview ||
+        initialObservation.capabilities.formatProfiles.jpeg.itemManifest ||
+        initialObservation.capabilities.formatProfiles.jpeg.inspectItems ||
+        initialObservation.capabilities.formatProfiles.jpeg.picking ||
+        initialObservation.capabilities.formatProfiles.jpeg.appearanceOverrides ||
         !initialObservation.capabilities.formatProfiles.fbx.controls.includes("orbit") ||
         initialObservation.capabilities.formatProfiles.fbx.presentationStatuses.join(",") !== "partial" ||
         initialObservation.capabilities.formatProfiles.cgm.presentationStatuses.join(",") !== "complete,partial,diagnostic-only"
@@ -323,9 +341,13 @@
       const svgCenter = svgResolvedTarget.bounds.min.map(
         (value, index) => (value + svgResolvedTarget.bounds.max[index]) * 0.5,
       );
+      const svgCamera = viewer.observeCamera();
+      const svgBackingAspect = svgCanvas.width / svgCanvas.height;
+      const svgNdcX = (svgCenter[0] - svgCamera.center[0]) * svgCamera.zoom / svgBackingAspect;
+      const svgNdcY = (svgCenter[1] - svgCamera.center[1]) * svgCamera.zoom;
       const svgPick = viewer.pick({
-        x: (svgCenter[0] + 1) * 0.5 * svgRect.width,
-        y: (1 - svgCenter[1]) * 0.5 * svgRect.height,
+        x: (svgNdcX + 1) * 0.5 * svgRect.width,
+        y: (1 - svgNdcY) * 0.5 * svgRect.height,
       });
       if (svgPick.target?.id !== svgResolvedTarget.id) {
         throw new Error(`svg-pick-target-mismatch:${svgPick.target?.id}`);
@@ -404,7 +426,7 @@
       }
       const consoleOpened = viewer.openConsole();
       const consoleFormats = viewer.executeConsoleCommand("FORMATS");
-      if (consoleFormats !== "svg\nglb\npng\ncgm\nfbx") throw new Error("console-formats-mismatch");
+      if (consoleFormats !== "svg\nglb\npng\njpeg\ncgm\nfbx") throw new Error("console-formats-mismatch");
       const consoleItems = viewer.executeConsoleCommand("ITEMS");
       if (!svgManifest.targets.every((target) => consoleItems.includes(target.id))) {
         throw new Error("console-items-disagrees-with-manifest");
@@ -762,11 +784,11 @@
       };
       const fbxExpectedWidth = Math.max(
         1,
-        Math.round(fbxLifecycleHost.clientWidth * devicePixelRatio),
+        Math.round(fbxLifecycleCanvas.clientWidth * devicePixelRatio),
       );
       const fbxExpectedHeight = Math.max(
         1,
-        Math.round(fbxLifecycleHost.clientHeight * devicePixelRatio),
+        Math.round(fbxLifecycleCanvas.clientHeight * devicePixelRatio),
       );
       if (
         fbxResizedCanvas.width === fbxInitialCanvas.width ||
@@ -902,11 +924,11 @@
         pngResizedCanvas.width === pngInitialCanvas.width ||
         pngResizedCanvas.width !== Math.max(
           1,
-          Math.round(pngLifecycleHost.clientWidth * devicePixelRatio),
+          Math.round(pngLifecycleCanvas.clientWidth * devicePixelRatio),
         ) ||
         pngResizedCanvas.height !== Math.max(
           1,
-          Math.round(pngLifecycleHost.clientHeight * devicePixelRatio),
+          Math.round(pngLifecycleCanvas.clientHeight * devicePixelRatio),
         ) ||
         pngLifecycleProbe.getManifest() !== pngLifecycleManifest
       ) {

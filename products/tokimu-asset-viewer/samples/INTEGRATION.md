@@ -57,10 +57,12 @@ cached thumbnail is produced through `CapturePngAsync` after the corresponding
 record becomes the committed detail view. Tokimu does not choose the host's
 database, cache lifetime, or record schema.
 
-Local S1000D CGMs use the same CGM importer path. The admitted diagnostic
-profiles require both an expected basename candidate and verified source
-structure; a filename alone cannot activate them. Protected fixtures are not
-part of the package or sample.
+Local S1000D CGMs use the same CGM importer path. A filename never activates
+CGM presentation. The viewer admits only files that pass the bounded structural
+`diagnostic-only` predicate: complete finite lowering, explicit resolved line
+state, inactive clipping, and fixed source/geometry/resource ceilings. The
+result remains an inspection outline with source-scoped omission warnings.
+Protected fixtures are not part of the package or sample.
 
 ## Hosting and base paths
 

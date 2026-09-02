@@ -265,9 +265,9 @@ across unrelated decisions.
   changes, broad dynamic-resource vocabulary, and physical reclamation remain
   outside the contract
 - [AR-0034: CGM Semantic Lowering Boundary](AR-0034-cgm-semantic-lowering-boundary.md)
-  — Incubating; CGM reaches a source-to-vector boundary, while explicit paint,
-  edge, and enabled rectangular clipping semantics require evidence before mesh
-  realization or any shared-contract change
+    — Closed / No Change; bounded structural `diagnostic-only` admission is
+    accepted as Asset Viewer product policy without a shared CGM or renderer
+    contract
 - [AR-0035: Scoped Mesh-Content Replacement](AR-0035-scoped-mesh-content-replacement.md)
   — Accepted; resulted in ADR-0020 admitting atomic complete-payload replacement
   behind an existing current-set mesh identity without a raw-backend escape or
@@ -280,3 +280,11 @@ across unrelated decisions.
   — Closed; accepts provisional fixed-current-viewport and aspect-preserving,
   downscale-only maximum-bounds Blob/C# byte capture while crop, exact sizing,
   padding, background policy, live resize, and dedicated re-render remain unselected
+- [AR-0038: Directional Light And Viewer Orbit Ownership](AR-0038-directional-light-and-viewer-orbit-ownership.md)
+  — Under Review; separates product-owned camera-relative inspection lighting
+  from world lighting and object-transform semantics while a narrow explicit
+  directional presentation input is evaluated
+- [AR-0039: Asset Viewer Manifest Warning Scope](AR-0039-asset-viewer-manifest-warning-scope.md)
+  — Closed; accepts explicit source/target warning scope in the prerelease
+  Asset Viewer manifest without fabricated item identity or a second
+  completeness authority

@@ -4,7 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active sustained consumer; MVP 0 through MVP 5 complete; MVP 6 is the next gated handoff slice; opacity remains gated |
+| Status | Maintainer-parked 2026-09-02; reopen only on explicit maintainer request; completed evidence and unclosed gates are retained |
 | Opened | 2026-08-29 |
 | Consumer | Sustained ASP.NET / Blazor CAD database and asset-inspection application |
 | Delivery target | NuGet-packaged Blazor integration plus a handoff-ready sample consumer |
@@ -15,6 +15,12 @@
 | Related plans | `consumer-corpora.md`, `typescript-shader-material-presentation-control.md`, `tokimu-console-command-window-corpus.md`, `vrml97-importer-corpus.md`, `step-importer-corpus.md`, `s1000d-cgm-gap-closure.md` |
 | Related reviews | AR-0011, AR-0036, AR-0038 |
 | Related decisions | ADR-0003, ADR-0004, ADR-0005, ADR-0012, ADR-0013, ADR-0017, ADR-0018, ADR-0019 |
+
+No further MVP or refinement is authorized merely because a checklist item is
+open. When the maintainer asks to resume this product, reassess the retained
+working state and explicitly select the next bounded slice. In particular, the
+current 32,768-point CGM viewer ceiling must not be widened without its planned
+resource-pressure evidence.
 
 ## Purpose
 
@@ -208,7 +214,8 @@ animation, topology fact, or dependency cannot be lowered:
 - the viewport displays a visible warning badge or panel while the partial
   result is shown;
 - the manifest reports `complete`, `partial`, or `unavailable` presentation
-  status and identifies affected target IDs where possible;
+  status and uses explicitly source- or target-scoped warnings; target-scoped
+  warnings require a current target ID while source-scoped warnings omit it;
 - diagnostics name the source owner, import/preparation stage, reason, and
   omitted or substituted meaning;
 - the PNG capture result carries the same warning/status metadata so the .NET
@@ -254,7 +261,7 @@ address. The first manifest may include:
   importer has established them;
 - active diagnostics and unsupported/deferred facts;
 - presentation completeness (`complete`, `partial`, or `unavailable`) plus
-  target-scoped lowering warnings; and
+  source- or target-scoped lowering warnings; and
 - supported operations for each target and for the viewer as a whole.
 
 The first manifest is a consumer observation, not a canonical Tokimu model or
@@ -1246,6 +1253,9 @@ The 2026-09-01 audit of all 238 files under the optional local
 It found that the generic visible load failure hides materially different
 intake, decode, lowering, admission, and resource-limit outcomes. The follow-up
 begins with truthful product failure classification and a deterministic local
-compatibility report. General structural CGM diagnostic admission remains
-blocked on an explicit AR-0034 reopening; the audit does not widen the three
-selected S1000D product profiles by itself.
+compatibility report. AR-0034 Cycle 32 subsequently admitted the bounded
+structural predicate as product policy for `diagnostic-only` CGM outlines.
+That rule replaced basename and exact-hash selection without admitting general
+CGM presentation or any new shared renderer/importer contract. The 34 eligible
+unique local contents remain a structural denominator, not 34 individual
+visual-acceptance claims.

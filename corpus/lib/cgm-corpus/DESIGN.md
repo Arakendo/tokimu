@@ -102,11 +102,37 @@ local fixtures produce an explicit
 inventory evidence only and must not be interpreted without an authoritative
 CGM encoding source.
 
+Scan schema `s1000d-local-compatibility-v6` also records an AR-0034
+corpus-private diagnostic-outline classification for each unique payload. The
+predicate is deliberately selective: it requires complete finite primitive
+lowering, one nonempty picture, no source text, no unexecuted defaults, no
+active or unresolved clipping, resolved line colour/type/width observations,
+and fixed source/primitive/contour/point ceilings. Every result carries one
+deterministic acceptance or rejection reason plus the retained deferred feature
+kinds. `candidate` means only “worth bounded diagnostic-outline inspection”; it
+does not admit the source into the Asset Viewer or claim faithful CGM/S1000D
+presentation.
+
+One such candidate can be probed without adding a filename profile:
+
+```powershell
+cargo run -p cgm-corpus --bin s1000d-cgm-diagnostic-stroke -- --profile ar-0034-structural-diagnostic-outline-candidate-v1 --root third-party-no-redist/S1000D --file Issue2.3/ICN-S1000DBIKE-AAA-DA00000-0-U8025-00504-A-04-1.CGM --output target/asset-viewer/ar0034-new-candidate-00504-a.json
+```
+
+That profile remains local and diagnostic-only. It preserves the same 1 MiB
+source and 4 MiB estimated-mesh ceilings while bounding primitives, points,
+generated vertices, triangles, ranges, diagnostics, and grouped resources.
+
 The observed `(0,9,23)` descriptor meaning is attributed to FIPS PUB 128 / ANSI
 X3.122-1986 Part 3, clauses 5.5, 7.3, and 7.5. The importer recognizes that
 descriptor as 32-bit IEEE floating point and retains the standards-defined
 fixed-32 default separately. The bounded real-coordinate profile preserves
-explicit/defaulted extent provenance and lowers evidenced path and conic forms
-through the same provider-neutral `VectorPath` boundary as integer VDC. Real
-`POLYBEZIER` remains retained source evidence with an explicit unsupported
-cubic-topology lowering result.
+explicit/defaulted extent provenance and lowers evidenced path, conic, and
+PolyBezier forms through the same provider-neutral `VectorPath` boundary as
+integer VDC. PolyBezier continuity remains CGM-owned: continuity 1 consumes
+independent four-point cubic groups and emits separate open contours, while
+continuity 2 consumes one initial point followed by three points per connected
+cubic and emits one connected open contour. Cubics use the same fixed
+32-segment importer-side approximation profile as the admitted CGM curve
+families. This is deterministic diagnostic geometry, not a source-fidelity or
+provider-neutral native-curve guarantee.

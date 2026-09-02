@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Closed -- No Change; bounded product-private fallback callouts accepted |
+| Status | Closed -- No Change; bounded product-private structural diagnostic admission accepted |
 | Opened | 2026-08-21 |
-| Last reviewed | 2026-09-01 |
+| Last reviewed | 2026-09-02 |
 | Scope | Presentation-geometry capability / external-format adapter |
 | Trigger | The pinned WebCGM corpus reaches finite provider-neutral paths, but CGM mesh and enabled clipping require unresolved source-semantic interpretation. |
 | Related ADRs | ADR-0003, ADR-0004, ADR-0012, ADR-0013 |
@@ -176,6 +176,94 @@ depend on `cgm-corpus`, CGM types, or WebCGM fixtures.
    semantics. Their schema serializes an artifact label for CGM edge intent,
    rather than expanding CGM source types merely to serve JSON diagnostics.
 
+## Reopened Product-Admission Question
+
+The local S1000D audit exposes a later, product-owned question that does not
+change the earlier shared-geometry disposition:
+
+> May the Asset Viewer select a bounded `diagnostic-only` outline from decoded
+> and fully vector-lowered CGM structure rather than from an exact source
+> basename/profile constant, while rejecting any retained fact that would make
+> the outline materially misleading?
+
+The current three S1000D profiles require an exact basename plus fixed
+primitive counts, coordinate family, source-colour form, and resource ceilings.
+Across the protected local inventory, 199 files / 80 unique contents decode;
+181 files / 73 unique contents fully vector-lower. Eighteen files / seven
+unique contents stop at the explicit real-PolyBezier boundary. Only eight
+copies currently pass one of the three selected product profiles.
+
+Full vector lowering is necessary but not sufficient for presentation. It does
+not by itself prove that clipping is absent or executed, that omitted text is
+nonessential, that source colour resolves, that defaults replacement is
+irrelevant, or that fixed diagnostic stroke and background choices cannot
+mislead. The inventory also retains 8,389 deferred diagnostics, 12 source text
+records, changing paint/edge facts, unknown/private elements, and resource
+sizes far beyond the original small CGM fill profile.
+
+AR-0039 now provides honest source-scoped warning attribution. It solves how a
+whole-file diagnostic omission is reported; it does not decide which omissions
+are safe enough to present.
+
+### Structural-admission alternatives
+
+#### Alternative S-A: Retain Exact Selected Profiles
+
+- Benefits: strongest known source expectations and live evidence; no new
+  product policy.
+- Costs: the viewer rejects many files the importer can decode and lower.
+- Failure mode: filename/profile scaffolding becomes permanent product
+  capability and hides importer progress.
+
+#### Alternative S-B: Corpus-Derived Structural Diagnostic Predicate
+
+- Candidate inputs: one bounded picture; no unexecuted defaults replacement;
+  complete finite primitive lowering; admitted open/closed topology; no
+  enabled or unresolved clipping; resolvable source colour required by the
+  diagnostic outline; explicit resource ceilings; and a reviewed text/paint/
+  edge omission classification.
+- Benefits: bases admission on current source facts rather than filename;
+  reuses existing vector/stroke/provider operations; keeps `diagnostic-only`
+  and source warnings explicit.
+- Costs: requires a corpus-private classifier and rejection matrix before the
+  product can know which omissions are materially misleading.
+- Failure mode: a permissive predicate turns “fully lowerable” into an
+  unsupported claim of useful or faithful CGM presentation.
+
+#### Alternative S-C: Admit Every Fully Lowerable CGM
+
+- Benefits: immediately exposes 73 unique contents.
+- Costs: conflates geometry conversion with source presentation meaning.
+- Failure mode: clips, text, paint, defaults, or controls disappear behind a
+  generic diagnostic warning even when their omission changes the illustration
+  materially.
+
+#### Alternative S-D: Let The Importer Mark `diagnostic-only`
+
+- Benefits: the importer already sees all source facts.
+- Costs: moves consumer usefulness/completeness policy into the format adapter.
+- Failure mode: importer output becomes a product admission decision and other
+  consumers inherit Asset Viewer policy.
+
+### Reopened findings
+
+1. Exact basenames are evidence selectors, not a durable product capability
+   boundary.
+2. The 73 unique fully lowerable contents justify a structural experiment, not
+   immediate product admission.
+3. Alternative S-C is falsified by retained clip, text, paint, defaults, and
+   unknown-control state that vector lowering intentionally does not execute.
+4. Alternative S-D violates the existing ownership split: the importer owns
+   facts and failures; the Asset Viewer owns whether an approximate outline is
+   useful and honestly labeled.
+5. Alternative S-B is the leading hypothesis. Its first implementation must be
+   corpus-private and must emit a reason for every accepted and rejected unique
+   content before replacing any basename gate.
+6. File-wide approximation warnings should use AR-0039 source scope. Per-target
+   warnings remain reserved for omissions attributable to one current target.
+7. No new shared CGM, geometry, stroke, text, renderer, or diagnostic contract
+   is proposed.
+
 ## Disposition
 
 **Cycle 6 disposition: Closed -- No Change.** Existing provider-neutral fill and rectangular-clip
@@ -203,6 +291,14 @@ semantics as shared contracts.
 Reopen or create a new review only if one genuine source primitive requires a
 causally coupled fill, edge, clip, raster, or other presentation outcome that
 existing provider-neutral operations cannot express without CGM vocabulary.
+
+**Cycle 28 disposition: Reopened -- Incubating.** Authorize only a
+corpus-private Alternative S-B classifier over the 80 unique local contents.
+It must report deterministic accepted/rejected reasons, preserve the seven
+real-PolyBezier boundaries, and demonstrate that clip, defaults, text,
+colour/line state, resource ceilings, and unknown controls are never silently
+discarded. Do not replace the Asset Viewer's exact selected profiles until the
+classifier evidence is reviewed.
 
 ## Consequences
 
@@ -249,6 +345,19 @@ existing provider-neutral operations cannot express without CGM vocabulary.
       and console-status agreement in isolated browser witnesses.
 - [x] Exercise all three profiles in the mixed-format Asset Viewer witness with
       explicit task boundaries and external terminal closure.
+- [x] Build a corpus-private structural diagnostic-admission classifier over
+      all 80 unique local S1000D contents; do not put the predicate in the
+      importer or product yet.
+- [x] Emit one deterministic acceptance/rejection reason per unique content,
+      including explicit clip, defaults replacement, text, colour/line state,
+      unknown-control, topology, geometry, and resource-limit findings.
+- [x] Compare classifier-accepted contents against the three selected profiles
+      and manually inspect at least one newly accepted content before product
+      promotion. The selected-profile comparison and new-candidate bounded
+      geometry probe are complete; the corrected aspect-aware live appearance
+      was accepted by the maintainer.
+- [ ] Reopen for disposition after the classifier establishes whether the
+      predicate is useful, overly restrictive, or materially misleading.
 
 ## Reopening Triggers
 
@@ -740,6 +849,205 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   shared CGM, text, renderer, or layout contract is admitted. Any broader text
   form or fidelity claim requires new evidence and review.
 
+### Cycle 28 -- 2026-09-02
+
+- Status entering review: Closed -- No Change; three selected S1000D profiles
+  remain product-private.
+- New evidence: deterministic audit of 199 files / 80 unique contents with zero
+  decode failures; 181 files / 73 unique contents fully vector-lower; 18 files
+  / seven unique contents retain the real-PolyBezier boundary; only eight file
+  copies pass the three exact selected product profiles. AR-0039 now carries
+  whole-file omissions as source-scoped warnings.
+- Participants or reviewers: implementation agent; maintainer review pending
+  after classifier evidence.
+- Findings: filename selection is not a durable capability boundary, but full
+  vector lowering alone is insufficient. Product usefulness depends on a
+  reviewed classification of clip, defaults, text, paint/edge, unknown-control,
+  and resource facts.
+- Disposition: Reopened -- Incubating. Authorize a corpus-private Alternative
+  S-B classifier only; do not widen product admission yet.
+- Resulting ADR or documentation change: AR-0034 and the local compatibility
+  action plan updated; no ADR or stable API change.
+
+### Cycle 29 -- 2026-09-02
+
+- Status entering review: Reopened -- Incubating; only the corpus-private
+  Alternative S-B classifier is authorized.
+- New evidence: scan schema v6 classifies all 80 unique local payloads with one
+  deterministic result and retained deferred-feature inventory. Two scans are
+  byte-identical at SHA-256
+  `25091328f1da0ce8dcc9892de5dbfd389903e77c3eb0c2c63a51dd39f6b63ee2`.
+  Thirty-four payloads are candidates and 46 reject: 29 exceed the point
+  ceiling, nine lack resolved line colour, seven do not fully lower, and one
+  requires the separately reviewed source-text fallback.
+- Controls: the two reviewed real-coordinate S1000D profiles pass the generic
+  predicate. The integer bicycle profile rejects because generic admission
+  must not silently inherit its exact four-label fallback exception.
+- Mechanism probe: one newly classified candidate (source hash
+  `077b9440e0675016df5088e9ba7c58c084a7e40c8bfdf2f557b16185d7ebac3f`)
+  produced one bounded grouped outline: 2,407 primitives, 16,678 source
+  points, 258,378 vertices, 86,126 triangles, and 3,100,536 estimated mesh
+  bytes. Geometry and source-range fingerprints are retained without copying
+  the protected source.
+- Finding: structural classification can replace filename folklore as a
+  corpus experiment and remains selective under explicit ceilings. It has not
+  yet proved visual usefulness or that each candidate's deferred semantics can
+  be omitted without misleading the user.
+- Live-evidence boundary: the current browser witness can render only the three
+  admitted product profiles. Letting it render this candidate would itself be
+  the product admission under review. The existing workspace-wide audit server
+  is also unsuitable for this step because it makes protected local paths
+  fetchable over loopback. A new corpus-only rendered derivative would require
+  an explicit no-redistribution/provenance decision. None of those authorities
+  are inferred from the successful geometry probe.
+- Disposition: Remains Reopened -- Incubating. Do not widen Asset Viewer CGM
+  admission. A safely restricted live/manual inspection of at least one newly
+  accepted candidate and review of its retained omissions are the next gate;
+  first select whether that inspection uses a provisional product profile or a
+  separately authorized corpus-only visual artifact.
+- Resulting documentation change: `corpus/lib/cgm-corpus/DESIGN.md`,
+  `docs/Libraries/cgm-corpus-testing.md`, and the local Asset Viewer
+  compatibility action plan.
+
+### Cycle 30 -- 2026-09-02
+
+- Status entering review: Reopened -- Incubating; maintainer authorized one
+  exact provisional product profile for visual inspection, not structural
+  admission.
+- Authority shape: the profile is selected by source SHA-256
+  `077b9440e0675016df5088e9ba7c58c084a7e40c8bfdf2f557b16185d7ebac3f`
+  and then revalidates the candidate's 2,407-primitives real-coordinate shape,
+  complete lowering, explicit line type/width, resolved indexed line colour,
+  absent text/defaults/active clipping, and fixed resource ceilings before
+  provider allocation. Filename alone grants no authority.
+- Least-authority host: a dedicated loopback TCP witness exposes six exact
+  routes: page, observer script, product JavaScript, WASM JavaScript, WASM
+  binary, and one opaque fixture route. Direct protected-workspace and
+  arbitrary-workspace requests both return 404. It performs no directory
+  mapping, enumeration, source copy, or package inclusion.
+- Live evidence: ADR-0017 observer run `43076-1788366166913141500` completed in
+  1,346 ms. The real product path committed 2,407 targets / 86,126 triangles in
+  one grouped mesh and command, retained `diagnostic-only` plus three
+  source-scoped warnings, encoded a 640×400 PNG (54,682 bytes), and preserved
+  the committed revision after a malformed successor.
+- Remaining evidence: the browser remains open for maintainer appearance
+  inspection. Automated terminal closure proves execution and containment, not
+  whether the outline is visually useful or its omissions are harmless.
+- Disposition: exact provisional product execution is demonstrated; AR-0034
+  remains incubating until the maintainer records the visual result. This run
+  admits neither the other 33 candidates nor the structural classifier as
+  product policy.
+
+### Cycle 31 -- 2026-09-02
+
+- Maintainer visual finding: the first exact-profile presentation was not yet
+  acceptable. The source contains seven deferred real-VDC text records, and
+  circles appeared horizontally stretched on the 960×600 canvas.
+- Text disposition: text realization remains out of scope by maintainer choice,
+  but omission must be precise. The exact profile now validates the seven
+  retained class-4 text diagnostics, reports `deferred-text-records=7`, and
+  commits a dedicated source-scoped warning that seven text records are not
+  shown. A changed text count rejects the exact profile.
+- Aspect diagnosis: CGM lowering was not the immediate screen-space defect.
+  The Asset Viewer's shared flat-view path used `Camera::default()` with an
+  identity projection, causing equal 2D world distances to inherit the
+  rectangular canvas's pixel ratio. Other Tokimu presentation callers already
+  use the aspect-aware orthographic camera.
+- Ordinary product fix: every Asset Viewer flat presentation now begins with
+  `Camera::orthographic_2d_with_height(width, height, 2.0)` before applying the
+  existing center and zoom view transform. This covers SVG, CGM, PNG, and JPEG
+  without changing source geometry or renderer contracts. A unit test proves
+  equal world-axis distances produce equal pixel distances on a 960×600
+  surface.
+- Updated live evidence: observer run `32956-1788366854785254500` completed the
+  aspect-aware exact profile with explicit seven-record text deferral in 1,236
+  ms, again with 2,407 targets / 86,126 triangles, PNG capture, and
+  failed-successor preservation. The maintainer then accepted the corrected
+  tire and overall geometry proportions; omitted text remains explicitly
+  acceptable only because its seven-record deferral is visible.
+- Disposition: the exact provisional profile's evidence is accepted. AR-0034
+  is ready for the separate structural-admission disposition; this observation
+  alone does not admit the other 33 candidates.
+
+### Cycle 32 -- 2026-09-02
+
+- Status entering review: the maintainer accepted the exact candidate's
+  corrected aspect and explicit seven-record text deferral, then authorized
+  replacement of filename-specific admission with the bounded structural
+  predicate for `diagnostic-only` results.
+- Product rule: a CGM is eligible only when bounded decode produces exactly one
+  picture; no defaults replacement, retained ordinary text, raster/table
+  payload, active/unresolved clipping, or unsupported coordinate/primitive
+  family is present; every primitive lowers to a finite path; line type, width,
+  and indexed colour are explicit and resolvable; and source, element,
+  diagnostic, primitive, contour, point, vertex, triangle, and mesh-byte
+  ceilings all pass before resource-set replacement.
+- Completeness: eligibility always commits `diagnostic-only`. Deferred text
+  diagnostics and other source-appearance omissions remain source-scoped
+  warnings shared by the viewport, manifest, console, and PNG capture. The
+  rule does not claim complete or partial CGM presentation.
+- Negative evidence: the deterministic denominator remains 80 unique local
+  contents: 34 structurally eligible and 46 rejected (29 point ceiling, nine
+  unresolved/absent line colour, seven incomplete lowering, one separately
+  reviewed source-text fallback boundary). Moving a content item across that
+  boundary requires an explicit classifier diff and renewed evidence.
+- Pressure evidence: all 34 eligible unique contents completed the existing
+  grouped diagnostic-stroke preparation under the admitted ceilings. The
+  protected browser witness, loaded under a non-authoritative arbitrary file
+  name, completed through the final product rule in external observer run
+  `38176-1788368852389826600`; it retained 2,407 targets, 86,126 triangles,
+  21 deferred source-feature kinds, seven deferred text diagnostics, PNG
+  metadata, and last-known-good state after a malformed successor.
+- Removed scaffolding: three basename checks and the exact-source-hash product
+  exception no longer grant admission. The restricted one-file server and
+  historical exact-profile evidence remain useful provenance and
+  least-authority witnesses, but the served name and hash do not select product
+  semantics.
+- Disposition: Closed -- No Change to shared Tokimu contracts. Accept the
+  bounded structural predicate as Asset Viewer product policy for
+  `diagnostic-only` CGM outlines. No shared CGM, renderer, clipping, paint,
+  text, or model contract is admitted, and the 34 eligible contents are not
+  thereby individually visually accepted.
+
+### Cycle 33 -- 2026-09-02
+
+- Reopened evidence: the remaining 18 file copies / seven unique local S1000D
+  contents all stopped at real `POLYBEZIER`, creating focused pressure to
+  distinguish an importer defect from a missing shared curve contract.
+- Source rule: the authoritative CGM point association distinguishes
+  discontinuous continuity 1 (independent four-point cubic groups) from
+  continuous continuity 2 (one initial point plus three points for each
+  connected cubic). The decoder now validates those distinct cadences instead
+  of incorrectly imposing the continuous `3n+1` rule on both modes.
+- Operation: integer and real VDC PolyBezier records flatten importer-side with
+  the existing fixed 32-segment curve approximation. Discontinuous groups emit
+  separate ordered open contours; continuous segments share each junction once
+  in one ordered open contour. Source identity, offset, state, continuity, and
+  control points remain retained beside the provider-neutral result.
+- Independent consumer: the presentation-geometry corpus now consumes the
+  `POLYBZ01`, `POLYBZ02`, and `POLYBZ04` outputs as ordinary finite open
+  `VectorPath` artifacts while retaining their CGM source artifacts. It gains
+  no native cubic, curve evaluator, or CGM vocabulary.
+- Corpus result: two complete local scans reproduced byte-for-byte at SHA-256
+  `3058b80b369108114b6c39c67c23dbcaa4e39ce4b8e630959e0242144b228bd8`.
+  All 199 files / 80 unique contents now lower completely. The unchanged
+  structural product rule moves from 34/46 to 37 eligible / 43 rejected; three
+  former PolyBezier boundaries become eligible, while four remain rejected by
+  the existing point-ceiling or line-colour rules. All 37 eligible unique
+  contents completed bounded native diagnostic preparation.
+- Browser result: one newly eligible 7,514-byte witness completed the unchanged
+  structural product route in external observer run
+  `39384-1788375142815744300`. It committed 134 targets / 4,568 triangles as
+  `diagnostic-only`, retained 20 deferred text records and its source warnings,
+  captured a 640×400 PNG, and preserved the last-known-good revision after a
+  malformed successor. The observer classified the page `completed`.
+- Limit: fixed subdivision is deterministic diagnostic approximation, not an
+  adaptive error bound, exact source appearance, provider-native curve, fill,
+  stroke, or universal quality contract.
+- Disposition: Closed -- No Change. PolyBezier continuity and approximation
+  remain CGM-importer policy; existing generic open paths suffice downstream.
+  No shared curve contract or product-policy widening is admitted.
+
 ## References
 
 - `docs/Architectural Reviews/AR-0001-shared-vector-presentation-geometry.md`
@@ -749,5 +1057,6 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - `docs/Libraries/cgm-corpus-testing.md`
 - `docs/Plans/Standalone/cgm-semantic-lowering-control-matrix.md`
 - [FIPS PUB 128, Appendix E.4.4: CGM clipping default](https://nvlpubs.nist.gov/nistpubs/Legacy/FIPS/fipspub128.pdf)
+- [NISTIR 4775, CGM conformance requirements including POLYBEZIER continuity](https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir4775.pdf)
 - `corpus/lib/cgm-corpus`
 - `corpus/lib/presentation-geometry-corpus`

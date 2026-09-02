@@ -22,20 +22,37 @@ identity, or cross-version manifest authority. A compatibility guarantee
 remains gated by the
 [Asset Viewer campaign](https://github.com/Arakendo/Tokimu/tree/main/docs/Plans/Asset-Viewer).
 
+The bounded SVG profile accepts either the established root `viewBox` policy
+or a product-local fallback where both root `width` and `height` are positive
+finite unitless numbers. It does not admit CSS/physical units, percentages,
+partial dimensions, or general SVG viewport/layout semantics.
+
 Multiple component instances may initialize concurrently and own separate
 browser session scopes, surfaces, canvases, and content lifecycles. Package
 instances share only the asynchronous initialization of the package-owned WASM
 module. Disposing one instance does not dispose or expose another instance.
 
 Set `ShowFilePicker="true"` on `TokimuAssetViewer` to expose the package-owned
-local file picker. It reads SVG, GLB, PNG, CGM, and FBX bytes in the browser and
+local file picker. It reads SVG, GLB, PNG, JPEG, CGM, and FBX bytes in the browser and
 does not upload source files to the ASP.NET host. The picker uses the existing
 transactional load path, keeps the last committed view after rejection, and
 reports complete, partial, or diagnostic-only results in ordinary language.
+Rejected candidates are classified separately as a format/profile not enabled
+by this viewer, source decode failure, unsupported geometry preparation,
+resource-limit rejection, or presentation failure. The visible status reports
+that classification separately from whether a prior committed view was kept;
+the bounded console retains the exact diagnostic code and source error.
 The `LoadAsync` method and format-specific methods expose the same enabled
 formats to C# callers. CGM files remain subject to importer-owned structural
 checks; the opt-in S1000D diagnostic profiles are not filename-only fallbacks
 and no S1000D fixture ships in this package.
+
+The JPEG route is limited to the bounded baseline sequential 8-bit grayscale/YCbCr
+decoder profile. It is targetless, opaque, and partial; one source-scoped
+warning discloses that exact colours may differ. EXIF orientation is not applied,
+ICC colour conversion is unavailable, and unsupported JPEG frame/component
+profiles reject before provider presentation. Manifest schema v2 requires
+source warnings to omit `targetId` and target warnings to carry a current ID.
 
 Package verification mechanically compares the explicit JSON property names of
 the packaged C# transport records with the packaged TypeScript declaration.

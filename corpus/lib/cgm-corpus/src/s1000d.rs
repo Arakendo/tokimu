@@ -20,7 +20,7 @@ use crate::{
     CgmVectorPrimitive, DecodeLimits,
 };
 
-pub const S1000D_SCAN_SCHEMA: &str = "tokimu-cgm-s1000d-compatibility-v5";
+pub const S1000D_SCAN_SCHEMA: &str = "tokimu-cgm-s1000d-compatibility-v6";
 pub const S1000D_SCAN_AUTHORITY: &str =
     "local-no-redistribution-compatibility-evidence-not-cgm-conformance";
 
@@ -42,6 +42,9 @@ pub struct S1000dCgmScanSummary {
     pub unique_decoded: usize,
     pub unique_fully_lowerable: usize,
     pub unique_with_lowering_boundaries: usize,
+    pub unique_diagnostic_outline_candidates: usize,
+    pub unique_diagnostic_outline_rejections: usize,
+    pub diagnostic_outline_rejection_reasons: BTreeMap<String, usize>,
     pub unique_source_outcomes: BTreeMap<String, usize>,
     pub unique_vector_outcomes: BTreeMap<String, usize>,
     pub unique_presentation_outcomes: BTreeMap<String, usize>,
@@ -87,6 +90,7 @@ pub struct S1000dCgmFileRecord {
     pub clip_indicator_states: BTreeMap<String, usize>,
     pub lowered_presentation_intents: BTreeMap<String, usize>,
     pub lowered_presentation_facts: BTreeMap<String, usize>,
+    pub diagnostic_outline_candidate: S1000dDiagnosticOutlineCandidate,
     pub deferred_features: Vec<S1000dDeferredFeature>,
     pub failure: Option<S1000dFailure>,
     pub lowering_failures: Vec<S1000dFailure>,
@@ -163,6 +167,30 @@ pub struct S1000dCgmFileCounts {
     pub pattern_tables: usize,
     pub color_tables: usize,
     pub deferred_diagnostics: usize,
+    pub metafile_defaults_replacements: usize,
+    pub clip_rectangles: usize,
+    pub lowered_contours: usize,
+    pub lowered_points: usize,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct S1000dDiagnosticOutlineCandidate {
+    pub status: &'static str,
+    pub reason: &'static str,
+    pub retained_deferred_feature_kinds: usize,
+    pub authority: &'static str,
+}
+
+impl Default for S1000dDiagnosticOutlineCandidate {
+    fn default() -> Self {
+        Self {
+            status: "rejected",
+            reason: "source-not-inspected",
+            retained_deferred_feature_kinds: 0,
+            authority: "ar-0034-corpus-private-structural-candidate-not-product-admission",
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -330,6 +358,7 @@ fn inspect_file(relative_path: String, bytes: &[u8], limits: DecodeLimits) -> S1
         clip_indicator_states: BTreeMap::new(),
         lowered_presentation_intents: BTreeMap::new(),
         lowered_presentation_facts: BTreeMap::new(),
+        diagnostic_outline_candidate: S1000dDiagnosticOutlineCandidate::default(),
         deferred_features: Vec::new(),
         failure: None,
         lowering_failures: Vec::new(),
@@ -355,6 +384,7 @@ fn inspect_file(relative_path: String, bytes: &[u8], limits: DecodeLimits) -> S1
     record.counts.elements = inspection.elements.len();
     record.counts.pictures = inspection.pictures.len();
     record.counts.deferred_diagnostics = inspection.diagnostics.len();
+    record.counts.metafile_defaults_replacements = inspection.metafile_defaults_replacements.len();
     record.deferred_features = summarize_diagnostics(&inspection.diagnostics)
         .into_iter()
         .map(|feature| S1000dDeferredFeature {
@@ -381,6 +411,11 @@ fn inspect_file(relative_path: String, bytes: &[u8], limits: DecodeLimits) -> S1
         record.counts.cell_arrays += picture.cell_arrays.len();
         record.counts.pattern_tables += picture.pattern_tables.len();
         record.counts.color_tables += picture.color_tables.len();
+        record.counts.clip_rectangles += picture
+            .primitives
+            .iter()
+            .filter(|primitive| primitive.controls.clip_rectangle.is_some())
+            .count();
         if let Some(origin) = picture.descriptor.real_vdc_extent_origin {
             let key = match origin {
                 CgmVdcExtentOrigin::ExplicitSource => "explicit-source",
@@ -416,6 +451,13 @@ fn inspect_file(relative_path: String, bytes: &[u8], limits: DecodeLimits) -> S1
             Ok(primitives) => {
                 record.counts.lowerable_primitives += primitives.len();
                 for primitive in &primitives {
+                    record.counts.lowered_contours += primitive.path.contours.len();
+                    record.counts.lowered_points += primitive
+                        .path
+                        .contours
+                        .iter()
+                        .map(|contour| contour.points.len())
+                        .sum::<usize>();
                     record_lowered_presentation(&mut record, &inspection.metafile, primitive);
                 }
             }
@@ -436,8 +478,85 @@ fn inspect_file(relative_path: String, bytes: &[u8], limits: DecodeLimits) -> S1
             reason: "picture-lowering-stopped-at-explicit-boundary",
         }
     };
+    record.diagnostic_outline_candidate = classify_diagnostic_outline_candidate(&record);
 
     record
+}
+
+fn classify_diagnostic_outline_candidate(
+    record: &S1000dCgmFileRecord,
+) -> S1000dDiagnosticOutlineCandidate {
+    let reason = if record.decode_status != "decoded" {
+        "source-decode-not-complete"
+    } else if record.counts.pictures != 1 {
+        "requires-exactly-one-picture"
+    } else if record.counts.metafile_defaults_replacements > 0 {
+        "metafile-defaults-replacement-unexecuted"
+    } else if !record.lowering_failures.is_empty()
+        || record.counts.lowerable_primitives != record.counts.primitives
+    {
+        "primitive-lowering-not-complete"
+    } else if record.counts.primitives == 0 {
+        "no-lowerable-primitives"
+    } else if record.counts.text_records > 0 {
+        "source-text-requires-separate-reviewed-fallback"
+    } else if record.counts.cell_arrays > 0
+        || record.counts.pattern_tables > 0
+        || record.counts.color_tables > 0
+    {
+        "source-raster-or-table-presentation-unexecuted"
+    } else if record.counts.clip_rectangles > 0
+        || record
+            .clip_indicator_states
+            .keys()
+            .any(|state| state != "explicit-off")
+    {
+        "source-clipping-unexecuted-or-unresolved"
+    } else if record.counts.primitives > 4_096 {
+        "primitive-limit"
+    } else if record.counts.lowered_contours > 4_096 {
+        "contour-limit"
+    } else if record.counts.lowered_points > 32_768 {
+        "point-limit"
+    } else if record.source_bytes > 1024 * 1024 {
+        "source-byte-limit"
+    } else if record
+        .lowered_presentation_facts
+        .get("line-color-resolution:resolved")
+        .copied()
+        .unwrap_or_default()
+        != record.counts.primitives
+    {
+        "line-colour-unresolved-or-absent"
+    } else if record
+        .lowered_presentation_facts
+        .get("line-width:explicit")
+        .copied()
+        .unwrap_or_default()
+        != record.counts.primitives
+    {
+        "line-width-unresolved-or-absent"
+    } else if record
+        .lowered_presentation_facts
+        .get("line-type:explicit")
+        .copied()
+        .unwrap_or_default()
+        != record.counts.primitives
+    {
+        "line-type-unresolved-or-absent"
+    } else {
+        "bounded-structural-outline-candidate"
+    };
+    S1000dDiagnosticOutlineCandidate {
+        status: if reason == "bounded-structural-outline-candidate" {
+            "candidate"
+        } else {
+            "rejected"
+        },
+        reason,
+        retained_deferred_feature_kinds: record.deferred_features.len(),
+        authority: "ar-0034-corpus-private-structural-candidate-not-product-admission",
+    }
 }
 
 fn record_lowered_presentation(
@@ -653,6 +772,15 @@ fn summarize(files: &[S1000dCgmFileRecord]) -> S1000dCgmScanSummary {
         if !seen_contents.insert(file.sha256.as_str()) {
             continue;
         }
+        if file.diagnostic_outline_candidate.status == "candidate" {
+            summary.unique_diagnostic_outline_candidates += 1;
+        } else {
+            summary.unique_diagnostic_outline_rejections += 1;
+            *summary
+                .diagnostic_outline_rejection_reasons
+                .entry(file.diagnostic_outline_candidate.reason.to_owned())
+                .or_default() += 1;
+        }
         if file.decode_status == "decoded" {
             summary.unique_decoded += 1;
         }
@@ -764,6 +892,12 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.summary.files, 2);
         assert_eq!(first.summary.unique_contents, 1);
+        assert_eq!(first.summary.unique_diagnostic_outline_candidates, 0);
+        assert_eq!(first.summary.unique_diagnostic_outline_rejections, 1);
+        assert_eq!(
+            first.summary.diagnostic_outline_rejection_reasons["primitive-lowering-not-complete"],
+            1
+        );
         assert_eq!(first.summary.decoded, 2);
         assert_eq!(first.summary.unique_source_outcomes["complete"], 1);
         assert_eq!(first.summary.unique_vector_outcomes["unavailable"], 1);
@@ -778,6 +912,10 @@ mod tests {
         assert_eq!(first.files[0].content_group, first.files[1].content_group);
         assert_eq!(first.files[0].outcomes.source.status, "complete");
         assert_eq!(first.files[0].outcomes.vector.status, "unavailable");
+        assert_eq!(
+            first.files[0].diagnostic_outline_candidate.reason,
+            "primitive-lowering-not-complete"
+        );
         assert_eq!(
             first.files[0].outcomes.presentation.status,
             "diagnostic-only"

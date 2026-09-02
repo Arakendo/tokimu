@@ -682,6 +682,20 @@ and provenance review remain outside byte-scan authority. The campaign parks
 that broader claim instead of converting a bounded exact-payload audit into a
 general non-derivation guarantee.
 
+### Post-closure PolyBezier extension — 2026-09-02
+
+The retained real-PolyBezier boundary was subsequently closed without changing
+shared presentation contracts. Correct continuity-specific point cadence and
+fixed importer-side cubic flattening now make all 199 file copies / 80 unique
+contents fully lowerable. Two deterministic scan reports matched at SHA-256
+`3058b80b369108114b6c39c67c23dbcaa4e39ce4b8e630959e0242144b228bd8`.
+The already accepted diagnostic classifier moved from 34/46 to 37 eligible /
+43 rejected: three newly lowerable contents satisfy its unchanged rules; the
+other four remain excluded by point or line-colour policy. All 37 eligible
+unique contents completed the bounded native diagnostic preparation. This
+extension does not retroactively make the outlines complete CGM presentations
+or admit a shared native-curve contract.
+
 The final browser witness performs one successful load, one malformed
 successor attempt, unload, reload, and one further committed replacement. It
 requires lifecycle totals of four attempts, three commits, one failure, and

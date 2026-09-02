@@ -2,10 +2,12 @@
 
 ## Status
 
-MVP 0 and MVP 1 are complete; bounded manifest, picking, view-control,
-presentation-override, console, and initial format-expansion slices are
-complete under the
-[Asset Viewer campaign](../../docs/Plans/Asset-Viewer/README.md).
+Development is maintainer-parked as of 2026-09-02 and reopens only on an
+explicit maintainer request. MVP 0 and MVP 1 are complete; bounded manifest,
+picking, view-control, presentation-override, console, and initial
+format-expansion evidence remains retained under the
+[Asset Viewer campaign](../../docs/Plans/Asset-Viewer/README.md). Open plan
+items do not independently authorize more product work while parked.
 
 ## Product Role
 
@@ -47,7 +49,7 @@ Rust/WASM product adapter. MVP 0 proved static-web-asset layout and .NET/browser
 protocol agreement; the current `0.0.0-mvp1` package owns the bounded
 host-session lifecycle, provisional Blazor wrapper, and a real caller-canvas
 Tokimu WebGPU surface. Incubating, explicitly bounded adapters currently show
-selected SVG, GLB, PNG, CGM, and FBX witnesses. Partial results keep omitted
+selected SVG, GLB, PNG, JPEG, CGM, and FBX witnesses. Partial results keep omitted
 source meaning visible through plain-language warnings and structured manifest
 diagnostics. The session reports logical replacement counts, but does not claim
 physical GPU reclamation. The product-private manifest provides
@@ -71,28 +73,49 @@ transparent-background policy, cancellation, renderer readback, and
 server/headless generation remain unavailable. Arbitrary source coverage also
 remains unavailable.
 
+The bounded SVG product profile normally uses a root `viewBox`. It additionally
+accepts a root with both positive finite, unqualified, unitless numeric
+`width` and `height` values by deriving an equivalent caller viewport. CSS or
+physical units, percentages, partial dimensions, and aspect policy without a
+`viewBox` remain outside the profile. SVG fill realization uses the importer's
+explicit paint view, including SVG's implicit closure of fillable open
+subpaths; source topology remains unchanged for other operations.
+
 The Blazor component can opt into a browser-local file picker with
-`ShowFilePicker="true"`. The picker accepts SVG, GLB, PNG, CGM, and FBX files,
+`ShowFilePicker="true"`. The picker accepts SVG, GLB, PNG, JPEG, CGM, and FBX files,
 reads the selected bytes in the browser, and uses the same last-known-good load
 transaction as the typed `LoadAsync` and format-specific C# methods. It does
 not upload the source file to ASP.NET. Unsupported, oversized, or rejected
-successor files leave the prior view in place and produce a plain-language
-status; technical details remain available through the viewer console.
+successor files leave the prior view in place and produce a stage-attributed
+plain-language status: not enabled, decode failed, unsupported geometry,
+current resource limit, or presentation failure. Last-known-good preservation
+is reported separately from that cause. Exact diagnostic codes and source
+errors remain available through the viewer console.
 
-Three opt-in local S1000D CGMs additionally exercise bounded
-`diagnostic-only` outline profiles. That status means the view is useful for
-inspection but is not a complete CGM image: exact line appearance, colours,
-background, bundles, and extended controls are not reproduced. The selected
-integer bicycle profile additionally shows its four callout digits through
-Tokimu's built-in bitmap fallback font; exact font, alignment, and text
-appearance remain explicitly approximate. These
-profiles are selected and tested through local no-redistribution paths and are
-never included in the NuGet package.
-Selecting one of those local files through the picker benefits from the same
-basename-candidate plus structural-verification path as the S1000D browser
-witness. A recognized file may therefore produce the bounded
-`diagnostic-only` outline and fallback callout labels, but its name alone never
-authorizes that result and no protected bytes are transmitted or packaged.
+The bounded JPEG implementation is baseline sequential 8-bit grayscale or
+YCbCr-family input within the existing raster byte, dimension, and decoded
+allocation ceilings. It presents as an opaque, targetless partial raster with
+one source-scoped warning that exact colours may differ. EXIF
+orientation is observed by the decoder but not applied, ICC colour conversion
+is unavailable, and progressive, arithmetic, CMYK, and extended-precision
+inputs reject explicitly. Manifest schema v2 distinguishes source warnings
+from target warnings without fabricating a raster item.
+
+CGM files may enter one bounded `diagnostic-only` outline profile based on
+decoded source structure rather than filename. That status means the view is
+useful for inspection but is not a complete CGM image: text, exact line
+appearance, colours, background, bundles, and extended controls are not
+reproduced. Decode and complete finite lowering, explicit resolved line state,
+inactive clipping, and fixed source/geometry/resource ceilings must all pass
+before the viewer replaces its current content. Any omitted text or source
+appearance remains visible as a source-scoped warning.
+
+This rule was derived from opt-in local no-redistribution evidence but contains
+no S1000D or basename vocabulary. Thirty-four unique local contents are
+structurally eligible; that is not a claim that all 34 are individually
+visually accepted or complete CGM presentations. Forty-six retained negative
+contents continue to reject for explicit classifier reasons. Protected source
+bytes are never included in the NuGet package or transmitted to ASP.NET.
 
 The package conformance consumer demonstrates the intended cache boundary: it
 copies returned PNG bytes into an application-owned bounded cache and serves a

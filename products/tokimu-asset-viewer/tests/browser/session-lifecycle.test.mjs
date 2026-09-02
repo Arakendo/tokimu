@@ -41,6 +41,8 @@ class FakeCanvas {
   #attributes = new Map();
   width = 0;
   height = 0;
+  clientWidth = 0;
+  clientHeight = 0;
   className = "";
   tabIndex = -1;
   parent = null;
@@ -148,10 +150,11 @@ function manifestContract(
   targets = [],
   sourceFormat = "svg",
   presentationStatus = targets.length === 0 ? "unavailable" : "complete",
+  warnings = [],
 ) {
   return {
     kind: "tokimu-asset-viewer-manifest",
-    schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1",
+    schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v2",
     sessionScope,
     contentRevision,
     source: contentRevision === 0 ? null : {
@@ -161,7 +164,7 @@ function manifestContract(
       importerAuthority: "test",
     },
     presentationStatus,
-    warnings: [],
+    warnings,
     targets,
     authority: "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity",
   };
@@ -185,11 +188,13 @@ function surfaceFactory(label) {
     let targets = [];
     let sourceFormat = "svg";
     let presentationStatus = "unavailable";
+    let warnings = [];
     const presentation = new Map();
     const commit = () => {
       revision += 1;
       targets = [target(sessionScope, revision)];
       presentationStatus = "complete";
+      warnings = [];
       presentation.clear();
     };
     const layersFor = (id) => {
@@ -221,6 +226,7 @@ function surfaceFactory(label) {
         targets,
         sourceFormat,
         presentationStatus,
+        warnings,
       )),
       pick: (x, y) => JSON.stringify({
         kind: "tokimu-asset-viewer-pick",
@@ -292,6 +298,21 @@ function surfaceFactory(label) {
         revision += 1;
         targets = [];
         presentationStatus = "complete";
+        warnings = [];
+        presentation.clear();
+        return `${label}:${fileName}:${bytes.length}`;
+      },
+      loadJpeg: (fileName, bytes) => {
+        sourceFormat = "jpeg";
+        revision += 1;
+        targets = [];
+        presentationStatus = "partial";
+        warnings = [{
+          scope: "source",
+          code: "jpeg-colour-management-unavailable",
+          stage: "preparation",
+          message: "The image is visible, but its exact colours may differ.",
+        }];
         presentation.clear();
         return `${label}:${fileName}:${bytes.length}`;
       },
@@ -309,6 +330,7 @@ function surfaceFactory(label) {
         revision += 1;
         targets = [];
         presentationStatus = "unavailable";
+        warnings = [];
         return `${label}:empty`;
       },
       dispose: () => {},
@@ -332,7 +354,7 @@ test("browser-local file input routes CGM bytes through the existing load transa
   input.files = [selectedFile("BIKE-1.CGM", [1, 2, 3, 4])];
 
   const binding = session.bindFileInput(input, status, { maximumBytes: 1024 });
-  assert.deepEqual(binding.formats, ["svg", "glb", "png", "cgm", "fbx"]);
+  assert.deepEqual(binding.formats, ["svg", "glb", "png", "jpeg", "cgm", "fbx"]);
   assert.equal(binding.transfer, "browser-local-bytes-not-uploaded-to-aspnet");
   await input.dispatch("change", {});
 
@@ -355,7 +377,7 @@ test("browser-local file input rejects unsupported and failed successors without
     surfaceFactory: async (canvas, sessionScope) => {
       const surface = await baseFactory(canvas, sessionScope);
       surface.loadCgm = () => {
-        throw new Error("fixture-rejected");
+        throw new Error("asset-viewer-cgm-partial-fill-profile-unavailable-for-file");
       };
       return surface;
     },
@@ -369,8 +391,13 @@ test("browser-local file input rejects unsupported and failed successors without
 
   input.files = [selectedFile("notes.txt", [1])];
   await input.dispatch("change", {});
-  assert.match(status.textContent, /SVG, GLB, PNG, CGM, and FBX/);
+  assert.match(status.textContent, /notes\.txt is not enabled in this viewer yet/i);
+  assert.match(status.textContent, /previous view was kept/i);
   assert.equal(session.observe().lifecycle.loadAttempts, 1);
+  assert.match(
+    session.executeConsoleCommand("DIAGNOSTICS source-format-not-enabled"),
+    /file=notes\.txt; extension=txt/,
+  );
 
   input.files = [selectedFile("unknown.cgm", [2, 3])];
   await input.dispatch("change", {});
@@ -378,7 +405,121 @@ test("browser-local file input rejects unsupported and failed successors without
   assert.equal(afterFailure.manifest.contentRevision, committed);
   assert.equal(afterFailure.manifest.source.format, "svg");
   assert.equal(afterFailure.lifecycle.loadsFailed, 1);
+  assert.match(status.textContent, /not enabled in this viewer yet/i);
   assert.match(status.textContent, /previous view was kept/i);
+  assert.match(
+    session.executeConsoleCommand("DIAGNOSTICS product-profile-not-enabled"),
+    /asset-viewer-cgm-partial-fill-profile-unavailable-for-file/,
+  );
+  session.dispose();
+});
+
+test("browser-local file input attributes picker byte ceilings before load", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("upload-limit") });
+  await session.initialize();
+  const input = new FakeCanvas();
+  const status = new FakeCanvas();
+  session.bindFileInput(input, status, { maximumBytes: 2 });
+  input.files = [selectedFile("large.svg", [1, 2, 3])];
+
+  await input.dispatch("change", {});
+
+  assert.match(status.textContent, /large\.svg exceeds this viewer's current limits/i);
+  assert.match(status.textContent, /Nothing was replaced/);
+  assert.equal(session.observe().lifecycle.loadAttempts, 0);
+  assert.match(
+    session.executeConsoleCommand("DIAGNOSTICS source-file-byte-limit-exceeded"),
+    /bytes=3; maximum=2/,
+  );
+  session.dispose();
+});
+
+test("browser-local file input classifies failures without hiding exact diagnostics", async () => {
+  const cases = [
+    {
+      name: "decode.cgm",
+      error: "asset-viewer-cgm-decode:truncated element",
+      visible: /could not decode decode\.cgm/i,
+      diagnostic: /"stage":"import".*"code":"source-decode-failed"/,
+    },
+    {
+      name: "geometry.cgm",
+      error: "asset-viewer-cgm-vector:real polybezier continuity is unsupported",
+      visible: /decoded, but some geometry is not supported/i,
+      diagnostic: /"stage":"preparation".*"code":"source-geometry-not-supported"/,
+    },
+    {
+      name: "viewport.cgm",
+      error: "SVG root requires a viewBox for the DocumentViewBox policy",
+      visible: /viewport\.cgm is not enabled in this viewer yet/i,
+      diagnostic: /"stage":"admission".*"code":"product-profile-not-enabled"/,
+    },
+    {
+      name: "large.cgm",
+      error: "asset-viewer-triangle-limit: actual=65; maximum=64",
+      visible: /exceeds this viewer's current limits/i,
+      diagnostic: /"stage":"resource-limit".*"code":"candidate-resource-limit-exceeded"/,
+    },
+    {
+      name: "provider.cgm",
+      error: "provider allocation failed",
+      visible: /could not present provider\.cgm/i,
+      diagnostic: /"stage":"presentation".*"code":"candidate-presentation-failed"/,
+    },
+  ];
+
+  for (const fixture of cases) {
+    const host = new FakeHost();
+    const baseFactory = surfaceFactory(fixture.name);
+    const session = createAssetViewerSession(host, {
+      surfaceFactory: async (canvas, sessionScope) => {
+        const surface = await baseFactory(canvas, sessionScope);
+        surface.loadCgm = () => {
+          throw new Error(fixture.error);
+        };
+        return surface;
+      },
+    });
+    await session.initialize();
+    const input = new FakeCanvas();
+    const status = new FakeCanvas();
+    session.bindFileInput(input, status);
+    input.files = [selectedFile(fixture.name, [1, 2, 3])];
+
+    await input.dispatch("change", {});
+
+    assert.match(status.textContent, fixture.visible);
+    assert.match(status.textContent, /Nothing was replaced/);
+    const diagnostics = session.executeConsoleCommand("DIAGNOSTICS");
+    assert.match(diagnostics, fixture.diagnostic);
+    assert.ok(diagnostics.includes(fixture.error));
+    session.dispose();
+  }
+});
+
+test("browser-local file input renders hostile names as inert status text", async () => {
+  const host = new FakeHost();
+  const baseFactory = surfaceFactory("hostile-name");
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: async (canvas, sessionScope) => {
+      const surface = await baseFactory(canvas, sessionScope);
+      surface.loadCgm = () => {
+        throw new Error("asset-viewer-cgm-partial-fill-profile-unavailable-for-file");
+      };
+      return surface;
+    },
+  });
+  await session.initialize();
+  const input = new FakeCanvas();
+  const status = new FakeCanvas();
+  session.bindFileInput(input, status);
+  input.files = [selectedFile("<img src=x onerror=alert(1)>.cgm", [1])];
+
+  await input.dispatch("change", {});
+
+  assert.match(status.textContent, /<img src=x onerror=alert\(1\)>\.cgm is not enabled/);
+  assert.equal(status.children.length, 0);
   session.dispose();
 });
 
@@ -403,6 +544,23 @@ test("two hosts own independent initialized surfaces", async () => {
   assert.equal(first.observe().state, "disposed");
   assert.equal(second.observe().state, "ready");
   second.dispose();
+});
+
+test("canvas backing dimensions follow the rendered canvas rather than decorated host height", async () => {
+  const host = new FakeHost();
+  host.clientWidth = 640;
+  host.clientHeight = 480;
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("canvas-box") });
+  const canvas = host.children[0];
+  canvas.clientWidth = 640;
+  canvas.clientHeight = 352;
+
+  await session.initialize();
+
+  assert.equal(session.observe().surface, "canvas-box:640x352");
+  assert.equal(canvas.width, 640);
+  assert.equal(canvas.height, 352);
+  await session.dispose();
 });
 
 test("one host cannot be owned by two live sessions", () => {
@@ -518,6 +676,34 @@ test("PNG loads as a targetless image presentation", async () => {
   assert.equal(session.getManifest().presentationStatus, "complete");
   assert.deepEqual(session.getManifest().targets, []);
   assert.equal(session.pick({ x: 10, y: 10 }).target, null);
+  session.dispose();
+});
+
+test("JPEG loads with one source-scoped warning and no synthetic target", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: surfaceFactory("jpeg"),
+  });
+  await session.initialize();
+
+  const observation = await session.load({
+    fileName: "image.jpg",
+    format: "jpeg",
+    bytes: new Uint8Array([255, 216, 255, 217]),
+  });
+
+  assert.equal(observation, "jpeg:image.jpg:4");
+  assert.equal(session.getManifest().source.format, "jpeg");
+  assert.equal(session.getManifest().presentationStatus, "partial");
+  assert.deepEqual(session.getManifest().targets, []);
+  assert.deepEqual(session.getManifest().warnings, [{
+    scope: "source",
+    code: "jpeg-colour-management-unavailable",
+    stage: "preparation",
+    message: "The image is visible, but its exact colours may differ.",
+  }]);
+  assert.equal(host.children[1].hidden, false);
+  assert.match(host.children[1].textContent, /exact colours may differ/);
   session.dispose();
 });
 
@@ -655,7 +841,7 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
     activePointerCaptures: 0,
   });
   assert.deepEqual(session.observe().capabilities, {
-    formats: ["svg", "glb", "png", "cgm", "fbx"],
+    formats: ["svg", "glb", "png", "jpeg", "cgm", "fbx"],
     formatProfiles: {
       svg: {
         coverage: "selected-files",
@@ -680,6 +866,17 @@ test("pointer focus and capture stay canvas-local and listeners are removed on d
         pngCapture: true,
       },
       png: {
+        coverage: "selected-files",
+        preview: true,
+        presentationStatuses: ["complete"],
+        itemManifest: false,
+        inspectItems: false,
+        picking: false,
+        appearanceOverrides: false,
+        controls: ["pan", "zoom", "fit", "reset"],
+        pngCapture: true,
+      },
+      jpeg: {
         coverage: "selected-files",
         preview: true,
         presentationStatuses: ["complete"],
@@ -761,11 +958,13 @@ test("partial manifest warnings remain visibly attributed until unload", async (
           if (manifest.targets.length > 0) {
             manifest.presentationStatus = "partial";
             manifest.warnings = [{
+              scope: "target",
               code: "test-deferred",
               stage: "preparation",
               targetId: manifest.targets[0].id,
               message: "test presentation meaning is deferred",
             }, {
+              scope: "target",
               code: "test-deferred",
               stage: "preparation",
               targetId: manifest.targets[0].id,
@@ -796,6 +995,48 @@ test("partial manifest warnings remain visibly attributed until unload", async (
   await session.unload();
   assert.equal(warningPanel.hidden, true);
   assert.equal(warningPanel.textContent, "");
+});
+
+test("manifest warning scope rejects missing or fabricated target identity", async () => {
+  const invalidWarnings = [{
+    scope: "target",
+    code: "missing-target",
+    stage: "preparation",
+    message: "target warning without identity",
+  }, {
+    scope: "source",
+    code: "fabricated-target",
+    stage: "preparation",
+    targetId: "source",
+    message: "source warning with pseudo-target",
+  }];
+
+  for (const invalidWarning of invalidWarnings) {
+    const session = createAssetViewerSession(new FakeHost(), {
+      surfaceFactory: async (canvas, sessionScope) => {
+        const surface = await surfaceFactory("invalid-warning")(canvas, sessionScope);
+        return {
+          ...surface,
+          manifest: () => {
+            const manifest = JSON.parse(surface.manifest());
+            if (manifest.contentRevision > 0) manifest.warnings = [invalidWarning];
+            return JSON.stringify(manifest);
+          },
+        };
+      },
+    });
+    await session.initialize();
+    await assert.rejects(
+      () => session.load({
+        fileName: "fixture.svg",
+        format: "svg",
+        bytes: new Uint8Array([1]),
+      }),
+      /asset-viewer-manifest-warning-scope-invalid/,
+    );
+    assert.equal(session.getManifest().contentRevision, 0);
+    session.dispose();
+  }
 });
 
 test("bounded view commands remain session-local and do not change the manifest", async () => {
@@ -982,7 +1223,7 @@ test("bounded console reuses manifest, view, and presentation operations", async
   assert.equal(consoleTranscript.style.overflowWrap, "anywhere");
   assert.match(session.executeConsoleCommand("STATUS"), /\n  "kind":/);
   assert.match(session.executeConsoleCommand("HELP"), /ITEMS/);
-  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb\npng\ncgm\nfbx");
+  assert.equal(session.executeConsoleCommand("FORMATS"), "svg\nglb\npng\njpeg\ncgm\nfbx");
   assert.match(session.executeConsoleCommand("ITEMS"), new RegExp(targetId.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")));
   assert.match(session.executeConsoleCommand(`ITEM ${targetId}`), /"kind": "vector-record"/);
   assert.equal(session.executeConsoleCommand("SELECTION"), "selection=none");

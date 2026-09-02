@@ -974,10 +974,10 @@ fn admitted_cgm_vector_cases_preserve_structural_geometry_and_source_identity() 
 }
 
 #[test]
-fn cgm_polybezier_artifact_preserves_source_records_without_vector_output() {
+fn cgm_polybezier_artifact_preserves_source_records_and_open_vector_output() {
     let cases = [
-        ("cgm/webcgm/polybezier-source-boundary", Some(8)),
-        ("cgm/webcgm/polybezier-comparison-boundary", None),
+        ("cgm/webcgm/polybezier-discontinuous-vector", Some(8)),
+        ("cgm/webcgm/polybezier-continuity-comparison-vector", None),
     ];
 
     for (case_id, expected_count) in cases {
@@ -985,7 +985,7 @@ fn cgm_polybezier_artifact_preserves_source_records_without_vector_output() {
             .iter()
             .copied()
             .find(|case| case.id == case_id)
-            .expect("polybezier source-boundary case should be registered");
+            .expect("polybezier vector case should be registered");
         let root = crate::write_cgm_artifacts(case).expect("write polybezier source artifacts");
         let artifact: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(root.join("cgm.json")).expect("read polybezier artifact"),
@@ -1012,7 +1012,14 @@ fn cgm_polybezier_artifact_preserves_source_records_without_vector_output() {
                     .as_array()
                     .is_some_and(|points| !points.is_empty())
         }));
-        assert!(!root.join("vector.json").exists());
+        let vector: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(root.join("vector.json"))
+                .expect("read polybezier vector artifact"),
+        )
+        .expect("parse polybezier vector artifact");
+        assert!(vector["contours"]
+            .as_array()
+            .is_some_and(|contours| !contours.is_empty()));
         assert!(!root.join("mesh.json").exists());
     }
 }

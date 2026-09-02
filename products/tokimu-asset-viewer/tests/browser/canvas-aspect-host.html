@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer canvas aspect witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    #viewer { width: min(960px, calc(100vw - 2rem)); min-height: 432px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 100%; height: 352px; }
+    #viewer .tokimu-asset-viewer-toolbar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .45rem; }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <h1>Asset Viewer canvas aspect witness</h1>
+  <div id="viewer"></div>
+  <output id="terminal-report" hidden></output>
+  <pre id="report">initializing</pre>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const report = document.querySelector("#report");
+    const terminalReport = document.querySelector("#terminal-report");
+    try {
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
+      await viewer.initialize();
+      const response = await fetch("/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-01-geometry.svg");
+      if (!response.ok) throw new Error(`aspect-fixture-fetch:${response.status}`);
+      await viewer.load({
+        fileName: "shapes-rect-01-geometry.svg",
+        format: "svg",
+        bytes: new Uint8Array(await response.arrayBuffer()),
+      });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const canvas = document.querySelector("#viewer canvas");
+      const rect = canvas.getBoundingClientRect();
+      const cssAspect = rect.width / rect.height;
+      const backingAspect = canvas.width / canvas.height;
+      if (Math.abs(cssAspect - backingAspect) > 0.01) {
+        throw new Error(`canvas-aspect-mismatch:${rect.width}x${rect.height}:${canvas.width}x${canvas.height}`);
+      }
+      const capture = await viewer.capturePng();
+      if (
+        capture.observation.sourceWidth !== canvas.width ||
+        capture.observation.sourceHeight !== canvas.height
+      ) {
+        throw new Error("canvas-aspect-capture-dimensions-mismatch");
+      }
+      const result = {
+        status: "complete",
+        authority: "asset-viewer-rendered-canvas-css-backing-aspect-regression",
+        host: {
+          width: document.querySelector("#viewer").clientWidth,
+          height: document.querySelector("#viewer").clientHeight,
+        },
+        cssCanvas: { width: rect.width, height: rect.height, aspect: cssAspect },
+        backingCanvas: { width: canvas.width, height: canvas.height, aspect: backingAspect },
+        capture: {
+          width: capture.observation.width,
+          height: capture.observation.height,
+          bytes: capture.blob.size,
+        },
+      };
+      report.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      const result = { status: "failed", error: String(error) };
+      report.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

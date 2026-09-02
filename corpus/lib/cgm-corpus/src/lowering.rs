@@ -134,6 +134,10 @@ pub fn lower_primitive(
             path: VectorPath::new(contours),
         });
     }
+    if let CgmPrimitiveKind::PolyBezier { continuity, points } = &primitive.kind {
+        let normalized = normalize_points(points, extent, primitive.source_offset)?;
+        return lower_normalized_polybezier(primitive, *continuity, &normalized);
+    }
 
     let (points, closed, topology) = match &primitive.kind {
         CgmPrimitiveKind::DisjointPolyline { .. } => {
@@ -335,6 +339,10 @@ fn lower_real_primitive(
     primitive: &CgmPrimitive,
     extent: &CgmRealVdcExtent,
 ) -> CgmResult<CgmVectorPrimitive> {
+    if let CgmPrimitiveKind::RealPolyBezier { continuity, points } = &primitive.kind {
+        let normalized = normalize_real_points(points, extent, primitive.source_offset)?;
+        return lower_normalized_polybezier(primitive, *continuity, &normalized);
+    }
     let (points, closed, topology) = match &primitive.kind {
         CgmPrimitiveKind::RealPolyline { points } => (
             normalize_real_points(points, extent, primitive.source_offset)?,
@@ -415,12 +423,7 @@ fn lower_real_primitive(
             false,
             CgmPrimitiveTopology::Open,
         ),
-        CgmPrimitiveKind::RealPolyBezier { .. } => {
-            return Err(CgmError::UnsupportedPrimitiveLowering {
-                offset: primitive.source_offset,
-                kind: "real polybezier continuity and cubic topology",
-            })
-        }
+        CgmPrimitiveKind::RealPolyBezier { .. } => unreachable!("polybezier returns above"),
         _ => {
             return Err(CgmError::UnsupportedPrimitiveLowering {
                 offset: primitive.source_offset,
@@ -438,6 +441,72 @@ fn lower_real_primitive(
         presentation: presentation_intent(&primitive.state, topology),
         path: VectorPath::new(vec![VectorContour::new(points, closed)]),
     })
+}
+
+fn lower_normalized_polybezier(
+    primitive: &CgmPrimitive,
+    continuity: u16,
+    points: &[[f32; 2]],
+) -> CgmResult<CgmVectorPrimitive> {
+    let contours = match continuity {
+        1 => points
+            .chunks_exact(4)
+            .map(|segment| VectorContour::new(flatten_cubic(segment), false))
+            .collect(),
+        2 => {
+            let mut flattened = Vec::new();
+            for (index, segment) in points.windows(4).step_by(3).enumerate() {
+                let samples = flatten_cubic(segment);
+                flattened.extend(samples.into_iter().skip(usize::from(index > 0)));
+            }
+            vec![VectorContour::new(flattened, false)]
+        }
+        _ => {
+            return Err(CgmError::UnsupportedPrimitiveLowering {
+                offset: primitive.source_offset,
+                kind: "polybezier continuity outside 1 (discontinuous) or 2 (continuous)",
+            })
+        }
+    };
+    let topology = CgmPrimitiveTopology::Open;
+    Ok(CgmVectorPrimitive {
+        source_element: primitive.source_element,
+        source_offset: primitive.source_offset,
+        attribute_count: primitive.attribute_count,
+        state: primitive.state.clone(),
+        controls: primitive.controls.clone(),
+        topology,
+        presentation: presentation_intent(&primitive.state, topology),
+        path: VectorPath::new(contours),
+    })
+}
+
+fn flatten_cubic(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
+    debug_assert_eq!(points.len(), 4);
+    (0..=CURVE_FLATTENING_SEGMENTS)
+        .map(|step| {
+            let t = step as f64 / CURVE_FLATTENING_SEGMENTS as f64;
+            let one_minus_t = 1.0 - t;
+            let weights = [
+                one_minus_t.powi(3),
+                3.0 * one_minus_t.powi(2) * t,
+                3.0 * one_minus_t * t.powi(2),
+                t.powi(3),
+            ];
+            [
+                points
+                    .iter()
+                    .zip(weights)
+                    .map(|(point, weight)| f64::from(point[0]) * weight)
+                    .sum::<f64>() as f32,
+                points
+                    .iter()
+                    .zip(weights)
+                    .map(|(point, weight)| f64::from(point[1]) * weight)
+                    .sum::<f64>() as f32,
+            ]
+        })
+        .collect()
 }
 
 fn real_point(point: &CgmRealVdcPoint) -> [f64; 2] {
@@ -1174,6 +1243,74 @@ mod tests {
                 .flatten()
                 .all(|value| value.is_finite()));
         }
+    }
+
+    #[test]
+    fn discontinuous_polybezier_lowers_four_point_groups_to_separate_open_contours() {
+        let lowered = lower_primitive(
+            &primitive(CgmPrimitiveKind::PolyBezier {
+                continuity: 1,
+                points: vec![
+                    [0, 100],
+                    [25, 100],
+                    [75, 0],
+                    [100, 0],
+                    [100, 100],
+                    [125, 100],
+                    [175, 0],
+                    [200, 0],
+                ],
+            }),
+            CgmVdcExtent {
+                first: [0, 100],
+                second: [200, 0],
+            },
+        )
+        .expect("discontinuous CGM PolyBezier should lower");
+
+        assert_eq!(lowered.topology, CgmPrimitiveTopology::Open);
+        assert_eq!(lowered.path.contours.len(), 2);
+        assert!(lowered.path.contours.iter().all(|contour| {
+            !contour.closed && contour.points.len() == CURVE_FLATTENING_SEGMENTS + 1
+        }));
+        assert_eq!(lowered.path.contours[0].points[0], [0.0, 0.0]);
+        assert_eq!(lowered.path.contours[0].points.last(), Some(&[0.5, 1.0]));
+        assert_eq!(lowered.path.contours[1].points[0], [0.5, 0.0]);
+        assert_eq!(lowered.path.contours[1].points.last(), Some(&[1.0, 1.0]));
+        assert!(lowered.path.is_finite());
+    }
+
+    #[test]
+    fn continuous_real_polybezier_shares_junction_once_in_one_open_contour() {
+        let source = primitive(CgmPrimitiveKind::RealPolyBezier {
+            continuity: 2,
+            points: vec![
+                real_point(0, 100),
+                real_point(25, 100),
+                real_point(75, 0),
+                real_point(100, 0),
+                real_point(125, 0),
+                real_point(175, 100),
+                real_point(200, 100),
+            ],
+        });
+        let lowered = lower_real_primitive(
+            &source,
+            &CgmRealVdcExtent {
+                first: real_point(0, 100),
+                second: real_point(200, 0),
+            },
+        )
+        .expect("continuous real CGM PolyBezier should lower");
+
+        assert_eq!(lowered.path.contours.len(), 1);
+        let contour = &lowered.path.contours[0];
+        assert!(!contour.closed);
+        assert_eq!(contour.points.len(), 2 * CURVE_FLATTENING_SEGMENTS + 1);
+        assert_eq!(contour.points[0], [0.0, 0.0]);
+        assert_eq!(contour.points[CURVE_FLATTENING_SEGMENTS], [0.5, 1.0]);
+        assert_eq!(contour.points.last(), Some(&[1.0, 0.0]));
+        assert!(lowered.path.is_finite());
     }
 
     #[test]

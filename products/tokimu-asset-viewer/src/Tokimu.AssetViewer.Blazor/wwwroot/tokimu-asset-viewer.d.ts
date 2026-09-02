@@ -27,9 +27,9 @@ type AssetViewerFormatCapabilityObservation = Readonly<{
 }>;
 
 type AssetViewerCapabilityObservation = Readonly<{
-  formats: readonly ["svg", "glb", "png", "cgm", "fbx"];
+  formats: readonly ["svg", "glb", "png", "jpeg", "cgm", "fbx"];
   formatProfiles: Readonly<Record<
-    "svg" | "glb" | "png" | "cgm" | "fbx",
+    "svg" | "glb" | "png" | "jpeg" | "cgm" | "fbx",
     AssetViewerFormatCapabilityObservation
   >>;
   load: true;
@@ -82,7 +82,7 @@ export type AssetViewerSessionObservation = Readonly<{
 
 export type AssetViewerManifest = Readonly<{
   kind: "tokimu-asset-viewer-manifest";
-  schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v1";
+  schemaVersion: "tokimu-asset-viewer-manifest-mvp2-v2";
   sessionScope: number;
   contentRevision: number;
   source: AssetViewerManifestSource | null;
@@ -93,13 +93,19 @@ export type AssetViewerManifest = Readonly<{
 }>;
 
 type AssetViewerManifestSource = Readonly<{
-  format: "svg" | "glb" | "png" | "cgm" | "fbx";
+  format: "svg" | "glb" | "png" | "jpeg" | "cgm" | "fbx";
   fileName: string;
   sourceBytes: number;
   importerAuthority: string;
 }>;
 
 export type AssetViewerManifestWarning = Readonly<{
+  scope: "source";
+  code: string;
+  stage: string;
+  message: string;
+}> | Readonly<{
+  scope: "target";
   code: string;
   stage: string;
   targetId: string;
@@ -223,7 +229,7 @@ export type AssetViewerFileInputOptions = Readonly<{
 
 export type AssetViewerFileInputObservation = Readonly<{
   kind: "tokimu-asset-viewer-file-input";
-  formats: readonly ("svg" | "glb" | "png" | "cgm" | "fbx")[];
+  formats: readonly ("svg" | "glb" | "png" | "jpeg" | "cgm" | "fbx")[];
   maximumBytes: number;
   transfer: "browser-local-bytes-not-uploaded-to-aspnet";
   authority: "mvp6-browser-local-file-intake-over-existing-load-transaction";
@@ -287,7 +293,7 @@ export type AssetViewerTargetPresentationObservation = Readonly<{
 
 export type AssetViewerLoadRequest = {
   fileName: string;
-  format: "glb" | "svg" | "png" | "cgm" | "fbx";
+  format: "glb" | "svg" | "png" | "jpeg" | "cgm" | "fbx";
   bytes: Uint8Array;
 };
 

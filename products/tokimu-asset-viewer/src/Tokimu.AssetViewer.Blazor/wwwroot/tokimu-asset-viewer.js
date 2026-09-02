@@ -40,6 +40,17 @@ const formatCapabilities = Object.freeze({
     controls: twoDimensionalControls,
     pngCapture: true,
   }),
+  jpeg: Object.freeze({
+    coverage: "selected-files",
+    preview: true,
+    presentationStatuses: Object.freeze(["complete"]),
+    itemManifest: false,
+    inspectItems: false,
+    picking: false,
+    appearanceOverrides: false,
+    controls: twoDimensionalControls,
+    pngCapture: true,
+  }),
   cgm: Object.freeze({
     coverage: "selected-files",
     preview: true,
@@ -64,7 +75,7 @@ const formatCapabilities = Object.freeze({
   }),
 });
 const mvp1Capabilities = Object.freeze({
-  formats: Object.freeze(["svg", "glb", "png", "cgm", "fbx"]),
+  formats: Object.freeze(["svg", "glb", "png", "jpeg", "cgm", "fbx"]),
   formatProfiles: formatCapabilities,
   load: true,
   replace: true,
@@ -82,6 +93,99 @@ const mvp1Capabilities = Object.freeze({
   pngCapture: true,
   console: true,
 });
+
+function classifyLoadFailure(error) {
+  const detail = String(error);
+  const normalized = detail.toLowerCase();
+  if (
+    normalized.includes("limit") ||
+    normalized.includes("overflow") ||
+    normalized.includes("maximum") ||
+    normalized.includes("too large")
+  ) {
+    return Object.freeze({
+      kind: "resource-limit",
+      owner: "product-adapter",
+      stage: "resource-limit",
+      code: "candidate-resource-limit-exceeded",
+    });
+  }
+  if (
+    normalized.includes("-decode:") ||
+    normalized.includes("svg-not-utf8") ||
+    normalized.includes("source-scene:") ||
+    normalized.includes("invalid glb") ||
+    normalized.includes("invalid gltf") ||
+    normalized.includes("unexpected end of") ||
+    normalized.includes("truncated")
+  ) {
+    return Object.freeze({
+      kind: "decode-failed",
+      owner: "importer-adapter",
+      stage: "import",
+      code: "source-decode-failed",
+    });
+  }
+  if (
+    normalized.includes("format-unsupported") ||
+    normalized.includes("profile-unavailable") ||
+    normalized.includes("profile-requires") ||
+    normalized.includes("profile-mismatch") ||
+    normalized.includes("presentation-unavailable") ||
+    normalized.includes("requires a viewbox for the documentviewbox policy") ||
+    normalized.includes("deferred-by") ||
+    normalized.includes("outside the admitted") ||
+    normalized.includes("unexecuted-")
+  ) {
+    return Object.freeze({
+      kind: "not-enabled",
+      owner: "product-adapter",
+      stage: "admission",
+      code: "product-profile-not-enabled",
+    });
+  }
+  if (
+    normalized.includes("-vector:") ||
+    normalized.includes("-geometry:") ||
+    normalized.includes("-fill:") ||
+    normalized.includes("-stroke:") ||
+    normalized.includes("polybezier") ||
+    normalized.includes("produced-no-geometry") ||
+    normalized.includes("produced-no-triangles") ||
+    normalized.includes("degenerate-prepared-triangle") ||
+    normalized.includes("index-outside") ||
+    normalized.includes("coordinate-outside")
+  ) {
+    return Object.freeze({
+      kind: "lowering-failed",
+      owner: "preparation-adapter",
+      stage: "preparation",
+      code: "source-geometry-not-supported",
+    });
+  }
+  return Object.freeze({
+    kind: "presentation-failed",
+    owner: "renderer-provider",
+    stage: "presentation",
+    code: "candidate-presentation-failed",
+  });
+}
+
+function loadFailureStatus(fileName, classification, hadCommittedView) {
+  const lead = classification.kind === "not-enabled"
+    ? `${fileName} is not enabled in this viewer yet.`
+    : classification.kind === "decode-failed"
+      ? `Tokimu could not decode ${fileName}.`
+      : classification.kind === "lowering-failed"
+        ? `${fileName} was decoded, but some geometry is not supported.`
+        : classification.kind === "resource-limit"
+          ? `${fileName} exceeds this viewer's current limits.`
+          : `Tokimu could not present ${fileName}.`;
+  const containment = hadCommittedView
+    ? "The previous view was kept."
+    : "Nothing was replaced.";
+  return `${lead} ${containment} Open the diagnostics console for technical details.`;
+}
 
 /**
  * Returns immutable package/browser protocol evidence for the MVP 0 packaging
@@ -755,6 +859,7 @@ class AssetViewerSession {
         format !== "glb" &&
         format !== "svg" &&
         format !== "png" &&
+        format !== "jpeg" &&
         format !== "cgm" &&
         format !== "fbx"
       ) {
@@ -777,9 +882,11 @@ class AssetViewerSession {
           ? this.#surface.loadSvg(fileName, request.bytes)
           : format === "png"
             ? this.#surface.loadPng(fileName, request.bytes)
-            : format === "cgm"
-              ? this.#surface.loadCgm(fileName, request.bytes)
-              : this.#surface.loadFbx(fileName, request.bytes));
+            : format === "jpeg"
+              ? this.#surface.loadJpeg(fileName, request.bytes)
+              : format === "cgm"
+                ? this.#surface.loadCgm(fileName, request.bytes)
+                : this.#surface.loadFbx(fileName, request.bytes));
       this.#contentObservation = candidateObservation;
       this.#surfaceObservation = await this.#surface.observe();
       this.#manifestObservation = this.#readManifest();
@@ -811,7 +918,7 @@ class AssetViewerSession {
           warning.stage,
           warning.code,
           warning.message,
-          warning.targetId,
+          warning.targetId ?? null,
         );
       }
       this.#selectedTargetId = null;
@@ -823,11 +930,12 @@ class AssetViewerSession {
       return candidateObservation;
     } catch (error) {
       this.#loadsFailed += 1;
+      const classification = classifyLoadFailure(error);
       this.#recordDiagnostic(
         "error",
-        "product-adapter",
-        "load",
-        "load-rejected",
+        classification.owner,
+        classification.stage,
+        classification.code,
         String(error),
       );
       throw error;
@@ -858,6 +966,8 @@ class AssetViewerSession {
       svg: "svg",
       glb: "glb",
       png: "png",
+      jpg: "jpeg",
+      jpeg: "jpeg",
       cgm: "cgm",
       fbx: "fbx",
     });
@@ -867,22 +977,48 @@ class AssetViewerSession {
     const onChange = async () => {
       const file = input.files?.[0];
       if (file === undefined) return;
+      const hadCommittedView = this.#manifestObservation?.source !== null;
       const extension = String(file.name ?? "").split(".").pop()?.toLowerCase() ?? "";
       const format = extensions[extension];
       if (format === undefined) {
-        setStatus("Tokimu can open SVG, GLB, PNG, CGM, and FBX files.");
+        const classification = Object.freeze({
+          kind: "not-enabled",
+          owner: "product-adapter",
+          stage: "intake",
+          code: "source-format-not-enabled",
+        });
+        this.#recordDiagnostic(
+          "error",
+          classification.owner,
+          classification.stage,
+          classification.code,
+          `file=${String(file.name)}; extension=${extension || "none"}`,
+        );
+        setStatus(loadFailureStatus(file.name, classification, hadCommittedView));
         input.value = "";
         return;
       }
       if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > maximumBytes) {
-        setStatus(`Tokimu could not open ${file.name}: the file is larger than the allowed limit.`);
+        const classification = Object.freeze({
+          kind: "resource-limit",
+          owner: "product-adapter",
+          stage: "resource-limit",
+          code: "source-file-byte-limit-exceeded",
+        });
+        this.#recordDiagnostic(
+          "error",
+          classification.owner,
+          classification.stage,
+          classification.code,
+          `file=${String(file.name)}; bytes=${String(file.size)}; maximum=${maximumBytes}`,
+        );
+        setStatus(loadFailureStatus(file.name, classification, hadCommittedView));
         input.value = "";
         return;
       }
 
       input.disabled = true;
       setStatus(`Opening ${file.name}…`);
-      const hadCommittedView = this.#manifestObservation?.source !== null;
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         await this.load({ fileName: file.name, format, bytes });
@@ -902,11 +1038,11 @@ class AssetViewerSession {
           setStatus(`${file.name} is ready.`);
         }
       } catch (error) {
-        setStatus(
-          `Tokimu could not show ${file.name}. ` +
-          (hadCommittedView ? "The previous view was kept. " : "Nothing was replaced. ") +
-          "Open the diagnostics console for technical details.",
-        );
+        setStatus(loadFailureStatus(
+          file.name,
+          classifyLoadFailure(error),
+          hadCommittedView,
+        ));
       } finally {
         input.disabled = false;
         input.value = "";
@@ -917,7 +1053,7 @@ class AssetViewerSession {
     setStatus("Choose an SVG, GLB, PNG, CGM, or FBX file to view it locally.");
     return Object.freeze({
       kind: "tokimu-asset-viewer-file-input",
-      formats: Object.freeze(Object.keys(extensions)),
+      formats: mvp1Capabilities.formats,
       maximumBytes,
       transfer: "browser-local-bytes-not-uploaded-to-aspnet",
       authority: "mvp6-browser-local-file-intake-over-existing-load-transaction",
@@ -955,8 +1091,12 @@ class AssetViewerSession {
 
   #resizeCanvas() {
     const ratio = globalThis.devicePixelRatio ?? 1;
-    const width = Math.max(1, Math.round((this.#host.clientWidth || 640) * ratio));
-    const height = Math.max(1, Math.round((this.#host.clientHeight || 360) * ratio));
+    const width = Math.max(1, Math.round(
+      (this.#canvas.clientWidth || this.#host.clientWidth || 640) * ratio,
+    ));
+    const height = Math.max(1, Math.round(
+      (this.#canvas.clientHeight || this.#host.clientHeight || 360) * ratio,
+    ));
     this.#canvas.width = width;
     this.#canvas.height = height;
     return { width, height };
@@ -966,11 +1106,34 @@ class AssetViewerSession {
     const manifest = JSON.parse(this.#surface.manifest());
     if (
       manifest.kind !== "tokimu-asset-viewer-manifest" ||
-      manifest.schemaVersion !== "tokimu-asset-viewer-manifest-mvp2-v1" ||
+      manifest.schemaVersion !== "tokimu-asset-viewer-manifest-mvp2-v2" ||
       manifest.sessionScope !== this.#sessionScope ||
-      !Array.isArray(manifest.targets)
+      !Array.isArray(manifest.targets) ||
+      !Array.isArray(manifest.warnings)
     ) {
       throw new Error("asset-viewer-manifest-contract-invalid");
+    }
+    const targetIds = new Set(manifest.targets.map((target) => target.id));
+    const warningsValid = manifest.warnings.every((warning) => {
+      if (
+        warning === null ||
+        typeof warning !== "object" ||
+        typeof warning.code !== "string" ||
+        typeof warning.stage !== "string" ||
+        typeof warning.message !== "string"
+      ) {
+        return false;
+      }
+      if (warning.scope === "source") {
+        return manifest.source !== null && !("targetId" in warning);
+      }
+      if (warning.scope === "target") {
+        return typeof warning.targetId === "string" && targetIds.has(warning.targetId);
+      }
+      return false;
+    });
+    if (!warningsValid) {
+      throw new Error("asset-viewer-manifest-warning-scope-invalid");
     }
     return deepFreeze(manifest);
   }
@@ -1126,7 +1289,7 @@ class AssetViewerSession {
       this.#surface.resize(width, height);
       this.#surfaceObservation = this.#surface.observe();
     });
-    this.#resizeObserver.observe(this.#host);
+    this.#resizeObserver.observe(this.#canvas);
   }
 
   #installLocalInputOwnership() {

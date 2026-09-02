@@ -609,6 +609,16 @@ fn selected_polybezier_fixture_preserves_cgm_continuity_and_control_points() {
         .iter()
         .filter(|element| element.class == 4 && element.id == 26)
         .all(|element| element.support == ElementSupport::Primitive));
+
+    let lowered = lower_picture_primitives(picture)
+        .expect("discontinuous PolyBezier source records should lower to ordinary paths");
+    let eight_point = lowered
+        .iter()
+        .find(|primitive| primitive.source_element == 42)
+        .expect("the selected eight-point PolyBezier should lower");
+    assert_eq!(eight_point.topology, CgmPrimitiveTopology::Open);
+    assert_eq!(eight_point.path.contours.len(), 2);
+    assert!(eight_point.path.is_finite());
 }
 
 #[test]
@@ -643,6 +653,22 @@ fn selected_polybezier_comparison_fixture_preserves_multiple_source_records() {
         .iter()
         .filter(|element| element.class == 4 && element.id == 26)
         .all(|element| element.support == ElementSupport::Primitive));
+
+    let lowered = lower_picture_primitives(picture)
+        .expect("both observed PolyBezier continuity modes should lower");
+    let discontinuous = lowered
+        .iter()
+        .find(|primitive| primitive.source_element == 29)
+        .expect("continuity-1 comparison record should lower");
+    let continuous = lowered
+        .iter()
+        .find(|primitive| primitive.source_element == 31)
+        .expect("continuity-2 comparison record should lower");
+    assert_eq!(discontinuous.path.contours.len(), 25);
+    assert_eq!(continuous.path.contours.len(), 1);
+    assert_eq!(continuous.path.contours[0].points.len(), 801);
+    assert!(discontinuous.path.is_finite());
+    assert!(continuous.path.is_finite());
 }
 
 #[test]

@@ -1118,15 +1118,7 @@ fn apply_primitive(
                 picture,
                 element,
             )?;
-            if points.len() < 4 || !(points.len() - 1).is_multiple_of(3) {
-                return Err(CgmError::InvalidPrimitive {
-                    offset: element.source_offset,
-                    reason: format!(
-                        "real polybezier requires 1+3n control points, found {}",
-                        points.len()
-                    ),
-                });
-            }
+            validate_polybezier_point_count(continuity, points.len(), element)?;
             CgmPrimitiveKind::RealPolyBezier { continuity, points }
         }
         26 => {
@@ -1635,7 +1627,34 @@ fn decode_polybezier_records(
             ]
         })
         .collect::<Vec<_>>();
+    validate_polybezier_point_count(continuity, points.len(), element)?;
     Ok((continuity, points))
+}
+
+fn validate_polybezier_point_count(
+    continuity: u16,
+    point_count: usize,
+    element: &CgmElement,
+) -> CgmResult<()> {
+    let valid = match continuity {
+        1 => point_count >= 4 && point_count.is_multiple_of(4),
+        2 => point_count >= 4 && (point_count - 1).is_multiple_of(3),
+        _ => false,
+    };
+    if valid {
+        return Ok(());
+    }
+    let expected = match continuity {
+        1 => "4n points for discontinuous continuity 1",
+        2 => "3n+1 points for continuous continuity 2",
+        _ => "continuity 1 (discontinuous) or 2 (continuous)",
+    };
+    Err(CgmError::InvalidPrimitive {
+        offset: element.source_offset,
+        reason: format!(
+            "polybezier requires {expected}; found continuity {continuity} with {point_count} points"
+        ),
+    })
 }
 
 fn decode_fixed_integer_vdc_points(
@@ -2130,6 +2149,21 @@ struct PictureBuilder {
 mod tests {
     use super::*;
 
+    fn polybezier_element() -> CgmElement {
+        CgmElement {
+            index: 0,
+            source_offset: 42,
+            encoded_length: 0,
+            header_length: 2,
+            class: 4,
+            id: 26,
+            parameter_length: 0,
+            partitions: Vec::new(),
+            support: ElementSupport::Primitive,
+            delimiter: None,
+        }
+    }
+
     fn header(class: u16, id: u16, length: u16) -> [u8; 2] {
         ((class << 12) | (id << 5) | length).to_be_bytes()
     }
@@ -2155,6 +2189,21 @@ mod tests {
         bytes.extend(element(0, 5, &[]));
         bytes.extend(element(0, 2, &[]));
         bytes
+    }
+
+    #[test]
+    fn polybezier_point_cadence_depends_on_source_continuity() {
+        let element = polybezier_element();
+        for (continuity, points) in [(1, 4), (1, 8), (2, 4), (2, 7), (2, 10)] {
+            validate_polybezier_point_count(continuity, points, &element)
+                .expect("valid source cadence should be accepted");
+        }
+        for (continuity, points) in [(0, 4), (1, 7), (2, 8), (3, 4)] {
+            assert!(matches!(
+                validate_polybezier_point_count(continuity, points, &element),
+                Err(CgmError::InvalidPrimitive { .. })
+            ));
+        }
     }
 
     #[test]

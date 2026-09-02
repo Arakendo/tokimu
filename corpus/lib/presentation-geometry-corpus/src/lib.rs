@@ -558,15 +558,15 @@ const CGM_CASES: [CgmCase; 70] = [
         "WebCGM selected polygon-set source topology",
         "polygon-set point/flag topology",
     ),
-    CgmCase::source_only(
-        "cgm/webcgm/polybezier-source-boundary",
+    CgmCase::new(
+        "cgm/webcgm/polybezier-discontinuous-vector",
         "POLYBZ01.cgm",
-        "WebCGM selected polybezier continuity and control-point source records",
+        "WebCGM discontinuous PolyBezier lowered to separate open contours",
     ),
-    CgmCase::source_only(
-        "cgm/webcgm/polybezier-comparison-boundary",
+    CgmCase::new(
+        "cgm/webcgm/polybezier-continuity-comparison-vector",
         "POLYBZ04.cgm",
-        "WebCGM comparison polybezier continuity and control-point source records",
+        "WebCGM discontinuous and continuous PolyBezier comparison paths",
     ),
     CgmCase::source_only(
         "cgm/webcgm/enabled-clip-source-boundary",
@@ -583,10 +583,10 @@ const CGM_CASES: [CgmCase; 70] = [
         "POLYGN03.cgm",
         "WebCGM second independent polygon comparison control",
     ),
-    CgmCase::source_only(
-        "cgm/webcgm/polybezier-continuous-source-boundary",
+    CgmCase::new(
+        "cgm/webcgm/polybezier-continuous-vector",
         "polybz02.cgm",
-        "WebCGM continuous PolyBezier source records",
+        "WebCGM continuous PolyBezier lowered to connected open paths",
     ),
     CgmCase::expected_unsupported_lowering(
         "cgm/webcgm/polygon-set-open-edge-control",

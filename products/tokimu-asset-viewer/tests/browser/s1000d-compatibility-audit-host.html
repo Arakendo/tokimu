@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu local S1000D compatibility audit</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 1000px; }
+    #viewer { width: 640px; min-height: 360px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 640px; height: 360px; }
+    #viewer .tokimu-asset-viewer-warning,
+    #viewer .tokimu-asset-viewer-toolbar,
+    #viewer .tokimu-asset-viewer-console { display: none; }
+    button { margin: .5rem 0; padding: .4rem .7rem; }
+    pre { max-height: 40rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Local S1000D compatibility audit</h1>
+    <p>This local-only witness records stage-attributed outcomes. It does not package protected files or claim conformance.</p>
+    <p id="progress" role="status">initializing</p>
+    <div id="viewer" aria-label="Audit rendering surface"></div>
+    <button id="download" type="button" disabled>Download metadata-only report</button>
+    <output id="terminal-report" hidden></output>
+    <pre id="report">waiting</pre>
+  </main>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const inputUrl = "/target/asset-viewer/s1000d-compatibility-input.json";
+    const enabledFormats = new Set(["cgm", "png", "svg", "jpg", "jpeg"]);
+    const progress = document.querySelector("#progress");
+    const reportElement = document.querySelector("#report");
+    const terminalReport = document.querySelector("#terminal-report");
+    const downloadButton = document.querySelector("#download");
+
+    const fetchBytes = async (workspacePath) => {
+      const encoded = workspacePath.split("/").map(encodeURIComponent).join("/");
+      const response = await fetch(`/${encoded}`);
+      if (!response.ok) throw new Error(`audit-source-fetch-failed:${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    };
+
+    const latestErrorDiagnostic = (viewer) => {
+      const transcript = viewer.executeConsoleCommand("DIAGNOSTICS");
+      if (transcript === "no diagnostics") return null;
+      return transcript.split("\n")
+        .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+        .filter((entry) => entry?.severity === "error")
+        .at(-1) ?? null;
+    };
+
+    const summarize = (files) => {
+      const byTerminalStage = {};
+      const byTerminalCode = {};
+      const byRejectionMessage = {};
+      const byPresentationStatus = {};
+      const byExtension = {};
+      for (const file of files) {
+        byTerminalStage[file.product.terminalStage] =
+          (byTerminalStage[file.product.terminalStage] ?? 0) + 1;
+        byTerminalCode[file.product.code] = (byTerminalCode[file.product.code] ?? 0) + 1;
+        if (file.product.status === "rejected") {
+          byRejectionMessage[file.product.message] =
+            (byRejectionMessage[file.product.message] ?? 0) + 1;
+        }
+        if (file.product.presentationStatus !== null) {
+          byPresentationStatus[file.product.presentationStatus] =
+            (byPresentationStatus[file.product.presentationStatus] ?? 0) + 1;
+        }
+        const extension = byExtension[file.extension] ??= {
+          files: 0,
+          presented: 0,
+          rejected: 0,
+          notEnabled: 0,
+        };
+        extension.files += 1;
+        if (file.product.status === "presented") extension.presented += 1;
+        else if (file.product.status === "rejected") extension.rejected += 1;
+        else extension.notEnabled += 1;
+      }
+      return {
+        files: files.length,
+        byTerminalStage,
+        byTerminalCode,
+        byRejectionMessage,
+        byPresentationStatus,
+        byExtension,
+      };
+    };
+
+    const run = async () => {
+      const inputResponse = await fetch(inputUrl, { cache: "no-store" });
+      if (!inputResponse.ok) throw new Error(`audit-input-unavailable:${inputResponse.status}`);
+      const input = await inputResponse.json();
+      if (input.status === "skipped") {
+        return Object.freeze({
+          schema: "tokimu-asset-viewer-local-s1000d-compatibility-v1",
+          status: "skipped",
+          reason: input.reason,
+          files: [],
+          authority: "local-s1000d-product-compatibility-audit-not-conformance",
+        });
+      }
+
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
+      await viewer.initialize();
+      const outcomes = [];
+      for (const [index, file] of input.files.entries()) {
+        progress.textContent = `Checking ${index + 1} of ${input.files.length}: ${file.relativePath}`;
+        window.dispatchEvent(new CustomEvent("tokimu-witness-progress", {
+          detail: `checking:${index + 1}/${input.files.length}:${file.extension}`,
+        }));
+        const outcome = {
+          relativePath: file.relativePath,
+          issue: file.issue,
+          fileName: file.fileName,
+          extension: file.extension,
+          sourceBytes: file.sourceBytes,
+          sha256: file.sha256,
+          contentGroup: file.contentGroup,
+          source: file.cgm,
+          product: null,
+        };
+
+        if (!enabledFormats.has(file.extension)) {
+          outcome.product = {
+            status: "not-enabled",
+            terminalStage: "intake",
+            code: "source-format-not-enabled",
+            message: "This file type is not enabled in the Asset Viewer yet.",
+            presentationStatus: null,
+            warningCodes: [],
+            targetCount: 0,
+          };
+          outcomes.push(outcome);
+          continue;
+        }
+
+        try {
+          const bytes = await fetchBytes(file.workspacePath);
+          if (bytes.length !== file.sourceBytes) throw new Error("audit-source-size-changed-after-index");
+          const productFormat = file.extension === "jpg" ? "jpeg" : file.extension;
+          await viewer.load({ fileName: file.fileName, format: productFormat, bytes });
+          const manifest = viewer.getManifest();
+          outcome.product = {
+            status: "presented",
+            terminalStage: "presentation",
+            code: "resource-set-presented",
+            message: null,
+            presentationStatus: manifest.presentationStatus,
+            warningCodes: manifest.warnings.map((warning) => warning.code),
+            targetCount: manifest.targets.length,
+          };
+        } catch (error) {
+          const diagnostic = latestErrorDiagnostic(viewer);
+          outcome.product = {
+            status: "rejected",
+            terminalStage: diagnostic?.stage ?? "audit-host",
+            code: diagnostic?.code ?? "audit-host-failure",
+            message: diagnostic?.message ?? String(error),
+            presentationStatus: null,
+            warningCodes: [],
+            targetCount: 0,
+          };
+        }
+        if (viewer.observe().content !== null) await viewer.unload();
+        outcomes.push(outcome);
+      }
+      let jpegLifecycle = null;
+      const jpegWitness = input.files.find((file) => ["jpg", "jpeg"].includes(file.extension));
+      if (jpegWitness !== undefined) {
+        const bytes = await fetchBytes(jpegWitness.workspacePath);
+        await viewer.load({ fileName: jpegWitness.fileName, format: "jpeg", bytes });
+        const committed = viewer.getManifest();
+        const sourceWarning = committed.warnings.find(
+          (warning) => warning.code === "jpeg-colour-management-unavailable",
+        );
+        if (
+          committed.presentationStatus !== "partial" ||
+          committed.targets.length !== 0 ||
+          sourceWarning?.scope !== "source" ||
+          "targetId" in (sourceWarning ?? {})
+        ) {
+          throw new Error("audit-jpeg-source-warning-contract-invalid");
+        }
+        const consoleWarning = viewer.executeConsoleCommand(
+          "DIAGNOSTICS jpeg-colour-management-unavailable",
+        ).split("\n")
+          .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+          .find((diagnostic) => diagnostic?.code === "jpeg-colour-management-unavailable");
+        if (consoleWarning?.targetId !== null) {
+          throw new Error("audit-jpeg-console-warning-attribution-invalid");
+        }
+        const capture = await viewer.capturePng({ maxWidth: 320, maxHeight: 200 });
+        if (
+          capture.observation.presentationStatus !== "partial" ||
+          capture.observation.warnings.length !== 1 ||
+          capture.observation.warnings[0].scope !== "source" ||
+          "targetId" in capture.observation.warnings[0]
+        ) {
+          throw new Error("audit-jpeg-capture-warning-contract-invalid");
+        }
+        let failedSuccessor = null;
+        try {
+          await viewer.load({
+            fileName: "malformed-successor.jpg",
+            format: "jpeg",
+            bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+          });
+          throw new Error("audit-jpeg-malformed-successor-unexpectedly-committed");
+        } catch (error) {
+          failedSuccessor = latestErrorDiagnostic(viewer);
+          const afterFailure = viewer.getManifest();
+          if (
+            afterFailure.contentRevision !== committed.contentRevision ||
+            afterFailure.source?.fileName !== committed.source?.fileName
+          ) {
+            throw new Error("audit-jpeg-failed-successor-replaced-last-known-good");
+          }
+        }
+        await viewer.unload();
+        jpegLifecycle = {
+          status: "complete",
+          sourceBytes: bytes.length,
+          presentationStatus: committed.presentationStatus,
+          manifestWarning: sourceWarning,
+          consoleWarning,
+          capture: {
+            mediaType: capture.blob.type,
+            encodedBytes: capture.blob.size,
+            width: capture.observation.width,
+            height: capture.observation.height,
+            presentationStatus: capture.observation.presentationStatus,
+            warnings: capture.observation.warnings,
+          },
+          failedSuccessor: {
+            stage: failedSuccessor?.stage ?? null,
+            code: failedSuccessor?.code ?? null,
+          },
+          lastKnownGoodPreserved: true,
+          unloaded: viewer.getManifest().source === null,
+        };
+      }
+      viewer.dispose();
+      return {
+        schema: "tokimu-asset-viewer-local-s1000d-compatibility-v1",
+        status: "complete",
+        inputSummary: input.summary,
+        summary: summarize(outcomes),
+        jpegLifecycle,
+        files: outcomes,
+        authority: "local-s1000d-product-compatibility-audit-not-conformance",
+      };
+    };
+
+    try {
+      const result = await run();
+      window.__tokimuS1000dCompatibilityAudit = result;
+      reportElement.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify({
+        schema: result.schema,
+        status: result.status,
+        inputSummary: result.inputSummary ?? null,
+        summary: result.summary ?? null,
+        jpegLifecycle: result.jpegLifecycle ?? null,
+        reason: result.reason ?? null,
+        authority: result.authority,
+      });
+      progress.textContent = result.status === "complete"
+        ? `Complete: ${result.summary.files} files received terminal outcomes.`
+        : `Skipped: ${result.reason}`;
+      downloadButton.disabled = false;
+      downloadButton.addEventListener("click", () => {
+        const blob = new Blob([`${JSON.stringify(result, null, 2)}\n`], { type: "application/json" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "s1000d-asset-viewer-compatibility.json";
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }, { once: true });
+      document.documentElement.dataset.state = result.status === "complete" ? "complete" : "failed";
+    } catch (error) {
+      const result = {
+        schema: "tokimu-asset-viewer-local-s1000d-compatibility-v1",
+        status: "failed",
+        error: String(error),
+        authority: "local-s1000d-product-compatibility-audit-not-conformance",
+      };
+      window.__tokimuS1000dCompatibilityAudit = result;
+      reportElement.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      progress.textContent = "Audit failed; see the report.";
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

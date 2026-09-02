@@ -1,10 +1,9 @@
 #[cfg(target_arch = "wasm32")]
 use cgm_corpus::{
-    inspect_binary_cgm, lower_picture_primitives, lower_primitive, CgmClipIndicator, CgmColor,
-    CgmEdgeIntent, CgmFillIntent, CgmPrimitiveKind, CgmPrimitiveTopology, CgmStrokeIntent,
-    CgmTextRecordKind, DecodeLimits as CgmDecodeLimits,
+    inspect_binary_cgm, lower_picture_primitives, lower_primitive, CgmClipIndicator, CgmEdgeIntent,
+    CgmFillIntent, CgmPrimitiveTopology, CgmStrokeIntent, DecodeLimits as CgmDecodeLimits,
 };
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(test)]
 use cgm_corpus::{CgmTextOrientation, CgmVdcExtent};
 #[cfg(target_arch = "wasm32")]
 use fbx_corpus::{
@@ -25,7 +24,7 @@ use presentation_control::{
     PresentationTargetDescriptor, PresentationTargetId, PresentationTargetKind,
 };
 #[cfg(target_arch = "wasm32")]
-use raster_image_corpus::{decode_png, AlphaMode, DecodeLimits as RasterDecodeLimits};
+use raster_image_corpus::{decode_jpeg, decode_png, AlphaMode, DecodeLimits as RasterDecodeLimits};
 #[cfg(any(target_arch = "wasm32", test))]
 use serde::Serialize;
 #[cfg(target_arch = "wasm32")]
@@ -47,22 +46,24 @@ use ui_tools::lowering::{
     tessellate_general_fill_with_rule, tessellate_stroke_with_style, VectorFillRule,
     VectorStrokeCap, VectorStrokeJoin, VectorStrokeStyle,
 };
-#[cfg(target_arch = "wasm32")]
-use ui_tools::provider::{
-    parse_svg_document_vector_records_with_viewport, SvgColor, SvgFillRule, SvgViewportSource,
-};
 #[cfg(any(target_arch = "wasm32", test))]
+use ui_tools::provider::SvgViewportSource;
+#[cfg(target_arch = "wasm32")]
+use ui_tools::provider::{parse_svg_document_vector_records_with_viewport, SvgColor, SvgFillRule};
+#[cfg(test)]
 use ui_tools::{layout_bitmap_text, UiRect, UiTextAlign, UiTextRole, UiTextSpec};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use web_sys::HtmlCanvasElement;
+#[cfg(any(target_arch = "wasm32", test))]
+use xml_tools::{parse_xml_events, XmlEvent, XmlOptions, XmlSourceId};
 
 pub const SURFACE_AUTHORITY: &str = "mvp1-tokimu-webgpu-host-surface-no-asset-or-model-authority";
 #[cfg(target_arch = "wasm32")]
-const PNG_PREVIEW_BACKGROUND: Color = Color::rgb(0.025, 0.035, 0.05);
+const RASTER_PREVIEW_BACKGROUND: Color = Color::rgb(0.025, 0.035, 0.05);
 #[cfg(any(target_arch = "wasm32", test))]
-const MANIFEST_SCHEMA_VERSION: &str = "tokimu-asset-viewer-manifest-mvp2-v1";
+const MANIFEST_SCHEMA_VERSION: &str = "tokimu-asset-viewer-manifest-mvp2-v2";
 #[cfg(any(target_arch = "wasm32", test))]
 const MANIFEST_AUTHORITY: &str =
     "mvp2-session-content-revision-presentation-manifest-not-durable-asset-identity";
@@ -93,64 +94,30 @@ const MAX_SVG_RECORDS: usize = 64;
 #[cfg(target_arch = "wasm32")]
 const MAX_CGM_PRESENTED_PRIMITIVES: usize = 32;
 #[cfg(target_arch = "wasm32")]
-const S1000D_DIAGNOSTIC_HALF_WIDTH: f32 = 0.001;
-#[cfg(target_arch = "wasm32")]
+const CGM_DIAGNOSTIC_HALF_WIDTH: f32 = 0.001;
 #[cfg(target_arch = "wasm32")]
 const MAX_RASTER_DIMENSION: u32 = 16_384;
 #[cfg(target_arch = "wasm32")]
 const MAX_DECODED_RASTER_BYTES: usize = 256 * 1024 * 1024;
 
 #[cfg(target_arch = "wasm32")]
-#[derive(Clone, Copy)]
-struct S1000dDiagnosticProfile {
-    name: &'static str,
-    primitives: usize,
-    points: usize,
-    vertices: usize,
-    triangles: usize,
-    mesh_bytes: usize,
-    coordinate_kind: S1000dCoordinateKind,
-}
-
+const MAX_CGM_DIAGNOSTIC_ELEMENTS: usize = 4_096;
 #[cfg(target_arch = "wasm32")]
-#[derive(Clone, Copy)]
-enum S1000dCoordinateKind {
-    IntegerPolyline,
-    RealMixedPath,
-}
-
+const MAX_CGM_DIAGNOSTIC_PRIMITIVES: usize = 4_096;
 #[cfg(target_arch = "wasm32")]
-const S1000D_INTEGER_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
-    name: "s1000d-integer-open-polyline-diagnostic-stroke-v1",
-    primitives: 2_097,
-    points: 16_384,
-    vertices: 250_000,
-    triangles: 100_000,
-    mesh_bytes: 3 * 1024 * 1024,
-    coordinate_kind: S1000dCoordinateKind::IntegerPolyline,
-};
-
+const MAX_CGM_DIAGNOSTIC_CONTOURS: usize = 4_096;
 #[cfg(target_arch = "wasm32")]
-const S1000D_REAL_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
-    name: "s1000d-real-mixed-path-diagnostic-outline-pressure-v1",
-    primitives: 1_776,
-    points: 32_768,
-    vertices: 524_288,
-    triangles: 100_000,
-    mesh_bytes: 4 * 1024 * 1024,
-    coordinate_kind: S1000dCoordinateKind::RealMixedPath,
-};
-
+const MAX_CGM_DIAGNOSTIC_POINTS: usize = 32_768;
 #[cfg(target_arch = "wasm32")]
-const S1000D_REAL_0380_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
-    name: "s1000d-real-mixed-path-diagnostic-outline-0380-v1",
-    primitives: 2_131,
-    points: 32_768,
-    vertices: 524_288,
-    triangles: 125_000,
-    mesh_bytes: 4 * 1024 * 1024,
-    coordinate_kind: S1000dCoordinateKind::RealMixedPath,
-};
+const MAX_CGM_DIAGNOSTIC_VERTICES: usize = 524_288;
+#[cfg(target_arch = "wasm32")]
+const MAX_CGM_DIAGNOSTIC_TRIANGLES: usize = 125_000;
+#[cfg(target_arch = "wasm32")]
+const MAX_CGM_DIAGNOSTIC_MESH_BYTES: usize = 4 * 1024 * 1024;
+#[cfg(target_arch = "wasm32")]
+const MAX_CGM_DIAGNOSTICS: usize = 256;
+#[cfg(target_arch = "wasm32")]
+const MAX_CGM_DIAGNOSTIC_SOURCE_BYTES: usize = 1024 * 1024;
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -164,7 +131,7 @@ struct S1000dFallbackGlyphQuad {
 /// built-in bitmap provider. This is product-private fallback placement, not
 /// CGM text layout: the source point is treated as the left baseline anchor,
 /// and unsupported text forms reject instead of inheriting guessed policy.
-#[cfg(any(target_arch = "wasm32", test))]
+#[cfg(test)]
 fn map_s1000d_fallback_callout(
     text: &str,
     position: [i32; 2],
@@ -353,10 +320,48 @@ struct ViewerManifestTarget {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ViewerManifestWarning {
+    scope: ViewerManifestWarningScope,
     code: &'static str,
     stage: &'static str,
-    target_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_id: Option<String>,
     message: String,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+enum ViewerManifestWarningScope {
+    Source,
+    Target,
+}
+
+#[cfg(any(target_arch = "wasm32", test))]
+impl ViewerManifestWarning {
+    fn source(code: &'static str, stage: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            scope: ViewerManifestWarningScope::Source,
+            code,
+            stage,
+            target_id: None,
+            message: message.into(),
+        }
+    }
+
+    fn target(
+        code: &'static str,
+        stage: &'static str,
+        target_id: impl Into<String>,
+        message: impl Into<String>,
+    ) -> Self {
+        Self {
+            scope: ViewerManifestWarningScope::Target,
+            code,
+            stage,
+            target_id: Some(target_id.into()),
+            message: message.into(),
+        }
+    }
 }
 
 #[cfg(any(target_arch = "wasm32", test))]
@@ -456,12 +461,12 @@ fn bounded_source_name(
         Ok(descriptor) => (descriptor.source_name().map(str::to_owned), None),
         Err(error) => (
             None,
-            Some(ViewerManifestWarning {
-                code: "source-name-omitted",
-                stage: "manifest",
-                target_id: id.to_string(),
-                message: error.to_string(),
-            }),
+            Some(ViewerManifestWarning::target(
+                "source-name-omitted",
+                "manifest",
+                id.to_string(),
+                error.to_string(),
+            )),
         ),
     }
 }
@@ -948,7 +953,7 @@ impl AssetViewerSurface {
                 candidate.begin_frame();
                 candidate.submit(&[
                     RenderCommand::Clear(ClearCommand {
-                        color: PNG_PREVIEW_BACKGROUND,
+                        color: RASTER_PREVIEW_BACKGROUND,
                     }),
                     RenderCommand::DrawMesh(DrawMeshCommand {
                         mesh: MESH,
@@ -983,6 +988,95 @@ impl AssetViewerSurface {
         ))
     }
 
+    #[wasm_bindgen(js_name = loadJpeg)]
+    pub fn load_jpeg(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
+        validate_file_name(file_name)?;
+        let limits = RasterDecodeLimits {
+            max_source_bytes: MAX_SOURCE_BYTES,
+            max_width: MAX_RASTER_DIMENSION,
+            max_height: MAX_RASTER_DIMENSION,
+            max_decoded_bytes: MAX_DECODED_RASTER_BYTES,
+        };
+        let image = decode_jpeg(bytes, limits)
+            .map_err(|error| JsValue::from_str(&format!("asset-viewer-jpeg-decode:{error}")))?;
+        let content_revision = self
+            .manifest
+            .next_revision()
+            .map_err(|error| JsValue::from_str(&error))?;
+        let candidate_manifest = ViewerManifest {
+            kind: "tokimu-asset-viewer-manifest",
+            schema_version: MANIFEST_SCHEMA_VERSION,
+            session_scope: self.manifest.session_scope,
+            content_revision,
+            source: Some(ViewerManifestSource {
+                format: "jpeg".to_owned(),
+                file_name: file_name.to_owned(),
+                source_bytes: bytes.len(),
+                importer_authority: "raster-image-corpus-bounded-jpeg-decoder",
+            }),
+            presentation_status: "partial",
+            warnings: vec![ViewerManifestWarning::source(
+                "jpeg-colour-management-unavailable",
+                "preparation",
+                "The image is visible, but its exact colours may differ because this viewer does not apply JPEG colour profiles.",
+            )],
+            targets: Vec::new(),
+            authority: MANIFEST_AUTHORITY,
+        };
+        let descriptor =
+            Rgba8TextureDescriptor::new(image.width, image.height, Rgba8TextureColorSpace::Srgb);
+        let scale = raster_fit_scale(image.width, image.height, self.width, self.height)?;
+        let renderer = self
+            .renderer
+            .as_mut()
+            .ok_or_else(|| JsValue::from_str("asset-viewer-surface-disposed"))?;
+        renderer
+            .replace_resource_set(|candidate| {
+                candidate.upload_mesh(MESH, &Mesh::quad());
+                candidate.create_texture_rgba8(TEXTURE, descriptor, &image.pixels)?;
+                candidate.upload_material(
+                    MATERIAL,
+                    &Material::new("asset-viewer-jpeg", Color::rgb(1.0, 1.0, 1.0))
+                        .with_texture(TEXTURE),
+                )?;
+                let pipeline = candidate.register_pipeline(&Pipeline::new(
+                    "asset-viewer-jpeg",
+                    PipelineKind::Texture2d,
+                ))?;
+                candidate.upload_camera(CAMERA, Camera::default());
+                candidate.begin_frame();
+                candidate.submit(&[
+                    RenderCommand::Clear(ClearCommand {
+                        color: RASTER_PREVIEW_BACKGROUND,
+                    }),
+                    RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: MESH,
+                        material: MATERIAL,
+                        pipeline,
+                        instance: Instance2d::new([0.0, 0.0], scale, 0.0),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    }),
+                ]);
+                Ok(())
+            })
+            .map_err(|error| JsValue::from_str(&error.to_string()))?;
+        present(renderer)?;
+        let resource_set = renderer.current_resource_set();
+        self.camera_profile = SurfaceCameraProfile::default();
+        self.fit_camera_profile = SurfaceCameraProfile::default();
+        self.manifest = candidate_manifest;
+        self.pick_targets.clear();
+        self.presentation = None;
+        Ok(format!(
+            "kind=tokimu-asset-viewer-load; format=jpeg; status=partial; file={file_name}; source-bytes={}; dimensions={}x{}; decoded-bytes={}; source-alpha=opaque; source-color-space=unspecified; exif-orientation=absent-in-admitted-profile; icc-conversion=unavailable; warning-scope=source; preview-background=rgb(0.025,0.035,0.05); targets=0; resource-set={resource_set:?}; authority=mvp7-targetless-bounded-jpeg-presentation",
+            bytes.len(),
+            image.width,
+            image.height,
+            image.pixels.len(),
+        ))
+    }
+
     #[wasm_bindgen(js_name = loadCgm)]
     pub fn load_cgm(&mut self, file_name: &str, bytes: &[u8]) -> Result<String, JsValue> {
         validate_file_name(file_name)?;
@@ -992,14 +1086,8 @@ impl AssetViewerSurface {
                 bytes.len()
             )));
         }
-        let s1000d_profile = match file_name {
-            "ICN-07GB6-BIKECI0001-001-01.CGM" => Some(S1000D_INTEGER_DIAGNOSTIC),
-            "ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM" => Some(S1000D_REAL_DIAGNOSTIC),
-            "ICN-C0419-S1000D0380-001-01.CGM" => Some(S1000D_REAL_0380_DIAGNOSTIC),
-            _ => None,
-        };
-        if let Some(profile) = s1000d_profile {
-            return self.load_s1000d_diagnostic_outline(file_name, bytes, profile);
+        if !matches!(file_name, "INTSTL01.cgm" | "COLVAL01.cgm" | "COLTAB01.cgm") {
+            return self.load_cgm_diagnostic_outline(file_name, bytes);
         }
         let (profile, expected_elements, expected_edge, edge_warning) = match file_name {
             "INTSTL01.cgm" => (
@@ -1130,12 +1218,12 @@ impl AssetViewerSurface {
             )
             .map_err(|error| JsValue::from_str(&error))?;
             if let Some((code, message)) = edge_warning {
-                warnings.push(ViewerManifestWarning {
+                warnings.push(ViewerManifestWarning::target(
                     code,
-                    stage: "preparation",
-                    target_id: id.to_string(),
-                    message: message.to_owned(),
-                });
+                    "preparation",
+                    id.to_string(),
+                    message,
+                ));
             }
             targets.push(ViewerManifestTarget {
                 id: id.to_string(),
@@ -1283,165 +1371,96 @@ impl AssetViewerSurface {
         ))
     }
 
-    fn load_s1000d_diagnostic_outline(
+    fn load_cgm_diagnostic_outline(
         &mut self,
         file_name: &str,
         bytes: &[u8],
-        profile: S1000dDiagnosticProfile,
     ) -> Result<String, JsValue> {
-        const MAX_ELEMENTS: usize = 4_096;
-        const MAX_CONTOURS: usize = 4_096;
-        const MAX_DIAGNOSTICS: usize = 256;
-        const MAX_SOURCE_BYTES: usize = 1024 * 1024;
-
-        if bytes.len() > MAX_SOURCE_BYTES {
+        if bytes.len() > MAX_CGM_DIAGNOSTIC_SOURCE_BYTES {
             return Err(JsValue::from_str(&format!(
-                "asset-viewer-s1000d-source-byte-limit: actual={}; maximum={MAX_SOURCE_BYTES}",
+                "asset-viewer-cgm-diagnostic-rejected:source-byte-limit; actual={}; maximum={MAX_CGM_DIAGNOSTIC_SOURCE_BYTES}",
                 bytes.len()
             )));
         }
         let inspection = inspect_binary_cgm(
             bytes,
             CgmDecodeLimits {
-                max_input_bytes: MAX_SOURCE_BYTES,
-                max_elements: MAX_ELEMENTS,
-                max_parameter_bytes: MAX_SOURCE_BYTES,
+                max_input_bytes: MAX_CGM_DIAGNOSTIC_SOURCE_BYTES,
+                max_elements: MAX_CGM_DIAGNOSTIC_ELEMENTS,
+                max_parameter_bytes: MAX_CGM_DIAGNOSTIC_SOURCE_BYTES,
                 max_partitions_per_element: 256,
             },
         )
         .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-decode:{error}")))?;
-        if inspection.elements.len() > MAX_ELEMENTS {
+        if inspection.elements.len() > MAX_CGM_DIAGNOSTIC_ELEMENTS {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-decoded-element-limit",
+                "asset-viewer-cgm-diagnostic-rejected:decoded-element-limit",
             ));
         }
-        if inspection.diagnostics.len() > MAX_DIAGNOSTICS {
+        if inspection.diagnostics.len() > MAX_CGM_DIAGNOSTICS {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-source-diagnostic-limit",
+                "asset-viewer-cgm-diagnostic-rejected:source-diagnostic-limit",
             ));
         }
+        let deferred_text_records = inspection
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.class == 4 && matches!(diagnostic.id, 4..=6))
+            .count();
         if !inspection.metafile_defaults_replacements.is_empty() {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-unexecuted-metafile-defaults-replacement",
+                "asset-viewer-cgm-diagnostic-rejected:metafile-defaults-replacement-unexecuted",
             ));
         }
         let [picture] = inspection.pictures.as_slice() else {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-profile-requires-one-picture",
+                "asset-viewer-cgm-diagnostic-rejected:requires-exactly-one-picture",
             ));
         };
-        let structural_match = picture.primitives.len() == profile.primitives
-            && match profile.coordinate_kind {
-                S1000dCoordinateKind::IntegerPolyline => picture
-                    .primitives
-                    .iter()
-                    .all(|primitive| matches!(primitive.kind, CgmPrimitiveKind::Polyline { .. })),
-                S1000dCoordinateKind::RealMixedPath => {
-                    picture.descriptor.real_vdc_extent.is_some()
-                        && picture.primitives.iter().all(|primitive| {
-                            matches!(
-                                primitive.kind,
-                                CgmPrimitiveKind::RealPolyline { .. }
-                                    | CgmPrimitiveKind::RealPolygon { .. }
-                                    | CgmPrimitiveKind::RealCircle { .. }
-                                    | CgmPrimitiveKind::RealCircularArc { .. }
-                                    | CgmPrimitiveKind::RealEllipse { .. }
-                                    | CgmPrimitiveKind::RealEllipticalArc { .. }
-                            )
-                        })
-                }
-            };
-        if !structural_match {
+        if picture.primitives.is_empty() {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-diagnostic-profile-structural-mismatch",
+                "asset-viewer-cgm-diagnostic-rejected:no-lowerable-primitives",
             ));
         }
-        let mut fallback_callout_glyphs = Vec::new();
-        let mut fallback_callout_color = None;
-        match profile.coordinate_kind {
-            S1000dCoordinateKind::IntegerPolyline => {
-                if picture.text_records.len() != 4 {
-                    return Err(JsValue::from_str(
-                        "asset-viewer-s1000d-fallback-callout-count-mismatch",
-                    ));
-                }
-                let extent = picture.descriptor.vdc_extent.ok_or_else(|| {
-                    JsValue::from_str("asset-viewer-s1000d-fallback-callout-extent-missing")
-                })?;
-                for record in &picture.text_records {
-                    let CgmTextRecordKind::Text {
-                        position,
-                        final_flag: 1,
-                        text,
-                    } = &record.kind
-                    else {
-                        return Err(JsValue::from_str(
-                            "asset-viewer-s1000d-fallback-callout-form-mismatch",
-                        ));
-                    };
-                    if record.state.character_spacing.is_some()
-                        || record.state.text_path.is_some()
-                        || record.state.text_alignment.is_some()
-                    {
-                        return Err(JsValue::from_str(
-                            "asset-viewer-s1000d-fallback-callout-layout-state-unsupported",
-                        ));
-                    }
-                    let height = record.state.character_height.ok_or_else(|| {
-                        JsValue::from_str("asset-viewer-s1000d-fallback-callout-height-missing")
-                    })?;
-                    let orientation = record.state.character_orientation.ok_or_else(|| {
-                        JsValue::from_str(
-                            "asset-viewer-s1000d-fallback-callout-orientation-missing",
-                        )
-                    })?;
-                    let color = record
-                        .state
-                        .text_color
-                        .as_ref()
-                        .and_then(|color| {
-                            record
-                                .state
-                                .normalize_explicit_color(&inspection.metafile, color)
-                        })
-                        .ok_or_else(|| {
-                            JsValue::from_str(
-                                "asset-viewer-s1000d-fallback-callout-colour-unresolved",
-                            )
-                        })?;
-                    if fallback_callout_color.is_some_and(|current: [f32; 3]| current != color) {
-                        return Err(JsValue::from_str(
-                            "asset-viewer-s1000d-fallback-callout-colours-differ",
-                        ));
-                    }
-                    fallback_callout_color = Some(color);
-                    fallback_callout_glyphs.extend(
-                        map_s1000d_fallback_callout(text, *position, height, orientation, extent)
-                            .map_err(|reason| {
-                            JsValue::from_str(&format!(
-                                "asset-viewer-s1000d-fallback-callout:{reason}"
-                            ))
-                        })?,
-                    );
-                }
-            }
-            S1000dCoordinateKind::RealMixedPath => {
-                if !picture.text_records.is_empty() {
-                    return Err(JsValue::from_str(
-                        "asset-viewer-s1000d-real-profile-text-fallback-unadmitted",
-                    ));
-                }
-            }
+        if picture.primitives.len() > MAX_CGM_DIAGNOSTIC_PRIMITIVES {
+            return Err(JsValue::from_str(
+                "asset-viewer-cgm-diagnostic-rejected:primitive-limit",
+            ));
         }
+        if !picture.text_records.is_empty() {
+            return Err(JsValue::from_str(
+                "asset-viewer-cgm-diagnostic-rejected:source-text-requires-separate-reviewed-fallback",
+            ));
+        }
+        if !picture.cell_arrays.is_empty()
+            || !picture.pattern_tables.is_empty()
+            || !picture.color_tables.is_empty()
+        {
+            return Err(JsValue::from_str(
+                "asset-viewer-cgm-diagnostic-rejected:source-raster-or-table-presentation-unexecuted",
+            ));
+        }
+        let structural_match = picture.controls.clip_indicator == Some(CgmClipIndicator::Off)
+            && picture
+                .primitives
+                .iter()
+                .all(|primitive| primitive.controls.clip_rectangle.is_none());
+        if !structural_match {
+            return Err(JsValue::from_str(
+                "asset-viewer-cgm-diagnostic-rejected:source-clipping-or-coordinate-profile-unexecuted",
+            ));
+        }
+        let fallback_callout_glyphs = Vec::<S1000dFallbackGlyphQuad>::new();
+        let fallback_callout_color = None::<[f32; 3]>;
         let vectors = lower_picture_primitives(picture)
             .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-vector:{error}")))?;
         if vectors.len() != picture.primitives.len() {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-diagnostic-profile-lowering-mismatch",
+                "asset-viewer-cgm-diagnostic-rejected:primitive-lowering-not-complete",
             ));
         }
         let style = VectorStrokeStyle {
-            half_width: S1000D_DIAGNOSTIC_HALF_WIDTH,
+            half_width: CGM_DIAGNOSTIC_HALF_WIDTH,
             cap: VectorStrokeCap::Round,
             join: VectorStrokeJoin::Miter,
             miter_limit: 4.0,
@@ -1458,24 +1477,12 @@ impl AssetViewerSurface {
         let mut degenerate_contours = 0usize;
 
         for primitive in &vectors {
-            let topology_is_admitted = match (profile.coordinate_kind, primitive.topology) {
-                (S1000dCoordinateKind::IntegerPolyline, CgmPrimitiveTopology::Open)
-                | (S1000dCoordinateKind::RealMixedPath, CgmPrimitiveTopology::Open) => {
+            let topology_is_admitted = match primitive.topology {
+                CgmPrimitiveTopology::Open => {
                     primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
                 }
-                (S1000dCoordinateKind::RealMixedPath, CgmPrimitiveTopology::Closed) => true,
-                _ => false,
+                CgmPrimitiveTopology::Closed => true,
             };
-            let color_kind_is_admitted = primitive.state.line_color.as_ref().is_some_and(|color| {
-                match profile.coordinate_kind {
-                    S1000dCoordinateKind::IntegerPolyline => {
-                        matches!(color, CgmColor::Direct(_))
-                    }
-                    S1000dCoordinateKind::RealMixedPath => {
-                        matches!(color, CgmColor::Indexed(_))
-                    }
-                }
-            });
             let color_resolves = primitive
                 .state
                 .line_color
@@ -1486,16 +1493,24 @@ impl AssetViewerSurface {
                         .normalize_explicit_color(&inspection.metafile, color)
                 })
                 .is_some();
-            if !topology_is_admitted
-                || !primitive.path.is_finite()
-                || primitive.controls.clip_rectangle.is_some()
-                || primitive.controls.clip_indicator == Some(CgmClipIndicator::On)
-                || !color_kind_is_admitted
-                || !color_resolves
-                || primitive.state.line_width.is_none()
-            {
+            if !topology_is_admitted || !primitive.path.is_finite() {
                 return Err(JsValue::from_str(
-                    "asset-viewer-s1000d-diagnostic-profile-semantic-mismatch",
+                    "asset-viewer-cgm-diagnostic-rejected:primitive-lowering-not-complete",
+                ));
+            }
+            if !color_resolves {
+                return Err(JsValue::from_str(
+                    "asset-viewer-cgm-diagnostic-rejected:line-colour-unresolved-or-absent",
+                ));
+            }
+            if primitive.state.line_width.is_none() {
+                return Err(JsValue::from_str(
+                    "asset-viewer-cgm-diagnostic-rejected:line-width-unresolved-or-absent",
+                ));
+            }
+            if primitive.state.line_type.is_none() {
+                return Err(JsValue::from_str(
+                    "asset-viewer-cgm-diagnostic-rejected:line-type-unresolved-or-absent",
                 ));
             }
             let mut target_positions = Vec::new();
@@ -1506,15 +1521,14 @@ impl AssetViewerSurface {
                 point_count = point_count
                     .checked_add(contour.points.len())
                     .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-point-count-overflow"))?;
-                if contour_count > MAX_CONTOURS {
+                if contour_count > MAX_CGM_DIAGNOSTIC_CONTOURS {
                     return Err(JsValue::from_str(
-                        "asset-viewer-s1000d-diagnostic-contour-limit",
+                        "asset-viewer-cgm-diagnostic-rejected:contour-limit",
                     ));
                 }
-                if point_count > profile.points {
+                if point_count > MAX_CGM_DIAGNOSTIC_POINTS {
                     return Err(JsValue::from_str(&format!(
-                        "asset-viewer-s1000d-diagnostic-point-limit: actual={point_count}; maximum={}",
-                        profile.points
+                        "asset-viewer-cgm-diagnostic-rejected:point-limit; actual={point_count}; maximum={MAX_CGM_DIAGNOSTIC_POINTS}"
                     )));
                 }
                 let triangles = tessellate_stroke_with_style(contour, style).map_err(|error| {
@@ -1544,26 +1558,23 @@ impl AssetViewerSurface {
                 .len()
                 .checked_add(target_positions.len())
                 .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-vertex-count-overflow"))?;
-            if next_vertices > profile.vertices {
+            if next_vertices > MAX_CGM_DIAGNOSTIC_VERTICES {
                 return Err(JsValue::from_str(&format!(
-                    "asset-viewer-s1000d-diagnostic-vertex-limit: actual={next_vertices}; maximum={}",
-                    profile.vertices
+                    "asset-viewer-cgm-diagnostic-rejected:vertex-limit; actual={next_vertices}; maximum={MAX_CGM_DIAGNOSTIC_VERTICES}"
                 )));
             }
-            if next_vertices / 3 > profile.triangles {
+            if next_vertices / 3 > MAX_CGM_DIAGNOSTIC_TRIANGLES {
                 return Err(JsValue::from_str(&format!(
-                    "asset-viewer-s1000d-diagnostic-triangle-limit: actual={}; maximum={}",
-                    next_vertices / 3,
-                    profile.triangles
+                    "asset-viewer-cgm-diagnostic-rejected:triangle-limit; actual={}; maximum={MAX_CGM_DIAGNOSTIC_TRIANGLES}",
+                    next_vertices / 3
                 )));
             }
             let mesh_bytes = next_vertices
                 .checked_mul(3 * std::mem::size_of::<f32>())
                 .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-mesh-byte-overflow"))?;
-            if mesh_bytes > profile.mesh_bytes {
+            if mesh_bytes > MAX_CGM_DIAGNOSTIC_MESH_BYTES {
                 return Err(JsValue::from_str(&format!(
-                    "asset-viewer-s1000d-diagnostic-mesh-byte-limit: actual={mesh_bytes}; maximum={}",
-                    profile.mesh_bytes
+                    "asset-viewer-cgm-diagnostic-rejected:mesh-byte-limit; actual={mesh_bytes}; maximum={MAX_CGM_DIAGNOSTIC_MESH_BYTES}"
                 )));
             }
             let source_element = primitive.source_element;
@@ -1607,44 +1618,55 @@ impl AssetViewerSurface {
         }
         if grouped_positions.is_empty() {
             return Err(JsValue::from_str(
-                "asset-viewer-s1000d-diagnostic-produced-no-geometry",
+                "asset-viewer-cgm-diagnostic-rejected:produced-no-geometry",
             ));
         }
-        let warning_target = targets
-            .first()
-            .map(|target| target.id.clone())
-            .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-diagnostic-target-missing"))?;
-        let mut warnings = vec![ViewerManifestWarning {
-            code: "s1000d-diagnostic-outline-not-complete-presentation",
-            stage: "preparation",
-            target_id: warning_target.clone(),
-            message: "This is an inspection outline, not a complete CGM image.".to_owned(),
-        }];
+        let deferred_feature_kinds = inspection
+            .diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.class, diagnostic.id))
+            .collect::<std::collections::BTreeSet<_>>()
+            .len();
+        let mut warnings = vec![ViewerManifestWarning::source(
+            "cgm-diagnostic-outline-not-complete-presentation",
+            "preparation",
+            "This is an inspection outline, not a complete CGM image.",
+        )];
+        if deferred_feature_kinds > 0 {
+            warnings.push(ViewerManifestWarning::source(
+                "cgm-source-features-deferred",
+                "preparation",
+                format!(
+                    "{deferred_feature_kinds} retained source feature kind(s) are not executed by this inspection outline."
+                ),
+            ));
+        }
+        if deferred_text_records > 0 {
+            warnings.push(ViewerManifestWarning::source(
+                "cgm-source-text-deferred",
+                "preparation",
+                format!(
+                    "{deferred_text_records} source text record(s) are not shown in this inspection outline."
+                ),
+            ));
+        }
         if fallback_callout_glyphs.is_empty() {
-            warnings.push(ViewerManifestWarning {
-                code: "s1000d-source-appearance-not-reproduced",
-                stage: "preparation",
-                target_id: warning_target,
-                message:
-                    "Text, exact line appearance, colours, background, and extended controls are not shown."
-                        .to_owned(),
-            });
+            warnings.push(ViewerManifestWarning::source(
+                "cgm-source-appearance-not-reproduced",
+                "preparation",
+                "Text, exact line appearance, colours, background, and extended controls are not shown.",
+            ));
         } else {
-            warnings.push(ViewerManifestWarning {
-                code: "s1000d-fallback-callout-text-approximate",
-                stage: "preparation",
-                target_id: warning_target.clone(),
-                message: "Callout numbers are shown using Tokimu's built-in bitmap fallback font. Exact font, alignment, and text appearance are not reproduced."
-                    .to_owned(),
-            });
-            warnings.push(ViewerManifestWarning {
-                code: "s1000d-source-appearance-not-reproduced",
-                stage: "preparation",
-                target_id: warning_target,
-                message:
-                    "Exact line appearance, colours, background, and extended controls are not shown."
-                        .to_owned(),
-            });
+            warnings.push(ViewerManifestWarning::source(
+                "s1000d-fallback-callout-text-approximate",
+                "preparation",
+                "Callout numbers are shown using Tokimu's built-in bitmap fallback font. Exact font, alignment, and text appearance are not reproduced.",
+            ));
+            warnings.push(ViewerManifestWarning::source(
+                "s1000d-source-appearance-not-reproduced",
+                "preparation",
+                "Exact line appearance, colours, background, and extended controls are not shown.",
+            ));
         }
         let candidate_manifest = ViewerManifest {
             kind: "tokimu-asset-viewer-manifest",
@@ -1655,7 +1677,7 @@ impl AssetViewerSurface {
                 format: "cgm".to_owned(),
                 file_name: file_name.to_owned(),
                 source_bytes: bytes.len(),
-                importer_authority: "s1000d-local-bounded-diagnostic-outline-profile",
+                importer_authority: "ar-0034-bounded-structural-cgm-diagnostic-outline-profile",
             }),
             presentation_status: "diagnostic-only",
             warnings,
@@ -1667,7 +1689,7 @@ impl AssetViewerSurface {
             zoom: 1.7,
         };
         let camera = camera_for_profile(camera_profile, self.width, self.height)
-            .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-camera-invalid"))?;
+            .ok_or_else(|| JsValue::from_str("asset-viewer-cgm-diagnostic-camera-invalid"))?;
         let mesh = Mesh::uniform_normal(grouped_positions, [0.0, 0.0, 1.0]);
         let renderer = self
             .renderer
@@ -1676,14 +1698,14 @@ impl AssetViewerSurface {
         renderer
             .replace_resource_set(|candidate| {
                 let pipeline = candidate.register_pipeline(&Pipeline::new(
-                    "asset-viewer-s1000d-diagnostic-outline",
+                    "asset-viewer-cgm-diagnostic-outline",
                     PipelineKind::SolidColor2d,
                 ))?;
                 candidate.upload_camera(CAMERA, camera);
                 candidate.upload_material(
                     MATERIAL,
                     &Material::new(
-                        "asset-viewer-s1000d-inspection-colour",
+                        "asset-viewer-cgm-inspection-colour",
                         Color::rgb(0.04, 0.48, 0.68),
                     ),
                 )?;
@@ -1734,10 +1756,9 @@ impl AssetViewerSurface {
         self.pick_targets = pick_targets;
         self.presentation = None;
         Ok(format!(
-            "kind=tokimu-asset-viewer-load; format=cgm; status=diagnostic-only; profile={}; file={file_name}; source-bytes={}; primitives={}; triangles={}; degenerate-contours={degenerate_contours}; fallback-callouts={}; fallback-glyph-cells={}; fallback-provider={}; fallback-alignment={}; grouped-meshes={}; grouped-commands={}; resource-set={resource_set:?}; authority=s1000d-local-bounded-diagnostic-outline-profile",
-            profile.name,
+            "kind=tokimu-asset-viewer-load; format=cgm; status=diagnostic-only; profile=bounded-structural-cgm-diagnostic-outline-v1; file={file_name}; source-bytes={}; primitives={}; triangles={}; degenerate-contours={degenerate_contours}; deferred-feature-kinds={deferred_feature_kinds}; deferred-text-records={deferred_text_records}; fallback-callouts={}; fallback-glyph-cells={}; fallback-provider={}; fallback-alignment={}; grouped-meshes={}; grouped-commands={}; resource-set={resource_set:?}; authority=ar-0034-bounded-structural-cgm-diagnostic-outline-profile",
             bytes.len(),
-            profile.primitives,
+            picture.primitives.len(),
             mesh.positions.len() / 3,
             picture.text_records.len(),
             fallback_callout_glyphs.len(),
@@ -1831,12 +1852,12 @@ impl AssetViewerSurface {
             bounded_source_name(&target_identity, instance.source_name);
         let mut warnings = source_name_warning.into_iter().collect::<Vec<_>>();
         if primitive.material.is_some() {
-            warnings.push(ViewerManifestWarning {
-                code: "glb-material-presentation-deferred",
-                stage: "preparation",
-                target_id: target_identity.to_string(),
-                message: "The shape is visible, but this viewer cannot show the file's material or texture appearance yet.".to_owned(),
-            });
+            warnings.push(ViewerManifestWarning::target(
+                "glb-material-presentation-deferred",
+                "preparation",
+                target_identity.to_string(),
+                "The shape is visible, but this viewer cannot show the file's material or texture appearance yet.",
+            ));
         }
         let presentation_status = if warnings.is_empty() {
             "complete"
@@ -2080,11 +2101,13 @@ impl AssetViewerSurface {
             .ok_or_else(|| JsValue::from_str("asset-viewer-fbx-camera-basis-invalid"))?;
         let mut warnings = target_ids
             .iter()
-            .map(|target| ViewerManifestWarning {
-                code: "fbx-static-shape-preview-incomplete",
-                stage: "preparation",
-                target_id: target.to_string(),
-                message: file_warning.to_owned(),
+            .map(|target| {
+                ViewerManifestWarning::target(
+                    "fbx-static-shape-preview-incomplete",
+                    "preparation",
+                    target.to_string(),
+                    file_warning,
+                )
             })
             .collect::<Vec<_>>();
         warnings.extend(source_name_warnings);
@@ -2194,10 +2217,12 @@ impl AssetViewerSurface {
         }
         let source = std::str::from_utf8(bytes)
             .map_err(|error| JsValue::from_str(&format!("asset-viewer-svg-not-utf8:{error}")))?;
+        let viewport_source =
+            asset_viewer_svg_viewport_source(source).map_err(|error| JsValue::from_str(&error))?;
         let records = parse_svg_document_vector_records_with_viewport(
             source,
             12,
-            SvgViewportSource::DocumentViewBox,
+            viewport_source,
             Default::default(),
         )
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
@@ -2236,7 +2261,8 @@ impl AssetViewerSurface {
                 SvgFillRule::NonZero => VectorFillRule::NonZero,
                 SvgFillRule::EvenOdd => VectorFillRule::EvenOdd,
             };
-            let triangles = tessellate_general_fill_with_rule(&record.path, fill_rule)
+            let fill_path = record.path_for_fill();
+            let triangles = tessellate_general_fill_with_rule(&fill_path, fill_rule)
                 .map_err(|error| JsValue::from_str(&error))?;
             total_triangles += triangles.len() / 3;
             if total_triangles > MAX_TRIANGLES {
@@ -2428,6 +2454,67 @@ impl AssetViewerSurface {
     pub fn dispose(&mut self) {
         self.renderer = None;
     }
+}
+
+/// Selects the bounded product viewport without changing shared SVG meaning.
+///
+/// Documents with `viewBox` retain the established importer-owned policy. The
+/// only fallback is a positive finite pair of unqualified, unitless root
+/// `width` and `height` values, lowered through the existing caller-viewport
+/// seam. CSS/physical units, percentages, partial dimensions, and root aspect
+/// policy without `viewBox` remain explicit product-profile exclusions.
+#[cfg(any(target_arch = "wasm32", test))]
+fn asset_viewer_svg_viewport_source(source: &str) -> Result<SvgViewportSource, String> {
+    let events = parse_xml_events(XmlSourceId::new(0), source, XmlOptions::default())
+        .map_err(|error| error.to_string())?;
+    let attributes = events
+        .iter()
+        .find_map(|event| match event {
+            XmlEvent::StartElement {
+                name, attributes, ..
+            } if name.local_name == "svg" => Some(attributes),
+            XmlEvent::StartElement { .. } => None,
+            _ => None,
+        })
+        .ok_or_else(|| "asset-viewer-svg-unitless-size-profile-requires-svg-root".to_owned())?;
+    let attribute = |name: &str| {
+        attributes.iter().find_map(|attribute| {
+            (attribute.name.namespace_uri.is_none() && attribute.name.local_name == name)
+                .then(|| attribute.value.trim())
+        })
+    };
+    if attribute("viewBox").is_some() {
+        return Ok(SvgViewportSource::DocumentViewBox);
+    }
+    if attribute("preserveAspectRatio").is_some() {
+        return Err(
+            "asset-viewer-svg-unitless-size-profile-does-not-admit-preserve-aspect-ratio-without-viewbox"
+                .into(),
+        );
+    }
+    let width = attribute("width").ok_or_else(|| {
+        "asset-viewer-svg-unitless-size-profile-requires-root-width-and-height".to_owned()
+    })?;
+    let height = attribute("height").ok_or_else(|| {
+        "asset-viewer-svg-unitless-size-profile-requires-root-width-and-height".to_owned()
+    })?;
+    let parse_dimension = |name: &str, value: &str| {
+        let dimension = value.parse::<f32>().map_err(|_| {
+            format!("asset-viewer-svg-unitless-size-profile-requires-unitless-numeric-{name}")
+        })?;
+        if !dimension.is_finite() || dimension <= 0.0 {
+            return Err(format!(
+                "asset-viewer-svg-unitless-size-profile-requires-positive-finite-{name}"
+            ));
+        }
+        Ok(dimension)
+    };
+    Ok(SvgViewportSource::Caller([
+        0.0,
+        0.0,
+        parse_dimension("width", width)?,
+        parse_dimension("height", height)?,
+    ]))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -2680,11 +2767,9 @@ fn camera_for_profile(profile: SurfaceCameraProfile, width: u32, height: u32) ->
             if !zoom.is_finite() || zoom <= 0.0 {
                 return None;
             }
-            let camera = Camera {
-                view: Mat4::from_scale(Vec3::new(zoom, zoom, 1.0))
-                    * Mat4::from_translation(Vec3::new(-center[0], -center[1], 0.0)),
-                ..Camera::default()
-            };
+            let mut camera = Camera::orthographic_2d_with_height(width as f32, height as f32, 2.0);
+            camera.view = Mat4::from_scale(Vec3::new(zoom, zoom, 1.0))
+                * Mat4::from_translation(Vec3::new(-center[0], -center[1], 0.0));
             camera.view.is_finite().then_some(camera)
         }
         SurfaceCameraProfile::RigidModel {
@@ -2993,17 +3078,48 @@ fn transform_direction(matrix: TransformMatrix, direction: [f32; 3]) -> [f32; 3]
 #[cfg(test)]
 mod tests {
     use super::{
-        bounded_source_name, camera_for_profile, camera_observation, inspection_light_intensity,
-        is_rigid_affine_transform, map_s1000d_fallback_callout, opaque_model_render_state,
-        orbit_direction, presentation_target_id, rotate_direction_about_y, transform_direction,
-        transform_point, SurfaceCameraProfile, ViewerManifest, ViewerManifestSource,
-        ViewerManifestTarget, ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY,
+        asset_viewer_svg_viewport_source, bounded_source_name, camera_for_profile,
+        camera_observation, inspection_light_intensity, is_rigid_affine_transform,
+        map_s1000d_fallback_callout, opaque_model_render_state, orbit_direction,
+        presentation_target_id, rotate_direction_about_y, transform_direction, transform_point,
+        SurfaceCameraProfile, ViewerManifest, ViewerManifestSource, ViewerManifestTarget,
+        ViewerManifestWarning, ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY,
         MANIFEST_AUTHORITY, MANIFEST_SCHEMA_VERSION, SURFACE_AUTHORITY,
     };
     use cgm_corpus::{CgmTextOrientation, CgmVdcExtent};
     use presentation_control::PresentationTargetKind;
     use tokimu::math::Vec3;
     use tokimu::{BlendMode, Camera, CullMode, DepthTest};
+    use ui_tools::provider::SvgViewportSource;
+
+    #[test]
+    fn svg_product_viewport_uses_view_box_or_strict_unitless_root_size() {
+        assert_eq!(
+            asset_viewer_svg_viewport_source(
+                r#"<svg viewBox="0 0 10 20" width="100%" height="2px"/>"#,
+            ),
+            Ok(SvgViewportSource::DocumentViewBox),
+        );
+        assert_eq!(
+            asset_viewer_svg_viewport_source(r#"<svg width="70" height="35.5"/>"#),
+            Ok(SvgViewportSource::Caller([0.0, 0.0, 70.0, 35.5])),
+        );
+    }
+
+    #[test]
+    fn svg_product_unitless_size_rejects_units_missing_and_conflicting_policy() {
+        for source in [
+            r#"<svg width="70px" height="70"/>"#,
+            r#"<svg width="70" height="100%"/>"#,
+            r#"<svg width="70"/>"#,
+            r#"<svg width="0" height="70"/>"#,
+            r#"<svg width="70" height="70" preserveAspectRatio="none"/>"#,
+        ] {
+            let error = asset_viewer_svg_viewport_source(source)
+                .expect_err("non-unitless or conflicting viewport meaning must reject");
+            assert!(error.contains("asset-viewer-svg-unitless-size-profile"));
+        }
+    }
 
     #[test]
     fn surface_authority_does_not_claim_asset_or_model_meaning() {
@@ -3130,6 +3246,20 @@ mod tests {
             },
             supported_operations: vec!["inspect"],
         });
+        let source_warning =
+            ViewerManifestWarning::source("source-warning", "preparation", "source-scoped warning");
+        let source_warning_json = serde_json::to_string(&source_warning).unwrap();
+        assert!(source_warning_json.contains("\"scope\":\"source\""));
+        assert!(!source_warning_json.contains("targetId"));
+        let target_warning = ViewerManifestWarning::target(
+            "target-warning",
+            "preparation",
+            id.to_string(),
+            "target-scoped warning",
+        );
+        let target_warning_json = serde_json::to_string(&target_warning).unwrap();
+        assert!(target_warning_json.contains("\"scope\":\"target\""));
+        assert!(target_warning_json.contains(&format!("\"targetId\":\"{id}\"")));
         let encoded = serde_json::to_string(&manifest).unwrap();
         assert!(encoded.contains(MANIFEST_SCHEMA_VERSION));
         assert!(encoded.contains(MANIFEST_AUTHORITY));
@@ -3187,6 +3317,23 @@ mod tests {
         assert_ne!(wide.projection, Camera::default().projection);
         assert_ne!(wide.projection, square.projection);
         assert_eq!(wide.view, square.view);
+    }
+
+    #[test]
+    fn flat_camera_preserves_equal_world_distances_across_wide_pixels() {
+        let profile = SurfaceCameraProfile::Flat {
+            center: [0.5, 0.5],
+            zoom: 1.7,
+        };
+        let width = 960.0;
+        let height = 600.0;
+        let camera = camera_for_profile(profile, width as u32, height as u32)
+            .expect("valid aspect-aware flat camera");
+        let projection = camera.projection.to_cols_array_2d();
+        let x_pixels_per_world_unit = projection[0][0].abs() * width * 0.5;
+        let y_pixels_per_world_unit = projection[1][1].abs() * height * 0.5;
+        assert!((x_pixels_per_world_unit - y_pixels_per_world_unit).abs() < 0.000_1);
+        assert_ne!(camera.projection, Camera::default().projection);
     }
 
     #[test]

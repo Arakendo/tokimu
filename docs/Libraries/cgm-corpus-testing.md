@@ -410,6 +410,46 @@ separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of
 estimated position-only mesh data. These are diagnostic-profile limits, not
 general CGM presentation or Asset Viewer limits.
 
+### AR-0034 structural diagnostic-outline classification
+
+The 2026-09-02 schema-v6 local scan adds a corpus-private classifier instead
+of widening the Asset Viewer's three exact S1000D profiles. Two repeated scans
+produced byte-identical JSON with SHA-256
+`25091328f1da0ce8dcc9892de5dbfd389903e77c3eb0c2c63a51dd39f6b63ee2`.
+Across 80 unique payloads it classified 34 as bounded diagnostic-outline
+candidates and rejected 46:
+
+| Deterministic rejection reason | Unique payloads |
+| --- | ---: |
+| point ceiling exceeded | 29 |
+| line colour unresolved or absent | 9 |
+| primitive lowering incomplete | 7 |
+| source text requires separately reviewed fallback | 1 |
+
+The classifier also rejects multiple pictures, empty primitive sets,
+unexecuted metafile defaults, active or unresolved clipping, unresolved line
+type/width, and source/primitive/contour ceilings. It retains deferred feature
+kinds in every result. Passing does not mean those features are realized; it
+means the source is eligible for a separately bounded, visibly
+`diagnostic-only` outline experiment.
+
+The two already reviewed real-coordinate profiles pass the generic predicate.
+The integer bicycle profile correctly does not, because its four labels rely on
+the separately reviewed product-private fallback-text mapping. A newly selected
+candidate, source hash
+`077b9440e0675016df5088e9ba7c58c084a7e40c8bfdf2f557b16185d7ebac3f`,
+then completed the corpus-only structural stroke probe with 2,407 primitives,
+16,678 source points, 258,378 generated vertices, 86,126 triangles, and
+3,100,536 estimated mesh bytes. Its grouped geometry fingerprint is
+`edb9709067b66dd67d094effdc9f16d7b58474e0e8500984f5a285ca35d63919`;
+its source-range fingerprint is
+`616adb4dafbf7f6150b656d0a4f01b176ef3bb03901f149de4576904e0b6e399`.
+The artifact remains below `target/asset-viewer/` and contains no CGM payload.
+
+This is mechanism and selection evidence, not product admission. Manual/live
+inspection of a newly accepted candidate and review of its retained omissions
+remain required before replacing filename-specific Asset Viewer profiles.
+
 Its framing-only descriptor inventory observes one raw real-VDC profile across
 all 196 real-coordinate files. FIPS PUB 128 / ANSI X3.122-1986 Part 3 attributes
 that profile as explicit IEEE floating-32, with the standards-defined fixed-32
@@ -1218,8 +1258,10 @@ Deliverables:
       inferring CGM paint or edge execution.
 - [x] Add the second independent `POLYGN03` polygon control and retain its
       closed-contour evidence at the same source-to-vector boundary.
-- [x] Add the independent `POLYBZ02` continuous PolyBezier control as
-      source-only evidence; cubic-segment lowering remains unadmitted.
+- [x] Add the independent `POLYBZ02` continuous PolyBezier control. After the
+      local S1000D campaign supplied real-coordinate pressure, it and the
+      discontinuous/comparison controls lower importer-side to ordinary open
+      contours while preserving source continuity and control points.
 - [x] Add the independent `PLGSET02` open-edge control as an expected
       topology boundary without synthesizing generic contours or edge output.
 - [x] Add the independent `CLIPNG03` explicit-`OFF` subset-rectangle control
@@ -1260,8 +1302,8 @@ Deliverables:
       generic cap, dash, and stroke expansion remain unadmitted.
 - [x] Recalculate all coverage denominators after every admitted batch. The
       current pinned selection is 70/353 source files and 37/129
-      geometry-classified files; its runner disposition is 35 vector passes,
-      33 source-only cases, no expected source-profile boundary, and two
+      geometry-classified files; its runner disposition is 38 vector passes,
+      30 source-only cases, no expected source-profile boundary, and two
       expected topology boundaries.
 - [x] Preserve explicit expected-invalid and expected-unsupported cases:
       `VDCEXT05` graduated after attributed real-VDC support, while `PLGSET01`
@@ -1297,12 +1339,13 @@ Acceptance criteria:
 Deliverables:
 
 - [x] Record whether CGM is a genuinely independent producer of the shared
-      presentation-geometry boundary. Thirty-four selected source-to-vector
+      presentation-geometry boundary. Thirty-eight selected source-to-vector
       cases consume importer output through existing `VectorPath` contracts.
 - [x] Record whether native curve ownership remains importer-side or gains new
-      pressure for shared curve representation. Admitted CGM arcs flatten
-      importer-side into ordinary paths; PolyBezier remains source-only, so no
-      shared native-curve representation is earned.
+      pressure for shared curve representation. Admitted CGM arcs and
+      PolyBezier cubics flatten importer-side into ordinary paths. Continuous
+      and discontinuous PolyBezier topology remains source-owned, so no shared
+      native-curve representation is earned.
 - [x] Record whether stateful paint and clipping resolution expose missing
       provider-neutral contracts. Separate resolved fill and rectangular-clip
       controls reuse existing generic operations. `CLIPNG05` retains pressure

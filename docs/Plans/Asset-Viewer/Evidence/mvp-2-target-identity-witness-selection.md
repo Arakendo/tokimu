@@ -87,7 +87,9 @@ remain outside this experiment and remain governed by AR-0011.
 ## Implemented Observation
 
 The product-private WASM adapter now emits schema
-`tokimu-asset-viewer-manifest-mvp2-v1`. The TypeScript and C# surfaces expose
+`tokimu-asset-viewer-manifest-mvp2-v1`. That historical schema was superseded
+by AR-0039's `tokimu-asset-viewer-manifest-mvp2-v2`, which adds explicit
+source/target warning scope without changing target identity. The TypeScript and C# surfaces expose
 that observation without parsing source grammar. Resolution accepts an exact
 current target ID or a unique bounded source name and rejects foreign-session,
 stale-revision, unknown, and ambiguous references before target lookup.

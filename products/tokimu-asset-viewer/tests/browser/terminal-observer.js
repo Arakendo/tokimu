@@ -1,6 +1,7 @@
 const parameters = new URLSearchParams(window.location.search);
 const endpoint = parameters.get("tokimu_observer");
 const runId = parameters.get("tokimu_run");
+const operation = parameters.get("tokimu_operation") ?? "asset-viewer-mvp3-live-bounded-console-witness";
 const subjectId = crypto.randomUUID();
 let sequence = 0;
 let terminal = false;
@@ -20,7 +21,7 @@ function emit(event, detail = "") {
       subjectId,
       sequence,
       event,
-      operation: "asset-viewer-mvp3-live-bounded-console-witness",
+      operation,
       detail: String(detail).slice(0, 4096),
     }),
   }).catch(() => {
@@ -30,7 +31,7 @@ function emit(event, detail = "") {
 
 function inspect() {
   const state = document.documentElement.dataset.state;
-  const detail = document.querySelector("#report")?.textContent?.trim() ?? "";
+  const detail = document.querySelector("#terminal-report, #report")?.textContent?.trim() ?? "";
   if (state === "complete") {
     emit("operation-completed", detail);
     terminal = true;

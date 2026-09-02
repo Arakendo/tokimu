@@ -66,7 +66,7 @@ function Get-Sha256([byte[]]$Bytes) {
     }
 }
 
-$fixtureFiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Recurse -File -Filter *.CGM)
+$fixtureFiles = @(Get-ChildItem -LiteralPath $FixtureRoot -Recurse -File)
 $uniqueFixtures = @{}
 foreach ($file in $fixtureFiles) {
     $bytes = [System.IO.File]::ReadAllBytes($file.FullName)
@@ -80,7 +80,7 @@ foreach ($file in $fixtureFiles) {
     }
 }
 if ($fixtureFiles.Count -eq 0 -or $uniqueFixtures.Count -eq 0) {
-    throw "The local S1000D fixture root contains no CGM files."
+    throw "The local S1000D fixture root contains no protected files."
 }
 
 $protectedLengths = @{}

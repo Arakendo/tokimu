@@ -9,10 +9,13 @@ Every entry is explicitly limited to `selected-files` coverage.
 | SVG | selected files | complete | yes | yes | yes | pan, zoom, fit, reset | current viewport |
 | GLB | selected files | complete, partial | yes | yes | yes | orbit, pan, zoom, fit, reset | current viewport |
 | PNG | selected files | complete | no | no | no | pan, zoom, fit, reset | current viewport |
+| JPEG | selected files | partial | no | no | no | pan, zoom, fit, reset | current viewport |
 | CGM | selected files | complete, partial | yes | yes | yes | pan, zoom, fit, reset | current viewport |
 | FBX | selected files | partial | yes | yes | yes | orbit, pan, zoom, fit, reset | current viewport |
 
-This is a product/API observation, not a claim of full source-format support or
+JPEG is targetless and reports one source-scoped colour-management warning;
+EXIF orientation application, ICC conversion, and unsupported JPEG profiles
+remain outside the bounded admission. This is a product/API observation, not a claim of full source-format support or
 a new engine capability contract. The existing global flags remain for session
 mechanics; consumers use `formatProfiles` when availability depends on the
 loaded format.

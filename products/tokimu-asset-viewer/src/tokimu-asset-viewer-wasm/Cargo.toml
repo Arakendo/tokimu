@@ -17,9 +17,11 @@ presentation-control = { path = "../../../../corpus/lib/presentation-control" }
 raster-image-corpus = { path = "../../../../corpus/lib/raster-image-corpus" }
 serde.workspace = true
 serde_json = "1"
+sha2 = "0.10"
 tokimu = { path = "../../../../crates/tokimu", features = ["experimental-directional-light", "render"] }
 ui-tools = { path = "../../../../corpus/lib/ui-tools" }
 wasm-bindgen.workspace = true
+xml-tools = { path = "../../../../corpus/lib/xml-tools" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen-futures = "0.4"

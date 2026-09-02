@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tokimu Asset Viewer JPEG source-warning witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 760px; }
+    #viewer { width: 640px; min-height: 360px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 640px; height: 360px; }
+    #viewer .tokimu-asset-viewer-toolbar { display: none; }
+    pre { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>JPEG source-warning witness</h1>
+    <p id="progress" role="status">initializing</p>
+    <div id="viewer" aria-label="JPEG warning rendering surface"></div>
+    <output id="terminal-report" hidden></output>
+    <pre id="report">waiting</pre>
+  </main>
+  <script type="module" src="terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "../../src/Tokimu.AssetViewer.Blazor/wwwroot/tokimu-asset-viewer.js";
+
+    const progress = document.querySelector("#progress");
+    const reportElement = document.querySelector("#report");
+    const terminalReport = document.querySelector("#terminal-report");
+
+    const generatedJpeg = async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 8;
+      canvas.height = 4;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#d9488f";
+      context.fillRect(0, 0, 4, 4);
+      context.fillStyle = "#35b779";
+      context.fillRect(4, 0, 4, 4);
+      const blob = await new Promise((resolve, reject) => canvas.toBlob(
+        (candidate) => candidate === null
+          ? reject(new Error("jpeg-warning-witness-encoder-returned-null"))
+          : resolve(candidate),
+        "image/jpeg",
+        0.9,
+      ));
+      if (blob.type !== "image/jpeg") throw new Error(`jpeg-warning-witness-media-type:${blob.type}`);
+      return new Uint8Array(await blob.arrayBuffer());
+    };
+
+    const run = async () => {
+      const viewerHost = document.querySelector("#viewer");
+      const viewer = createAssetViewerSession(viewerHost);
+      await viewer.initialize();
+      const bytes = await generatedJpeg();
+      const loadObservation = await viewer.load({
+        fileName: "generated-warning-witness.jpg",
+        format: "jpeg",
+        bytes,
+      });
+      const manifest = viewer.getManifest();
+      const warning = manifest.warnings.find(
+        (candidate) => candidate.code === "jpeg-colour-management-unavailable",
+      );
+      if (
+        manifest.schemaVersion !== "tokimu-asset-viewer-manifest-mvp2-v2" ||
+        manifest.presentationStatus !== "partial" ||
+        manifest.targets.length !== 0 ||
+        warning?.scope !== "source" ||
+        "targetId" in (warning ?? {})
+      ) {
+        throw new Error("jpeg-warning-witness-manifest-contract-invalid");
+      }
+      const warningPanel = viewerHost.querySelector(".tokimu-asset-viewer-warning");
+      if (
+        warningPanel?.hidden !== false ||
+        !warningPanel.textContent.includes("exact colours may differ")
+      ) {
+        throw new Error("jpeg-warning-witness-viewport-warning-missing");
+      }
+      const consoleDiagnostic = viewer.executeConsoleCommand(
+        "DIAGNOSTICS jpeg-colour-management-unavailable",
+      ).split("\n")
+        .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+        .find((diagnostic) => diagnostic?.code === "jpeg-colour-management-unavailable");
+      if (consoleDiagnostic?.targetId !== null) {
+        throw new Error("jpeg-warning-witness-console-attribution-invalid");
+      }
+      const capture = await viewer.capturePng({ maxWidth: 320, maxHeight: 200 });
+      const captureWarning = capture.observation.warnings[0];
+      if (
+        capture.observation.presentationStatus !== "partial" ||
+        capture.observation.warnings.length !== 1 ||
+        captureWarning.scope !== "source" ||
+        "targetId" in captureWarning
+      ) {
+        throw new Error("jpeg-warning-witness-capture-attribution-invalid");
+      }
+      let failedSuccessor = null;
+      try {
+        await viewer.load({
+          fileName: "malformed-successor.jpg",
+          format: "jpeg",
+          bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+        });
+        throw new Error("jpeg-warning-witness-malformed-successor-committed");
+      } catch (error) {
+        failedSuccessor = String(error);
+      }
+      const afterFailure = viewer.getManifest();
+      if (
+        afterFailure.contentRevision !== manifest.contentRevision ||
+        JSON.stringify(afterFailure.warnings) !== JSON.stringify(manifest.warnings)
+      ) {
+        throw new Error("jpeg-warning-witness-failed-successor-changed-committed-warning");
+      }
+      viewer.dispose();
+      return {
+        status: "complete",
+        authority: "ar-0039-live-browser-source-warning-conformance",
+        sourceBytes: bytes.length,
+        loadObservation,
+        manifest: {
+          schemaVersion: manifest.schemaVersion,
+          contentRevision: manifest.contentRevision,
+          presentationStatus: manifest.presentationStatus,
+          targets: manifest.targets.length,
+          warning,
+        },
+        viewportWarningVisible: true,
+        consoleDiagnostic,
+        capture: {
+          mediaType: capture.blob.type,
+          encodedBytes: capture.blob.size,
+          width: capture.observation.width,
+          height: capture.observation.height,
+          presentationStatus: capture.observation.presentationStatus,
+          warning: captureWarning,
+        },
+        failedSuccessor,
+        lastKnownGoodWarningPreserved: true,
+      };
+    };
+
+    try {
+      const result = await run();
+      reportElement.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      progress.textContent = "Complete: source warning remained consistent across the committed viewer result.";
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      const result = {
+        status: "failed",
+        error: String(error),
+        authority: "ar-0039-live-browser-source-warning-conformance",
+      };
+      reportElement.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      progress.textContent = "Witness failed; see the report.";
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

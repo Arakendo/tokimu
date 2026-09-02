@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AR-0034 PolyBezier CGM witness</title>
+  <style>
+    body { margin: 0; padding: 1rem; color: #dceaf2; background: #111820; font: 14px system-ui; }
+    main { max-width: 1100px; }
+    #viewer { width: 960px; min-height: 600px; border: 1px solid #4b6673; }
+    #viewer canvas { display: block; width: 960px; height: 600px; }
+    #viewer .tokimu-asset-viewer-console { max-height: 14rem; overflow: auto; }
+    pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>AR-0034 PolyBezier CGM witness</h1>
+    <p>One hash-verified local protected file exercises newly lowerable PolyBezier geometry through the unchanged structural diagnostic-outline rule.</p>
+    <p id="progress" role="status">Initializing…</p>
+    <div id="viewer" aria-label="PolyBezier CGM inspection surface"></div>
+    <output id="terminal-report" hidden></output>
+    <pre id="report">waiting</pre>
+  </main>
+  <script type="module" src="/terminal-observer.js"></script>
+  <script type="module">
+    import { createAssetViewerSession } from "/tokimu-asset-viewer.js";
+
+    const progress = document.querySelector("#progress");
+    const report = document.querySelector("#report");
+    const terminalReport = document.querySelector("#terminal-report");
+
+    const latestError = (viewer) => viewer.executeConsoleCommand("DIAGNOSTICS")
+      .split("\n")
+      .map((line) => { try { return JSON.parse(line); } catch { return null; } })
+      .filter((entry) => entry?.severity === "error")
+      .at(-1) ?? null;
+
+    try {
+      const response = await fetch("/fixture/current.cgm", { cache: "no-store" });
+      if (!response.ok) throw new Error(`polybezier-fixture-fetch-failed:${response.status}`);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const viewer = createAssetViewerSession(document.querySelector("#viewer"));
+      await viewer.initialize();
+      window.dispatchEvent(new CustomEvent("tokimu-witness-progress", { detail: "surface-ready" }));
+      const loadObservation = await viewer.load({
+        fileName: "ar0034-polybezier-candidate.cgm",
+        format: "cgm",
+        bytes,
+      });
+      const manifest = viewer.getManifest();
+      const requiredWarnings = new Set([
+        "cgm-diagnostic-outline-not-complete-presentation",
+        "cgm-source-appearance-not-reproduced",
+      ]);
+      for (const code of requiredWarnings) {
+        if (!manifest.warnings.some((warning) => warning.scope === "source" && warning.code === code)) {
+          throw new Error(`polybezier-warning-missing:${code}`);
+        }
+      }
+      if (
+        manifest.presentationStatus !== "diagnostic-only" ||
+        manifest.targets.length !== 134 ||
+        !loadObservation.includes("profile=bounded-structural-cgm-diagnostic-outline-v1") ||
+        !loadObservation.includes("triangles=4568")
+      ) {
+        throw new Error("polybezier-product-observation-invalid");
+      }
+      const capture = await viewer.capturePng({ maxWidth: 640, maxHeight: 400 });
+      const committedRevision = manifest.contentRevision;
+      let failedSuccessor = null;
+      try {
+        await viewer.load({
+          fileName: "ar0034-polybezier-candidate.cgm",
+          format: "cgm",
+          bytes: new Uint8Array([0, 1, 2, 3]),
+        });
+        throw new Error("malformed-successor-unexpectedly-committed");
+      } catch (error) {
+        failedSuccessor = latestError(viewer) ?? { message: String(error) };
+      }
+      const afterFailure = viewer.getManifest();
+      if (afterFailure.contentRevision !== committedRevision || afterFailure.targets.length !== 134) {
+        throw new Error("polybezier-failed-successor-replaced-last-known-good");
+      }
+      const result = {
+        status: "complete",
+        authority: "ar-0034-one-newly-lowerable-polybezier-protected-browser-witness",
+        sourceBytes: bytes.length,
+        loadObservation,
+        presentationStatus: manifest.presentationStatus,
+        targetCount: manifest.targets.length,
+        warningCodes: manifest.warnings.map((warning) => warning.code),
+        capture: {
+          mediaType: capture.blob.type,
+          encodedBytes: capture.blob.size,
+          width: capture.observation.width,
+          height: capture.observation.height,
+          contentRevision: capture.observation.contentRevision,
+          presentationStatus: capture.observation.presentationStatus,
+        },
+        failedSuccessor,
+        lastKnownGoodPreserved: true,
+      };
+      window.__tokimuAr0034PolyBezier = result;
+      progress.textContent = "PolyBezier diagnostic outline committed.";
+      report.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      document.documentElement.dataset.state = "complete";
+    } catch (error) {
+      const result = {
+        status: "failed",
+        error: String(error),
+        authority: "ar-0034-one-newly-lowerable-polybezier-protected-browser-witness",
+      };
+      window.__tokimuAr0034PolyBezier = result;
+      progress.textContent = "PolyBezier witness failed.";
+      report.textContent = JSON.stringify(result, null, 2);
+      terminalReport.textContent = JSON.stringify(result);
+      document.documentElement.dataset.state = "failed";
+    }
+  </script>
+</body>
+</html>

@@ -12,7 +12,7 @@
             Choose an asset
             <input @ref="_fileInput"
                    type="file"
-                   accept=".svg,.glb,.png,.cgm,.fbx,image/svg+xml,image/png,model/gltf-binary" />
+                   accept=".svg,.glb,.png,.jpg,.jpeg,.cgm,.fbx,image/svg+xml,image/png,image/jpeg,model/gltf-binary" />
         </label>
         <output @ref="_fileStatus" role="status" aria-live="polite">
             Choose an SVG, GLB, PNG, CGM, or FBX file to view it locally.
@@ -337,6 +337,12 @@
         CancellationToken cancellationToken = default) =>
         LoadAsync(fileName, "png", bytes, cancellationToken);
 
+    public ValueTask<string> LoadJpegAsync(
+        string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "jpeg", bytes, cancellationToken);
+
     public ValueTask<string> LoadCgmAsync(
         string fileName,
         byte[] bytes,
@@ -363,12 +369,12 @@
         }
         ArgumentException.ThrowIfNullOrWhiteSpace(format);
         format = format.ToLowerInvariant();
-        if (format is not ("svg" or "glb" or "png" or "cgm" or "fbx"))
+        if (format is not ("svg" or "glb" or "png" or "jpeg" or "cgm" or "fbx"))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(format),
                 format,
-                "The Asset Viewer supports SVG, GLB, PNG, CGM, and FBX files.");
+                "The Asset Viewer supports SVG, GLB, PNG, JPEG, CGM, and FBX files.");
         }
         ArgumentNullException.ThrowIfNull(bytes);
         if (bytes.Length > PackageMaximumFileBytes)

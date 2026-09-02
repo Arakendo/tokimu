@@ -115,6 +115,11 @@ comparison and its tolerance policy remain future corpus work. EXIF
 orientation is observed rather than applied, and ICC metadata records chunk
 completeness without performing color conversion.
 
+The `local-jpeg-scan` binary applies those exact inspector/decoder limits to an
+explicit caller-supplied directory and writes deterministic metadata plus
+decoded fingerprints. It is local corpus inventory, not product admission,
+pixel conformance, fixture discovery, or redistribution authority.
+
 ## Admission
 
 This crate is corpus evidence, not an admitted Tokimu image capability.

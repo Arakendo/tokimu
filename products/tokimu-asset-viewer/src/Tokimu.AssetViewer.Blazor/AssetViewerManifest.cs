@@ -18,12 +18,14 @@ public sealed record AssetViewerManifest(
     [property: JsonPropertyName("authority")] string Authority);
 
 /// <summary>
-/// Target-scoped omitted or deferred presentation meaning.
+/// Source- or target-scoped omitted or deferred presentation meaning. A
+/// source warning has no target ID; a target warning requires a current ID.
 /// </summary>
 public sealed record AssetViewerManifestWarning(
+    [property: JsonPropertyName("scope")] string Scope,
     [property: JsonPropertyName("code")] string Code,
     [property: JsonPropertyName("stage")] string Stage,
-    [property: JsonPropertyName("targetId")] string TargetId,
+    [property: JsonPropertyName("targetId")] string? TargetId,
     [property: JsonPropertyName("message")] string Message);
 
 /// <summary>

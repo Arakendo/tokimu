@@ -4,11 +4,11 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active |
+| Status | Maintainer-parked as of 2026-09-02 |
 | Controlling plan | [Embeddable WASM CAD Asset Viewer And Blazor Consumer](embeddable-wasm-cad-asset-viewer.md) |
 | Product home | [`products/tokimu-asset-viewer`](../../../products/tokimu-asset-viewer/README.md) |
 | Conformance home | [`corpus/consumers/tokimu-asset-viewer-conformance`](../../../corpus/consumers/tokimu-asset-viewer-conformance/DESIGN.md) |
-| Current gate | Local S1000D compatibility follow-up; truthful failure classification before format/profile expansion |
+| Current gate | None while parked; reopen only on an explicit maintainer request |
 | Existing prototype | `corpus/consumers/aspnet-wasm-asset-workbench` |
 
 ## Purpose
@@ -32,19 +32,49 @@ do not own the product implementation.
 
 ## Next Action
 
+No implementation slice is authorized while this campaign is parked. Reopen
+only when the maintainer explicitly asks to resume the Asset Viewer. On
+reopening, first reconcile the retained working tree and validation evidence,
+then select a new bounded slice from the controlling plan rather than assuming
+that the previously active task remains current.
+
+The latest retained product finding is a CGM resource-envelope pressure point,
+not an importer decode defect: 31 rejected S1000D contents exceed the current
+32,768-point diagnostic-viewer ceiling, with observed inputs reaching 51,223
+points. Do not raise that ceiling without a separately authorized native and
+browser pressure slice covering triangle, vertex, mesh-byte, allocation, and
+failure-preservation behavior. Canvas/backing-buffer aspect correction has
+been implemented and externally observed, but the related changes remain part
+of the parked working state until deliberately reviewed and committed.
+
+### Retained campaign history
+
 The 2026-09-01 local S1000D audit found that the importers are ahead of the
 product admission layer: all 199 CGM copies decode and 181 fully vector-lower,
 but only eight copies match one of the three deliberately selected viewer
-profiles. The three local SVGs expose two separate gaps, while all ten PNGs are
-statically compatible candidates and JPEG remains disabled at product intake.
-The viewer currently collapses these different outcomes into one generic load
-failure.
+profiles. The three local SVGs exposed two separate gaps, all ten PNGs were
+statically compatible, and JPEG initially stopped at product intake. The
+subsequent slices close truthful error classification, the two small SVG
+viewports, and bounded partial JPEG presentation; structural CGM admission is
+the remaining gate.
 
-Begin Slice 1 of the
+Slices 1 through 3 of the
 [Local S1000D Asset Viewer Compatibility Audit And Action Plan](Studies/local-s1000d-asset-viewer-compatibility-audit-and-action-plan.md):
-classify product-visible failures truthfully without widening any format
-profile. Then add the deterministic local compatibility report. Reopen
-AR-0034 before replacing exact CGM profile hints with structural diagnostic
+now classify product-visible failures truthfully and provide a deterministic
+238-file local compatibility report without widening any format profile. Two
+externally observed Edge runs reproduced the same summary: eight CGMs and all
+ten PNGs presented, three SVGs and 191 CGMs retained admission blockers, and 26
+disabled raster/SWF files stopped at intake. Begin the narrow small-GHS SVG
+viewport slice next. Reopen AR-0034 before replacing exact CGM profile hints
+with structural diagnostic admission. The two small 70×70 GHS SVGs now use a
+strict unitless root-size fallback through the existing caller-viewport seam
+and present completely; the large technical SVG remains rejected at its
+separate text/stroke profile boundary. All 20 local baseline 8-bit YCbCr JPEGs
+now execute through the same targetless raster shape as PNG, including package
+and externally observed failure/capture lifecycle evidence. AR-0039 admits
+explicit source/target warning scope in manifest schema v2; JPEG now presents
+as partial with one source-scoped colour-management warning that agrees across
+the viewport, manifest, console, and capture. Return to AR-0034 structural CGM
 admission.
 
 ### Prior campaign state

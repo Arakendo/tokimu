@@ -26,29 +26,62 @@ replacement-pressure witness. Run
 `browser/serve-webgpu-witness.ps1` to rebuild the WASM adapter and serve that
 witness from the workspace root.
 
-`browser/s1000d-cgm-host.html` is an opt-in, local-only witness for the two
-bounded S1000D diagnostic-outline profiles. It reads fixtures directly from
+`browser/jpeg-source-warning-host.html` is the focused AR-0039 witness. It
+generates a tiny JPEG in the browser, loads it through the real WASM/provider
+path, and requires the same source-scoped warning in the manifest, visible
+warning panel, console diagnostic, and PNG capture metadata. A malformed
+successor must preserve the committed warning. It uses no protected fixture.
+
+`browser/s1000d-cgm-host.html` is retained opt-in, local-only S1000D evidence
+from before structural admission. It reads fixtures directly from
 `third-party-no-redist/S1000D` at runtime and therefore is neither ordinary CI
-evidence nor a package asset. With the witness server running, use `?fixture=0`
-for the integer profile, `?fixture=1` for the broad real-coordinate profile,
-and `?fixture=2` for the Issue 6 `0380` real mixed-path profile.
-Each run checks diagnostic-only manifest/capture authority, source-element
-targets, view controls, console status, resize/DPI handling,
-malformed-successor containment, unload, reload, and a further committed
-replacement. Its lifecycle gate requires four load attempts, three committed
-loads, one failed load, and one unload. Add `&dispose=1` when the run should
-also prove final canvas release rather than leave the image visible for
-inspection. The integer witness also requires four source-positioned
-callout digits, 53 fallback bitmap cells, and a plain-language approximation
-warning; the real-coordinate witness admits no fallback text.
+evidence nor a package asset. The generic product rule no longer selects those
+files by basename. Real-coordinate fixtures that satisfy the bounded
+structural predicate enter the same `diagnostic-only` profile as any other CGM;
+the historical integer fallback-text witness remains outside that generic
+predicate because its source text requires separate reviewed handling.
 
 `packaging/verify-s1000d-no-redistribution.ps1` is an opt-in local audit. With
 the protected fixture root present and the current NuGet candidate already
-built, it verifies that no protected path or exact CGM payload appears in Git,
+built, it verifies that no protected path or exact protected payload appears in Git,
 generated static/handoff files, the package archive, or the shipped WASM, and
 that no npm archive exists for the product's currently unadmitted npm profile.
 Its result explicitly does not claim detection of arbitrary semantic or lossy
 derivatives and does not replace provenance review.
+
+`browser/prepare-s1000d-compatibility-audit.ps1` prepares a deterministic,
+metadata-only index of an explicitly supplied local S1000D tree. It invokes the
+real CGM corpus scanner for CGM source and vector-lowering outcomes, records
+relative paths, hashes, byte counts, and format counts, and writes only beneath
+the ignored `target/` tree by default. Missing protected fixtures produce a
+`skipped` result rather than a pass or workspace failure.
+
+With the normal witness server running, open
+`browser/s1000d-compatibility-audit-host.html` to exercise each enabled file
+through the actual Asset Viewer browser session. The host records one
+stage-attributed terminal product outcome per file and can download the
+metadata-only result. It does not embed source bytes, enter the NuGet package,
+or establish conformance without external terminal closure under ADR-0017.
+When using `hello-browser-terminal-observer`, append
+`tokimu_operation=asset-viewer-local-s1000d-compatibility-audit` to give the
+retained terminal record the correct operation identity.
+
+`browser/serve-ar0034-exact-provisional.ps1` is the narrow retained AR-0034
+visual-inspection host. It verifies one protected fixture's explicitly supplied
+SHA-256 before binding, then exposes only the selected allowlisted witness page,
+terminal-observer script, product JavaScript, two WASM binding files, and one
+opaque `/fixture/current.cgm` route. It has no directory mapping or browsing.
+The default retains the original exact-candidate witness; the allowlisted
+`ar0034-polybezier-host.html` page provides focused evidence for one newly
+lowerable PolyBezier candidate. The fixture hash limits host authority only; it
+does not select product semantics. The arbitrary served filename enters the
+bounded structural `diagnostic-only` rule without enabling protected-path
+access or package inclusion.
+
+```powershell
+& products/tokimu-asset-viewer/tests/browser/prepare-s1000d-compatibility-audit.ps1
+& products/tokimu-asset-viewer/tests/browser/serve-webgpu-witness.ps1
+```
 
 ```powershell
 & products/tokimu-asset-viewer/tests/packaging/verify-s1000d-no-redistribution.ps1
