@@ -398,8 +398,12 @@ The selected integer source also retains its encoded character-expansion
 factor, standard `EDGE JOIN` indicator, and explicit 16-bit picture-body VDC
 integer-precision override. These are importer-owned source snapshots only:
 they do not change the diagnostic stroke or fallback glyph realization. The
-selected witness consequently reports 83 deferred diagnostics; the only
-remaining unnamed controls are two class-3 element-19 records.
+selected witness consequently reports 83 deferred diagnostics. The only
+remaining unnamed controls are two class-3 element-19 records: their source
+class, element ID, offsets, framing, and occurrence count remain retained, but
+their semantics are unresolved because this campaign has no authoritative
+element-19 mapping. They are not named from memory or secondary implementation
+folklore.
 
 The real profile keeps the integer policy's 100,000-triangle ceiling and uses
 separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of

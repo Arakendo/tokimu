@@ -416,7 +416,12 @@ separate into:
 
 - 72 class-0 structural delimiter records retained without execution;
 - 9 metafile metadata/descriptor records;
-- 2 unclassified class-3 element-19 controls.
+- 2 unknown class-3 element-19 controls. Their framing, source offsets, class,
+  element ID, and occurrence counts remain retained, but their semantics are
+  unresolved because the accessible authoritative WebCGM profile stops its
+  control-element table at element 16 and no authoritative element-19 mapping
+  is available to this campaign. They must not be named from memory or a
+  secondary implementation.
 
 The four source `TEXT` records and their active `TEXT COLOR` are now retained
 as importer-owned source state rather than counted as deferred diagnostics.
@@ -699,8 +704,9 @@ omitted source feature as an importer defect:
 - **Ordinary importer backlog:** retain and classify additional source
   descriptor/attribute/control records when a selected fixture needs them;
   improve diagnostics and bounded failure messages without assigning new
-  presentation meaning. This includes the still-unclassified class-3
-  element-19 records. Character expansion, edge join, and picture-body VDC
+  presentation meaning. This includes the still-unknown class-3 element-19
+  records, whose source identity is retained while semantics remain unresolved
+  pending an authoritative mapping. Character expansion, edge join, and picture-body VDC
   integer precision are now retained as source state without realization.
 - **Retained architectural pressure:** real `POLYBEZIER` flattening, open-path
   clipping, exact text layout/font selection, source-faithful line
