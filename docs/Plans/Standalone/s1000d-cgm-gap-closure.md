@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active — MVP 0–6 selected-profile evidence complete; MVP 7 closure review in progress |
+| Status | Closed — selected-profile campaign complete; broader semantics and protected-source redistribution parked |
 | Date | 2026-09-01 |
 | Scope | Local `third-party-no-redist/S1000D` CGM compatibility, importer evidence, and bounded Asset Viewer presentation |
 | Governing review | AR-0034; reopen only on its named semantic triggers |
@@ -639,8 +639,11 @@ ordinary package build before a broad sweep is treated as release evidence.
       vector lowering, complete, partial, diagnostic-only, and unavailable.
 - [x] Run selected native and browser witnesses under externally observed
       terminal closure according to ADR-0017.
-- [ ] Verify no source fixture or derivative entered Git, generated package
-      assets, NuGet, npm, WASM data sections, or handoff output.
+- [x] Verify no protected path or exact source payload entered Git, generated
+      package assets, NuGet, npm, WASM data sections, or handoff output.
+- [x] Record that arbitrary semantic/lossy-derivative absence is not provable
+      by byte scanning and remains governed by provenance review and the
+      no-redistribution boundary.
 - [x] Update CGM corpus, Asset Viewer capability, and AR-0034 evidence with only
       the claims actually demonstrated.
 - [x] Decide whether remaining gaps are ordinary importer backlog, retained
@@ -675,8 +678,9 @@ eight generated/static-handoff files, one shipped WASM, and all 19 current
 NuGet entries. It found zero exact payload matches, zero protected tracked
 paths, and zero npm archives. This closes exact source-payload and protected-
 path leakage for the current candidate; arbitrary semantic/lossy derivatives
-and provenance review remain outside byte-scan authority, so the broader
-deliverable remains open.
+and provenance review remain outside byte-scan authority. The campaign parks
+that broader claim instead of converting a bounded exact-payload audit into a
+general non-derivation guarantee.
 
 The final browser witness performs one successful load, one malformed
 successor attempt, unload, reload, and one further committed replacement. It
@@ -706,8 +710,9 @@ omitted source feature as an importer defect:
   improve diagnostics and bounded failure messages without assigning new
   presentation meaning. This includes the still-unknown class-3 element-19
   records, whose source identity is retained while semantics remain unresolved
-  pending an authoritative mapping. Character expansion, edge join, and picture-body VDC
-  integer precision are now retained as source state without realization.
+  pending an authoritative mapping. Character expansion, edge join, and
+  picture-body VDC integer precision are now retained as source state without
+  realization.
 - **Retained architectural pressure:** real `POLYBEZIER` flattening, open-path
   clipping, exact text layout/font selection, source-faithful line
   type/width/cap/join realization, background composition, bundles/defaults,
@@ -725,9 +730,24 @@ This disposition closes the classification deliverable without closing the
 retained architectural questions or converting exclusions into permanent
 engine policy.
 
+### Plan disposition
+
+MVP 0 through MVP 7 satisfy their bounded acceptance criteria for this
+campaign. The plan closes with two structurally verified local Asset Viewer
+profiles, full attributed inventory accounting, explicit diagnostic-only
+presentation, last-known-good containment, externally observed browser
+termination, and an exact-payload no-redistribution gate.
+
+Closure does not admit general CGM/S1000D presentation, name class-3 element
+19, solve the retained geometry/paint/text/control pressure, prove physical GPU
+reclamation, or authorize protected-source redistribution. Future work must
+enter through the ordinary importer backlog or the architectural stop
+conditions below; it must not silently reopen this plan by widening either
+selected diagnostic profile.
+
 ## Architectural Stop Conditions
 
-Pause implementation and reopen or create an Architectural Review if closure
+Pause future implementation and reopen or create an Architectural Review if it
 requires any of the following:
 
 - CGM real-number or S1000D vocabulary in shared vector, renderer, TypeScript,
@@ -786,12 +806,15 @@ This plan is complete when:
   completeness across manifest, warning, console, and PNG metadata;
 - resource behavior is bounded and failure preserves last-known-good content;
 - external terminal observation closes selected browser survival claims; and
-- no fixture or reconstructable derivative is redistributed.
+- the current package candidate contains no protected path or exact fixture
+  payload, while broader derivative/provenance claims remain explicitly parked
+  outside byte-scan authority.
 
-The plan may park earlier if standards evidence, provenance, or measured
-resource behavior makes further support unjustified. Parking must retain the
-inventory, exact unsupported profiles, and product-visible limitations rather
-than collapsing them into “CGM unsupported.”
+The plan is now closed under that parking rule: unavailable authoritative
+element-19 semantics, protected-source provenance limits, and unadmitted
+presentation operations remain explicit. The retained inventory, exact
+unsupported profiles, and product-visible limitations must not later collapse
+into “CGM unsupported” or “CGM supported.”
 
 ## References
 
