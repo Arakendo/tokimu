@@ -35,6 +35,11 @@
         profile: "s1000d-integer-open-polyline-diagnostic-stroke-v1",
         targets: 2097,
         triangles: 63220,
+        fallbackCallouts: 4,
+        fallbackProvider: "ui-tools-builtin-bitmap",
+        warnings: 3,
+        groupedMeshes: 2,
+        groupedCommands: 54,
       },
       {
         label: "real mixed-path diagnostic",
@@ -42,6 +47,11 @@
         profile: "s1000d-real-mixed-path-diagnostic-outline-pressure-v1",
         targets: 1776,
         triangles: 90328,
+        fallbackCallouts: 0,
+        fallbackProvider: "none",
+        warnings: 2,
+        groupedMeshes: 1,
+        groupedCommands: 1,
       },
     ];
     const report = document.querySelector("#report");
@@ -75,12 +85,23 @@
         manifest.source?.format !== "cgm" ||
         manifest.presentationStatus !== "diagnostic-only" ||
         manifest.targets.length !== fixture.targets ||
-        manifest.warnings.length !== 2 ||
+        manifest.warnings.length !== fixture.warnings ||
         !observation.includes(`profile=${fixture.profile}`) ||
         !observation.includes(`triangles=${fixture.triangles}`) ||
-        !observation.includes("grouped-meshes=1; grouped-commands=1")
+        !observation.includes(`fallback-callouts=${fixture.fallbackCallouts}`) ||
+        !observation.includes(`fallback-provider=${fixture.fallbackProvider}`) ||
+        !observation.includes(`grouped-meshes=${fixture.groupedMeshes}; grouped-commands=${fixture.groupedCommands}`)
       ) {
         throw new Error(`S1000D diagnostic profile mismatch: ${JSON.stringify({ observation, manifest })}`);
+      }
+      const fallbackWarning = manifest.warnings.find(
+        (warning) => warning.code === "s1000d-fallback-callout-text-approximate",
+      );
+      if (
+        (fixture.fallbackCallouts > 0 && !fallbackWarning?.message.includes("fallback font")) ||
+        (fixture.fallbackCallouts === 0 && fallbackWarning)
+      ) {
+        throw new Error("S1000D fallback callout warning did not match the selected profile.");
       }
       if (manifest.targets.some((target) => target.supportedOperations.join(",") !== "inspect")) {
         throw new Error("S1000D diagnostic targets exposed unsupported appearance operations.");

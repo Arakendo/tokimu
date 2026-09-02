@@ -74,7 +74,10 @@ remains unavailable.
 Two opt-in local S1000D CGMs additionally exercise a bounded
 `diagnostic-only` outline profile. That status means the view is useful for
 inspection but is not a complete CGM image: exact line appearance, colours,
-text, background, bundles, and extended controls are not reproduced. These
+background, bundles, and extended controls are not reproduced. The selected
+integer bicycle profile additionally shows its four callout digits through
+Tokimu's built-in bitmap fallback font; exact font, alignment, and text
+appearance remain explicitly approximate. These
 profiles are selected and tested through local no-redistribution paths and are
 never included in the NuGet package.
 

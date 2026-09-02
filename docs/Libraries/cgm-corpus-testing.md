@@ -379,11 +379,17 @@ Visual review found that the integer bicycle witness's four long leader lines
 terminate at positioned `TEXT` records. The importer now retains those ordinary
 source records rather than merely counting their element headers. They contain
 the labels `1` through `4` with explicit positions, final flags, character
-height, orientation, and colour state. The diagnostic artifact includes these
-records as omitted-presentation evidence. It still does not shape or render
-them. AR-0034 Cycle 26 retains the product question of whether an explicitly
-disclosed fallback text provider may present this bounded callout case without
-claiming exact source font or text appearance.
+height, orientation, and text-colour state. A product-private experiment maps
+only this observed upright, single-digit profile through `ui-tools`' built-in
+bitmap provider. It treats the source position as an approximate left-baseline
+anchor, maps source height and axis order explicitly, retains
+`diagnostic-only`, and warns that exact font, alignment, and text appearance
+are not reproduced. Unsupported text, orientation, alignment, path, spacing,
+colour, or extent state rejects before presentation. AR-0034 Cycle 27 retains
+the accepted product-private mapping without admitting shared CGM text-layout
+meaning. A maintainer-observed Edge run confirmed all four digits at their
+leader-line endpoints and the visible approximation warning; external terminal
+closure remains separate and open under ADR-0017.
 
 The real profile keeps the integer policy's 100,000-triangle ceiling and uses
 separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of

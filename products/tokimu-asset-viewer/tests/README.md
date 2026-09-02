@@ -35,4 +35,6 @@ Each run checks diagnostic-only manifest/capture authority, source-element
 targets, view controls, console status, resize/DPI handling,
 malformed-successor containment, unload, and reload. Add `&dispose=1` when the
 run should also prove final canvas release rather than leave the image visible
-for inspection.
+for inspection. The integer witness also requires four source-positioned
+callout digits, 53 fallback bitmap cells, and a plain-language approximation
+warning; the real-coordinate witness admits no fallback text.

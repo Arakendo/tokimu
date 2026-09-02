@@ -871,6 +871,9 @@ fn apply_attribute(
         8 => Some(CgmAttributeValue::MarkerColor {
             color: decode_color(parameters, metafile, current_picture, element)?,
         }),
+        14 => Some(CgmAttributeValue::TextColor {
+            color: decode_color(parameters, metafile, current_picture, element)?,
+        }),
         22 => Some(CgmAttributeValue::InteriorStyle {
             style: read_parameter_u16(parameters, element, "interior style")?.into(),
         }),
@@ -2366,6 +2369,7 @@ mod tests {
         bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
         bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
         bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(5, 14, &[7]));
         bytes.extend(element(
             4,
             4,
@@ -2380,6 +2384,10 @@ mod tests {
             element.class == 4 && element.id == 4 && element.support == ElementSupport::Text
         }));
         assert_eq!(inspection.pictures[0].text_records.len(), 1);
+        assert_eq!(
+            inspection.pictures[0].text_records[0].state.text_color,
+            Some(CgmColor::Indexed(vec![7]))
+        );
         assert!(matches!(
             &inspection.pictures[0].text_records[0].kind,
             CgmTextRecordKind::Text {

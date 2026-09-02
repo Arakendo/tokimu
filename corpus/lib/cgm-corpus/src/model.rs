@@ -617,6 +617,11 @@ pub enum CgmAttributeValue {
     MarkerColor {
         color: CgmColor,
     },
+    /// CGM text colour retained as source state. It does not select a font,
+    /// glyph realization, or renderer material.
+    TextColor {
+        color: CgmColor,
+    },
     InteriorStyle {
         style: CgmInteriorStyle,
     },
@@ -712,6 +717,7 @@ pub struct CgmPresentationState {
     pub marker_size_specification_mode: Option<CgmSpecificationMode>,
     pub marker_size: Option<Vec<u8>>,
     pub marker_color: Option<CgmColor>,
+    pub text_color: Option<CgmColor>,
     pub interior_style: Option<CgmInteriorStyle>,
     pub hatch_index: Option<u16>,
     pub pattern_index: Option<u16>,
@@ -769,6 +775,7 @@ impl CgmPresentationState {
             && self.marker_size_specification_mode.is_none()
             && self.marker_size.is_none()
             && self.marker_color.is_none()
+            && self.text_color.is_none()
             && self.interior_style.is_none()
             && self.hatch_index.is_none()
             && self.pattern_index.is_none()
@@ -797,6 +804,7 @@ impl CgmPresentationState {
             CgmAttributeValue::MarkerType { value } => self.marker_type = Some(*value),
             CgmAttributeValue::MarkerSize { bytes } => self.marker_size = Some(bytes.clone()),
             CgmAttributeValue::MarkerColor { color } => self.marker_color = Some(color.clone()),
+            CgmAttributeValue::TextColor { color } => self.text_color = Some(color.clone()),
             CgmAttributeValue::InteriorStyle { style } => self.interior_style = Some(*style),
             CgmAttributeValue::HatchIndex { value } => self.hatch_index = Some(*value),
             CgmAttributeValue::PatternIndex { value } => self.pattern_index = Some(*value),

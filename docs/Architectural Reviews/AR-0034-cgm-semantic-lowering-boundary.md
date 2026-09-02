@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Reopened -- Incubating; S1000D callout-text presentation under review |
+| Status | Closed -- No Change; bounded product-private fallback callouts accepted |
 | Opened | 2026-08-21 |
 | Last reviewed | 2026-09-01 |
 | Scope | Presentation-geometry capability / external-format adapter |
@@ -704,6 +704,37 @@ existing provider-neutral operations cannot express without CGM vocabulary.
 - Resulting documentation change:
   `docs/Plans/Standalone/s1000d-cgm-gap-closure.md` and
   `docs/Libraries/cgm-corpus-testing.md`.
+
+### Cycle 27 -- 2026-09-01
+
+- Status entering review: Reopened -- Incubating; focused fallback-text
+  mapping authorized for evidence.
+- Experiment: the Asset Viewer maps only the integer bicycle witness's four
+  final single-character labels (`1` through `4`) through `ui-tools`' built-in
+  bitmap provider. Source position becomes an explicitly approximate
+  left-baseline anchor; character height and source axis order determine glyph
+  scale and orientation; retained `TEXT COLOR` determines the fallback
+  material. Exact font and alignment are not claimed.
+- Failure boundary: any other text, record form, orientation, text path,
+  spacing, alignment, unresolved/differing colour, missing/degenerate extent,
+  or unexpected text count rejects before candidate presentation. The broad
+  real-coordinate witness continues to admit no text fallback.
+- Completeness: the result remains `diagnostic-only`. Its manifest and PNG
+  metadata retain that status and add the plain-language warning that callout
+  numbers use Tokimu's built-in bitmap fallback font and do not reproduce exact
+  font, alignment, or text appearance. Existing line/background/control
+  warnings remain.
+- Evidence: importer retention and mapping/failure unit tests pass, and the
+  release WASM target builds. The browser witness now asserts four callouts,
+  53 glyph cells, two grouped meshes, 54 commands, and the fallback warning.
+  A 2026-09-01 maintainer-observed Edge run confirmed that all four digits are
+  visible at their leader-line endpoints and that the approximation warning is
+  visible. ADR-0017 external terminal closure remains unobserved and is not
+  inferred from that visual pass.
+- Disposition: Closed -- No Change. Accept the bounded product-private fallback
+  mapping and its explicit `diagnostic-only` completeness warning. No new
+  shared CGM, text, renderer, or layout contract is admitted. Any broader text
+  form or fidelity claim requires new evidence and review.
 
 ## References
 

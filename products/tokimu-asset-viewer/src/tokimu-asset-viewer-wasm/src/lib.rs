@@ -2,8 +2,10 @@
 use cgm_corpus::{
     inspect_binary_cgm, lower_picture_primitives, lower_primitive, CgmClipIndicator, CgmColor,
     CgmEdgeIntent, CgmFillIntent, CgmPrimitiveKind, CgmPrimitiveTopology, CgmStrokeIntent,
-    DecodeLimits as CgmDecodeLimits,
+    CgmTextRecordKind, DecodeLimits as CgmDecodeLimits,
 };
+#[cfg(any(target_arch = "wasm32", test))]
+use cgm_corpus::{CgmTextOrientation, CgmVdcExtent};
 #[cfg(target_arch = "wasm32")]
 use fbx_corpus::{
     decode_ascii_fbx, decode_binary_fbx, lower_static_geometry, resolve_source_scene,
@@ -49,6 +51,8 @@ use ui_tools::lowering::{
 use ui_tools::provider::{
     parse_svg_document_vector_records_with_viewport, SvgColor, SvgFillRule, SvgViewportSource,
 };
+#[cfg(any(target_arch = "wasm32", test))]
+use ui_tools::{layout_bitmap_text, UiRect, UiTextAlign, UiTextRole, UiTextSpec};
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
@@ -69,7 +73,11 @@ const CAMERA_OBSERVATION_AUTHORITY: &str =
 #[cfg(target_arch = "wasm32")]
 const MESH: MeshHandle = MeshHandle(1);
 #[cfg(target_arch = "wasm32")]
+const S1000D_FALLBACK_GLYPH_MESH: MeshHandle = MeshHandle(2);
+#[cfg(target_arch = "wasm32")]
 const MATERIAL: MaterialHandle = MaterialHandle(1);
+#[cfg(target_arch = "wasm32")]
+const S1000D_FALLBACK_TEXT_MATERIAL: MaterialHandle = MaterialHandle(2);
 #[cfg(target_arch = "wasm32")]
 const CAMERA: CameraHandle = CameraHandle(1);
 #[cfg(target_arch = "wasm32")]
@@ -130,6 +138,87 @@ const S1000D_REAL_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile 
     mesh_bytes: 4 * 1024 * 1024,
     coordinate_kind: S1000dCoordinateKind::RealMixedPath,
 };
+
+#[cfg(any(target_arch = "wasm32", test))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct S1000dFallbackGlyphQuad {
+    center: [f32; 2],
+    size: [f32; 2],
+    rotation: f32,
+}
+
+/// Maps one explicitly positioned, upright S1000D callout digit through the
+/// built-in bitmap provider. This is product-private fallback placement, not
+/// CGM text layout: the source point is treated as the left baseline anchor,
+/// and unsupported text forms reject instead of inheriting guessed policy.
+#[cfg(any(target_arch = "wasm32", test))]
+fn map_s1000d_fallback_callout(
+    text: &str,
+    position: [i32; 2],
+    character_height: i32,
+    orientation: CgmTextOrientation,
+    extent: CgmVdcExtent,
+) -> Result<Vec<S1000dFallbackGlyphQuad>, &'static str> {
+    if !matches!(text, "1" | "2" | "3" | "4") {
+        return Err("fallback-callout-requires-one-of-four-observed-digits");
+    }
+    if character_height <= 0
+        || orientation.base != [character_height, 0]
+        || orientation.up != [0, character_height]
+    {
+        return Err("fallback-callout-requires-observed-upright-orientation");
+    }
+    let anchor = extent
+        .normalize(position)
+        .ok_or("fallback-callout-requires-nondegenerate-vdc-extent")?;
+    let delta_x = (extent.second[0] as f32) - (extent.first[0] as f32);
+    let delta_y = (extent.second[1] as f32) - (extent.first[1] as f32);
+    let base = [
+        orientation.base[0] as f32 / delta_x,
+        orientation.base[1] as f32 / delta_y,
+    ];
+    let up = [
+        orientation.up[0] as f32 / delta_x,
+        orientation.up[1] as f32 / delta_y,
+    ];
+    let base_length = base[0].hypot(base[1]);
+    let up_length = up[0].hypot(up[1]);
+    if !base_length.is_finite() || !up_length.is_finite() || base_length <= 0.0 || up_length <= 0.0
+    {
+        return Err("fallback-callout-produced-invalid-scale");
+    }
+    let base_unit = [base[0] / base_length, base[1] / base_length];
+    let up_unit = [up[0] / up_length, up[1] / up_length];
+    if (base_unit[0] * up_unit[0] + base_unit[1] * up_unit[1]).abs() > 0.0001 {
+        return Err("fallback-callout-requires-orthogonal-orientation");
+    }
+
+    // The bitmap provider's visible glyph is seven cells high while its
+    // requested line height is nine cells. Scale the request so visible ink
+    // maps to the source character-height vector.
+    let spec = UiTextSpec::new(text, UiRect::new([0.0, 0.0], [0.0, 0.0]), UiTextRole::Body)
+        .with_alignment(UiTextAlign::Start, UiTextAlign::End);
+    let local_quads = layout_bitmap_text(&spec, 9.0 / 7.0);
+    if local_quads.is_empty() {
+        return Err("fallback-callout-provider-produced-no-glyph-cells");
+    }
+    let rotation = base_unit[1].atan2(base_unit[0]);
+    Ok(local_quads
+        .into_iter()
+        .map(|quad| S1000dFallbackGlyphQuad {
+            center: [
+                anchor[0]
+                    + base_unit[0] * quad.center[0] * base_length
+                    + up_unit[0] * quad.center[1] * up_length,
+                anchor[1]
+                    + base_unit[1] * quad.center[0] * base_length
+                    + up_unit[1] * quad.center[1] * up_length,
+            ],
+            size: [quad.size[0] * base_length, quad.size[1] * up_length],
+            rotation,
+        })
+        .collect())
+}
 
 #[cfg(any(target_arch = "wasm32", test))]
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1253,6 +1342,83 @@ impl AssetViewerSurface {
                 "asset-viewer-s1000d-diagnostic-profile-structural-mismatch",
             ));
         }
+        let mut fallback_callout_glyphs = Vec::new();
+        let mut fallback_callout_color = None;
+        match profile.coordinate_kind {
+            S1000dCoordinateKind::IntegerPolyline => {
+                if picture.text_records.len() != 4 {
+                    return Err(JsValue::from_str(
+                        "asset-viewer-s1000d-fallback-callout-count-mismatch",
+                    ));
+                }
+                let extent = picture.descriptor.vdc_extent.ok_or_else(|| {
+                    JsValue::from_str("asset-viewer-s1000d-fallback-callout-extent-missing")
+                })?;
+                for record in &picture.text_records {
+                    let CgmTextRecordKind::Text {
+                        position,
+                        final_flag: 1,
+                        text,
+                    } = &record.kind
+                    else {
+                        return Err(JsValue::from_str(
+                            "asset-viewer-s1000d-fallback-callout-form-mismatch",
+                        ));
+                    };
+                    if record.state.character_spacing.is_some()
+                        || record.state.text_path.is_some()
+                        || record.state.text_alignment.is_some()
+                    {
+                        return Err(JsValue::from_str(
+                            "asset-viewer-s1000d-fallback-callout-layout-state-unsupported",
+                        ));
+                    }
+                    let height = record.state.character_height.ok_or_else(|| {
+                        JsValue::from_str("asset-viewer-s1000d-fallback-callout-height-missing")
+                    })?;
+                    let orientation = record.state.character_orientation.ok_or_else(|| {
+                        JsValue::from_str(
+                            "asset-viewer-s1000d-fallback-callout-orientation-missing",
+                        )
+                    })?;
+                    let color = record
+                        .state
+                        .text_color
+                        .as_ref()
+                        .and_then(|color| {
+                            record
+                                .state
+                                .normalize_explicit_color(&inspection.metafile, color)
+                        })
+                        .ok_or_else(|| {
+                            JsValue::from_str(
+                                "asset-viewer-s1000d-fallback-callout-colour-unresolved",
+                            )
+                        })?;
+                    if fallback_callout_color.is_some_and(|current: [f32; 3]| current != color) {
+                        return Err(JsValue::from_str(
+                            "asset-viewer-s1000d-fallback-callout-colours-differ",
+                        ));
+                    }
+                    fallback_callout_color = Some(color);
+                    fallback_callout_glyphs.extend(
+                        map_s1000d_fallback_callout(text, *position, height, orientation, extent)
+                            .map_err(|reason| {
+                            JsValue::from_str(&format!(
+                                "asset-viewer-s1000d-fallback-callout:{reason}"
+                            ))
+                        })?,
+                    );
+                }
+            }
+            S1000dCoordinateKind::RealMixedPath => {
+                if !picture.text_records.is_empty() {
+                    return Err(JsValue::from_str(
+                        "asset-viewer-s1000d-real-profile-text-fallback-unadmitted",
+                    ));
+                }
+            }
+        }
         let vectors = lower_picture_primitives(picture)
             .map_err(|error| JsValue::from_str(&format!("asset-viewer-cgm-vector:{error}")))?;
         if vectors.len() != picture.primitives.len() {
@@ -1432,6 +1598,38 @@ impl AssetViewerSurface {
             .first()
             .map(|target| target.id.clone())
             .ok_or_else(|| JsValue::from_str("asset-viewer-s1000d-diagnostic-target-missing"))?;
+        let mut warnings = vec![ViewerManifestWarning {
+            code: "s1000d-diagnostic-outline-not-complete-presentation",
+            stage: "preparation",
+            target_id: warning_target.clone(),
+            message: "This is an inspection outline, not a complete CGM image.".to_owned(),
+        }];
+        if fallback_callout_glyphs.is_empty() {
+            warnings.push(ViewerManifestWarning {
+                code: "s1000d-source-appearance-not-reproduced",
+                stage: "preparation",
+                target_id: warning_target,
+                message:
+                    "Text, exact line appearance, colours, background, and extended controls are not shown."
+                        .to_owned(),
+            });
+        } else {
+            warnings.push(ViewerManifestWarning {
+                code: "s1000d-fallback-callout-text-approximate",
+                stage: "preparation",
+                target_id: warning_target.clone(),
+                message: "Callout numbers are shown using Tokimu's built-in bitmap fallback font. Exact font, alignment, and text appearance are not reproduced."
+                    .to_owned(),
+            });
+            warnings.push(ViewerManifestWarning {
+                code: "s1000d-source-appearance-not-reproduced",
+                stage: "preparation",
+                target_id: warning_target,
+                message:
+                    "Exact line appearance, colours, background, and extended controls are not shown."
+                        .to_owned(),
+            });
+        }
         let candidate_manifest = ViewerManifest {
             kind: "tokimu-asset-viewer-manifest",
             schema_version: MANIFEST_SCHEMA_VERSION,
@@ -1444,20 +1642,7 @@ impl AssetViewerSurface {
                 importer_authority: "s1000d-local-bounded-diagnostic-outline-profile",
             }),
             presentation_status: "diagnostic-only",
-            warnings: vec![
-                ViewerManifestWarning {
-                    code: "s1000d-diagnostic-outline-not-complete-presentation",
-                    stage: "preparation",
-                    target_id: warning_target.clone(),
-                    message: "This is an inspection outline, not a complete CGM image.".to_owned(),
-                },
-                ViewerManifestWarning {
-                    code: "s1000d-source-appearance-not-reproduced",
-                    stage: "preparation",
-                    target_id: warning_target,
-                    message: "Text, exact line appearance, colours, background, and extended controls are not shown.".to_owned(),
-                },
-            ],
+            warnings,
             targets,
             authority: MANIFEST_AUTHORITY,
         };
@@ -1487,8 +1672,17 @@ impl AssetViewerSurface {
                     ),
                 )?;
                 candidate.upload_mesh(MESH, &mesh);
-                candidate.begin_frame();
-                candidate.submit(&[
+                if let Some(color) = fallback_callout_color {
+                    candidate.upload_mesh(S1000D_FALLBACK_GLYPH_MESH, &Mesh::quad());
+                    candidate.upload_material(
+                        S1000D_FALLBACK_TEXT_MATERIAL,
+                        &Material::new(
+                            "asset-viewer-s1000d-fallback-callout-colour",
+                            Color::rgb(color[0], color[1], color[2]),
+                        ),
+                    )?;
+                }
+                let mut commands = vec![
                     RenderCommand::Clear(ClearCommand {
                         color: Color::rgb(0.96, 0.97, 0.98),
                     }),
@@ -1500,7 +1694,19 @@ impl AssetViewerSurface {
                         camera: Some(CAMERA),
                         viewport: None,
                     }),
-                ]);
+                ];
+                commands.extend(fallback_callout_glyphs.iter().map(|quad| {
+                    RenderCommand::DrawMesh(DrawMeshCommand {
+                        mesh: S1000D_FALLBACK_GLYPH_MESH,
+                        material: S1000D_FALLBACK_TEXT_MATERIAL,
+                        pipeline,
+                        instance: Instance2d::new(quad.center, quad.size, quad.rotation),
+                        camera: Some(CAMERA),
+                        viewport: None,
+                    })
+                }));
+                candidate.begin_frame();
+                candidate.submit(&commands);
                 Ok(())
             })
             .map_err(|error| JsValue::from_str(&error.to_string()))?;
@@ -1512,11 +1718,17 @@ impl AssetViewerSurface {
         self.pick_targets = pick_targets;
         self.presentation = None;
         Ok(format!(
-            "kind=tokimu-asset-viewer-load; format=cgm; status=diagnostic-only; profile={}; file={file_name}; source-bytes={}; primitives={}; triangles={}; degenerate-contours={degenerate_contours}; grouped-meshes=1; grouped-commands=1; resource-set={resource_set:?}; authority=s1000d-local-bounded-diagnostic-outline-profile",
+            "kind=tokimu-asset-viewer-load; format=cgm; status=diagnostic-only; profile={}; file={file_name}; source-bytes={}; primitives={}; triangles={}; degenerate-contours={degenerate_contours}; fallback-callouts={}; fallback-glyph-cells={}; fallback-provider={}; fallback-alignment={}; grouped-meshes={}; grouped-commands={}; resource-set={resource_set:?}; authority=s1000d-local-bounded-diagnostic-outline-profile",
             profile.name,
             bytes.len(),
             profile.primitives,
             mesh.positions.len() / 3,
+            picture.text_records.len(),
+            fallback_callout_glyphs.len(),
+            if fallback_callout_glyphs.is_empty() { "none" } else { "ui-tools-builtin-bitmap" },
+            if fallback_callout_glyphs.is_empty() { "none" } else { "approximate-left-baseline" },
+            if fallback_callout_glyphs.is_empty() { 1 } else { 2 },
+            1 + fallback_callout_glyphs.len(),
         ))
     }
 
@@ -2766,12 +2978,13 @@ fn transform_direction(matrix: TransformMatrix, direction: [f32; 3]) -> [f32; 3]
 mod tests {
     use super::{
         bounded_source_name, camera_for_profile, camera_observation, inspection_light_intensity,
-        is_rigid_affine_transform, opaque_model_render_state, orbit_direction,
-        presentation_target_id, rotate_direction_about_y, transform_direction, transform_point,
-        SurfaceCameraProfile, ViewerManifest, ViewerManifestSource, ViewerManifestTarget,
-        ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY, MANIFEST_AUTHORITY,
-        MANIFEST_SCHEMA_VERSION, SURFACE_AUTHORITY,
+        is_rigid_affine_transform, map_s1000d_fallback_callout, opaque_model_render_state,
+        orbit_direction, presentation_target_id, rotate_direction_about_y, transform_direction,
+        transform_point, SurfaceCameraProfile, ViewerManifest, ViewerManifestSource,
+        ViewerManifestTarget, ViewerSourceSpan, ViewerTargetBounds, CAMERA_OBSERVATION_AUTHORITY,
+        MANIFEST_AUTHORITY, MANIFEST_SCHEMA_VERSION, SURFACE_AUTHORITY,
     };
+    use cgm_corpus::{CgmTextOrientation, CgmVdcExtent};
     use presentation_control::PresentationTargetKind;
     use tokimu::math::Vec3;
     use tokimu::{BlendMode, Camera, CullMode, DepthTest};
@@ -2779,6 +2992,90 @@ mod tests {
     #[test]
     fn surface_authority_does_not_claim_asset_or_model_meaning() {
         assert!(SURFACE_AUTHORITY.contains("no-asset-or-model-authority"));
+    }
+
+    #[test]
+    fn s1000d_fallback_callout_maps_source_anchor_height_and_axis_order() {
+        let quads = map_s1000d_fallback_callout(
+            "4",
+            [100, 800],
+            100,
+            CgmTextOrientation {
+                up: [0, 100],
+                base: [100, 0],
+            },
+            CgmVdcExtent {
+                first: [0, 1000],
+                second: [1000, 0],
+            },
+        )
+        .expect("the observed upright single-digit profile should map");
+
+        assert!(!quads.is_empty());
+        assert!(quads.iter().all(|quad| {
+            quad.center.iter().all(|value| value.is_finite())
+                && quad
+                    .size
+                    .iter()
+                    .all(|value| value.is_finite() && *value > 0.0)
+                && quad.rotation.is_finite()
+        }));
+        assert!(quads.iter().all(|quad| quad.center[0] >= 0.1));
+        assert!(
+            quads.iter().all(|quad| quad.center[1] <= 0.2),
+            "descending source Y must remain descending after normalization"
+        );
+    }
+
+    #[test]
+    fn s1000d_fallback_callout_rejects_unobserved_text_and_orientation() {
+        let extent = CgmVdcExtent {
+            first: [0, 1000],
+            second: [1000, 0],
+        };
+        assert!(map_s1000d_fallback_callout(
+            "A",
+            [100, 800],
+            100,
+            CgmTextOrientation {
+                up: [0, 100],
+                base: [100, 0],
+            },
+            extent,
+        )
+        .is_err());
+        assert!(map_s1000d_fallback_callout(
+            "1",
+            [100, 800],
+            100,
+            CgmTextOrientation {
+                up: [100, 0],
+                base: [0, -100],
+            },
+            extent,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn s1000d_observed_digits_have_a_bounded_fallback_cell_count() {
+        let extent = CgmVdcExtent {
+            first: [0, 1000],
+            second: [1000, 0],
+        };
+        let orientation = CgmTextOrientation {
+            up: [0, 100],
+            base: [100, 0],
+        };
+        let cells = ["1", "2", "3", "4"]
+            .into_iter()
+            .map(|text| {
+                map_s1000d_fallback_callout(text, [100, 800], 100, orientation, extent)
+                    .expect("observed callout digit should map")
+                    .len()
+            })
+            .sum::<usize>();
+        assert_eq!(cells, 53);
     }
 
     #[test]

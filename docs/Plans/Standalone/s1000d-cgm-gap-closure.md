@@ -596,12 +596,18 @@ final flags, character height `285`, upright orientation, and source colour
 state. The diagnostic artifact retains those records while continuing to count
 them as omitted from presentation.
 
-This is an architectural stop under the plan's existing text-layout condition.
-AR-0034 Cycle 26 asks whether the product may use an explicitly disclosed
-fallback text provider for these bounded callouts without claiming exact CGM
-font or text appearance. Until that experiment and review resolve the mapping,
-the Asset Viewer remains honest but incomplete: it shows the leader lines,
-omits their labels, and warns that text is not shown.
+AR-0034 Cycle 27 now records a product-private fallback mapping experiment. It
+accepts only the four observed final single-digit records, preserves the source
+position as an approximate left-baseline anchor, maps character height and
+upright axis order explicitly, resolves the retained text colour, and rejects
+unobserved alignment, path, spacing, orientation, colour, or extent state. The
+Asset Viewer remains `diagnostic-only` and warns that Tokimu's built-in bitmap
+fallback font does not reproduce exact font, alignment, or text appearance.
+Native mapping/failure tests and the WASM build pass. A 2026-09-01
+maintainer-observed Edge run confirmed all four labels at their leader-line
+endpoints and the visible fallback warning, closing AR-0034 Cycle 27 with No
+Change. ADR-0017 external terminal closure remains a separate open evidence
+item and is not implied by the visual pass.
 
 ### Acceptance
 
