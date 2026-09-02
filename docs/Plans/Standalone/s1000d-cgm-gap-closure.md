@@ -411,22 +411,21 @@ The integer representative remains the first MVP 4 candidate. All 2,097
 primitives are finite open polylines with source-defined stroke intent. Their
 explicit direct line colours resolve through the retained colour-value extent,
 but this does not yet prove effective CGM paint because aspect-source/bundle
-and extended attribute meaning remains unexecuted. Its 86 deferred diagnostics
+and extended attribute meaning remains unexecuted. Its 83 deferred diagnostics
 separate into:
 
 - 72 class-0 structural delimiter records retained without execution;
 - 9 metafile metadata/descriptor records;
-- 1 explicit VDC integer-precision record whose observed value matches the
-  currently admitted 16-bit profile, but which is not yet applied as picture
-  state;
-- 2 unclassified class-3 element-19 controls and 1 unclassified class-5
-  element-45 attribute; and
-- 1 character-expansion attribute.
+- 2 unclassified class-3 element-19 controls.
 
 The four source `TEXT` records and their active `TEXT COLOR` are now retained
 as importer-owned source state rather than counted as deferred diagnostics.
-Their bounded product-private fallback presentation is recorded below; exact
-CGM text appearance remains outside this diagnostic profile.
+The importer also retains the source character-expansion factor, the standard
+class-5 element-45 `EDGE JOIN` indicator, and the explicit picture-body
+16-bit VDC integer-precision override. None of those source facts selects text
+layout or edge realization. Their bounded product-private fallback
+presentation is recorded below; exact CGM text appearance remains outside this
+diagnostic profile.
 
 The selected result is therefore **diagnostic-only**, not complete or partial
 CGM presentation. Its first execution profile may use a uniform, explicitly
@@ -701,7 +700,8 @@ omitted source feature as an importer defect:
   descriptor/attribute/control records when a selected fixture needs them;
   improve diagnostics and bounded failure messages without assigning new
   presentation meaning. This includes the still-unclassified class-3
-  element-19 and class-5 element-45 records and character expansion.
+  element-19 records. Character expansion, edge join, and picture-body VDC
+  integer precision are now retained as source state without realization.
 - **Retained architectural pressure:** real `POLYBEZIER` flattening, open-path
   clipping, exact text layout/font selection, source-faithful line
   type/width/cap/join realization, background composition, bundles/defaults,

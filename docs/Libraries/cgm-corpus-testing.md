@@ -394,6 +394,13 @@ ADR-0017 external-observer runs subsequently completed for the integer profile
 (`48228-1788315298832238500`) after malformed-successor containment,
 unload/reload, and a further committed replacement.
 
+The selected integer source also retains its encoded character-expansion
+factor, standard `EDGE JOIN` indicator, and explicit 16-bit picture-body VDC
+integer-precision override. These are importer-owned source snapshots only:
+they do not change the diagnostic stroke or fallback glyph realization. The
+selected witness consequently reports 83 deferred diagnostics; the only
+remaining unnamed controls are two class-3 element-19 records.
+
 The real profile keeps the integer policy's 100,000-triangle ceiling and uses
 separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of
 estimated position-only mesh data. These are diagnostic-profile limits, not

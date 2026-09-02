@@ -86,6 +86,7 @@ const SELECTED_CASES: &[&str] = &[
 #[test]
 fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
     assert_eq!(cgm_element_name(4, 2), "CGM disjoint polyline primitive");
+    assert_eq!(cgm_element_name(3, 1), "CGM VDC integer precision");
     assert_eq!(cgm_element_name(4, 3), "CGM polymarker primitive");
     assert_eq!(cgm_element_name(4, 4), "CGM text primitive");
     assert_eq!(cgm_element_name(4, 5), "CGM text primitive");
@@ -95,6 +96,7 @@ fn deferred_cgm_element_names_remain_provider_owned_and_conservative() {
     assert_eq!(cgm_element_name(5, 12), "CGM character expansion factor");
     assert_eq!(cgm_element_name(5, 14), "CGM text color");
     assert_eq!(cgm_element_name(5, 42), "CGM mitre limit");
+    assert_eq!(cgm_element_name(5, 45), "CGM edge join");
     assert_eq!(cgm_element_name(9, 99), "CGM class 9 element 99");
 }
 

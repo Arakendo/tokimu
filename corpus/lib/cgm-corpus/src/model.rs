@@ -516,6 +516,9 @@ pub struct CgmEffectiveClipIndicator {
 /// that later lowering stages may need to interpret in source order.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CgmPictureControlState {
+    /// A picture-body override for subsequent integer VDC values. The bounded
+    /// importer currently admits only 16-bit integer coordinates.
+    pub vdc_integer_precision: Option<u16>,
     /// A picture-body override for subsequent real VDC values. Absence means
     /// the metafile descriptor's VDC real precision remains in force.
     pub vdc_real_precision: Option<CgmRealPrecision>,
@@ -622,6 +625,11 @@ pub enum CgmAttributeValue {
     TextColor {
         color: CgmColor,
     },
+    /// Encoded CGM character-expansion factor retained as source state. Its
+    /// real-number representation is not interpreted as a glyph scale.
+    CharacterExpansion {
+        bytes: Vec<u8>,
+    },
     InteriorStyle {
         style: CgmInteriorStyle,
     },
@@ -656,6 +664,11 @@ pub enum CgmAttributeValue {
         bytes: Vec<u8>,
     },
     LineJoin {
+        value: u16,
+    },
+    /// CGM edge-join indicator retained as source state. It does not choose a
+    /// provider-neutral stroke join or edge mesh realization.
+    EdgeJoin {
         value: u16,
     },
     /// Encoded CGM mitre limit retained as source state. Its real-number
@@ -718,6 +731,7 @@ pub struct CgmPresentationState {
     pub marker_size: Option<Vec<u8>>,
     pub marker_color: Option<CgmColor>,
     pub text_color: Option<CgmColor>,
+    pub character_expansion: Option<Vec<u8>>,
     pub interior_style: Option<CgmInteriorStyle>,
     pub hatch_index: Option<u16>,
     pub pattern_index: Option<u16>,
@@ -730,6 +744,7 @@ pub struct CgmPresentationState {
     pub edge_visible: Option<bool>,
     pub line_cap: Option<Vec<u8>>,
     pub line_join: Option<u16>,
+    pub edge_join: Option<u16>,
     pub mitre_limit: Option<Vec<u8>>,
     pub character_height: Option<i32>,
     pub character_spacing: Option<Vec<u8>>,
@@ -776,6 +791,7 @@ impl CgmPresentationState {
             && self.marker_size.is_none()
             && self.marker_color.is_none()
             && self.text_color.is_none()
+            && self.character_expansion.is_none()
             && self.interior_style.is_none()
             && self.hatch_index.is_none()
             && self.pattern_index.is_none()
@@ -787,6 +803,7 @@ impl CgmPresentationState {
             && self.edge_visible.is_none()
             && self.line_cap.is_none()
             && self.line_join.is_none()
+            && self.edge_join.is_none()
             && self.mitre_limit.is_none()
             && self.character_height.is_none()
             && self.character_spacing.is_none()
@@ -805,6 +822,9 @@ impl CgmPresentationState {
             CgmAttributeValue::MarkerSize { bytes } => self.marker_size = Some(bytes.clone()),
             CgmAttributeValue::MarkerColor { color } => self.marker_color = Some(color.clone()),
             CgmAttributeValue::TextColor { color } => self.text_color = Some(color.clone()),
+            CgmAttributeValue::CharacterExpansion { bytes } => {
+                self.character_expansion = Some(bytes.clone())
+            }
             CgmAttributeValue::InteriorStyle { style } => self.interior_style = Some(*style),
             CgmAttributeValue::HatchIndex { value } => self.hatch_index = Some(*value),
             CgmAttributeValue::PatternIndex { value } => self.pattern_index = Some(*value),
@@ -815,6 +835,7 @@ impl CgmPresentationState {
             CgmAttributeValue::EdgeVisibility { visible } => self.edge_visible = Some(*visible),
             CgmAttributeValue::LineCap { bytes } => self.line_cap = Some(bytes.clone()),
             CgmAttributeValue::LineJoin { value } => self.line_join = Some(*value),
+            CgmAttributeValue::EdgeJoin { value } => self.edge_join = Some(*value),
             CgmAttributeValue::MitreLimit { bytes } => self.mitre_limit = Some(bytes.clone()),
             CgmAttributeValue::CharacterHeight { value } => self.character_height = Some(*value),
             CgmAttributeValue::CharacterSpacing { bytes } => {
@@ -1248,6 +1269,7 @@ pub fn cgm_element_name(class: u8, id: u8) -> String {
         (2, 4) => "marker-size specification mode",
         (2, 5) => "edge-width specification mode",
         (2, 7) => "background color",
+        (3, 1) => "VDC integer precision",
         (4, 2) => "disjoint polyline primitive",
         (4, 3) => "polymarker primitive",
         (4, 4) => "text primitive",
@@ -1262,6 +1284,7 @@ pub fn cgm_element_name(class: u8, id: u8) -> String {
         (5, 18) => "text alignment",
         (5, 34) => "color table",
         (5, 42) => "mitre limit",
+        (5, 45) => "edge join",
         _ => return format!("CGM class {class} element {id}"),
     };
     format!("CGM {name}")

@@ -874,6 +874,9 @@ fn apply_attribute(
         14 => Some(CgmAttributeValue::TextColor {
             color: decode_color(parameters, metafile, current_picture, element)?,
         }),
+        12 => Some(CgmAttributeValue::CharacterExpansion {
+            bytes: parameters.to_vec(),
+        }),
         22 => Some(CgmAttributeValue::InteriorStyle {
             style: read_parameter_u16(parameters, element, "interior style")?.into(),
         }),
@@ -906,6 +909,9 @@ fn apply_attribute(
         }),
         42 => Some(CgmAttributeValue::MitreLimit {
             bytes: parameters.to_vec(),
+        }),
+        45 => Some(CgmAttributeValue::EdgeJoin {
+            value: read_parameter_u16(parameters, element, "edge join")?,
         }),
         15 => Some(CgmAttributeValue::CharacterHeight {
             value: decode_fixed_i16_values(parameters, metafile, element, 1)?[0],
@@ -1856,6 +1862,24 @@ fn apply_descriptor(
             active_picture_descriptor(element, current_picture)?.background_color = Some(color);
             Ok(true)
         }
+        (3, 1) if lifecycle == Lifecycle::PictureBody => {
+            let value = read_parameter_u16(parameters, element, "VDC integer precision")?;
+            if value != 16 {
+                return Err(CgmError::UnsupportedIntegerPrecision {
+                    offset: element.source_offset,
+                    value,
+                });
+            }
+            current_picture
+                .as_mut()
+                .ok_or_else(|| CgmError::InvalidLifecycle {
+                    offset: element.source_offset,
+                    reason: "VDC integer precision has no active picture".to_owned(),
+                })?
+                .controls
+                .vdc_integer_precision = Some(value);
+            Ok(true)
+        }
         (3, 2) if lifecycle == Lifecycle::PictureBody => {
             let precision = decode_real_precision(parameters, element, "VDC REAL PRECISION")?;
             current_picture
@@ -2237,6 +2261,36 @@ mod tests {
     }
 
     #[test]
+    fn retains_supported_picture_body_integer_precision_and_rejects_other_values() {
+        let mut supported = Vec::new();
+        supported.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        supported.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        supported.extend(element(0, 4, &[]));
+        supported.extend(element(3, 1, &[0, 16]));
+        supported.extend(element(0, 5, &[]));
+        supported.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&supported, DecodeLimits::default())
+            .expect("the admitted 16-bit picture override should inspect");
+        assert_eq!(
+            inspection.pictures[0].controls.vdc_integer_precision,
+            Some(16)
+        );
+        assert!(inspection.diagnostics.is_empty());
+
+        let mut unsupported = supported;
+        let precision = unsupported
+            .windows(2)
+            .position(|window| window == header(3, 1, 2))
+            .expect("synthetic control header should exist");
+        unsupported[precision + 3] = 32;
+        assert!(matches!(
+            inspect_binary_cgm(&unsupported, DecodeLimits::default()),
+            Err(CgmError::UnsupportedIntegerPrecision { value: 32, .. })
+        ));
+    }
+
+    #[test]
     fn rejects_unadmitted_and_malformed_real_precision_profiles() {
         let mut unsupported = Vec::new();
         unsupported.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
@@ -2397,6 +2451,30 @@ mod tests {
             } if text == "Label"
         ));
         assert!(inspection.pictures[0].primitives.is_empty());
+    }
+
+    #[test]
+    fn retains_character_expansion_and_edge_join_without_realizing_them() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(5, 12, &[0x3f, 0x80, 0x00, 0x00]));
+        bytes.extend(element(5, 45, &[0, 3]));
+        bytes.extend(element(4, 1, &[0, 0, 0, 0, 0, 1, 0, 1]));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect("source-only character expansion and edge join should inspect");
+        let picture = &inspection.pictures[0];
+        assert!(inspection.diagnostics.is_empty());
+        assert_eq!(picture.attributes.len(), 2);
+        assert_eq!(
+            picture.primitives[0].state.character_expansion,
+            Some(vec![0x3f, 0x80, 0x00, 0x00])
+        );
+        assert_eq!(picture.primitives[0].state.edge_join, Some(3));
     }
 
     #[test]
