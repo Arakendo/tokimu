@@ -188,6 +188,24 @@
       ) {
         throw new Error("S1000D reload did not commit the expected successor.");
       }
+      const replacement = await viewer.load({
+        fileName: fixture.path.split("/").at(-1),
+        format: "cgm",
+        bytes,
+      });
+      const replaced = viewer.getManifest();
+      const replacementLifecycle = viewer.observe().lifecycle;
+      if (
+        replaced.presentationStatus !== "diagnostic-only" ||
+        replaced.targets.length !== fixture.targets ||
+        replaced.contentRevision <= reloaded.contentRevision ||
+        replacementLifecycle.loadAttempts !== 4 ||
+        replacementLifecycle.loadsCommitted !== 3 ||
+        replacementLifecycle.loadsFailed !== 1 ||
+        replacementLifecycle.unloadsCommitted !== 1
+      ) {
+        throw new Error("Repeated S1000D replacement did not retain bounded lifecycle accounting.");
+      }
       let disposal = null;
       if (parameters.get("dispose") === "1") {
         const beforeDispose = viewer.observe();
@@ -232,6 +250,8 @@
         lastKnownGoodPreserved: true,
         unload,
         reload,
+        replacement,
+        replacementLifecycle,
         lifecycle: disposal === null ? viewer.observe().lifecycle : disposal.lifecycleBeforeDispose,
         disposal,
       }, null, 2);

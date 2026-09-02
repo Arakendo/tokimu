@@ -388,8 +388,11 @@ are not reproduced. Unsupported text, orientation, alignment, path, spacing,
 colour, or extent state rejects before presentation. AR-0034 Cycle 27 retains
 the accepted product-private mapping without admitting shared CGM text-layout
 meaning. A maintainer-observed Edge run confirmed all four digits at their
-leader-line endpoints and the visible approximation warning; external terminal
-closure remains separate and open under ADR-0017.
+leader-line endpoints and the visible approximation warning. Separate
+ADR-0017 external-observer runs subsequently completed for the integer profile
+(`46768-1788315286278755200`) and real profile
+(`48228-1788315298832238500`) after malformed-successor containment,
+unload/reload, and a further committed replacement.
 
 The real profile keeps the integer policy's 100,000-triangle ceiling and uses
 separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of

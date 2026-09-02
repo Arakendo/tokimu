@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Active — MVP 0–5 bounded preparation evidence complete; MVP 6 browser confirmation in progress |
+| Status | Active — MVP 0–6 selected-profile evidence complete; MVP 7 closure review in progress |
 | Date | 2026-09-01 |
 | Scope | Local `third-party-no-redist/S1000D` CGM compatibility, importer evidence, and bounded Asset Viewer presentation |
 | Governing review | AR-0034; reopen only on its named semantic triggers |
@@ -411,7 +411,7 @@ The integer representative remains the first MVP 4 candidate. All 2,097
 primitives are finite open polylines with source-defined stroke intent. Their
 explicit direct line colours resolve through the retained colour-value extent,
 but this does not yet prove effective CGM paint because aspect-source/bundle
-and extended attribute meaning remains unexecuted. Its 91 deferred diagnostics
+and extended attribute meaning remains unexecuted. Its 86 deferred diagnostics
 separate into:
 
 - 72 class-0 structural delimiter records retained without execution;
@@ -420,10 +420,13 @@ separate into:
   currently admitted 16-bit profile, but which is not yet applied as picture
   state;
 - 2 unclassified class-3 element-19 controls and 1 unclassified class-5
-  element-45 attribute;
-- 4 source `TEXT` primitives; and
-- 1 character-expansion and 1 text-colour attribute associated with omitted
-  text presentation.
+  element-45 attribute; and
+- 1 character-expansion attribute.
+
+The four source `TEXT` records and their active `TEXT COLOR` are now retained
+as importer-owned source state rather than counted as deferred diagnostics.
+Their bounded product-private fallback presentation is recorded below; exact
+CGM text appearance remains outside this diagnostic profile.
 
 The selected result is therefore **diagnostic-only**, not complete or partial
 CGM presentation. Its first execution profile may use a uniform, explicitly
@@ -467,9 +470,9 @@ limit disappear.
       grouping is used; do not imply durable S1000D object identity.
 - [x] Select explicit source-byte, element, primitive, contour, point,
       triangle, resource, command, diagnostic, and elapsed-work ceilings.
-- [ ] Prove preparation failure leaves the last committed viewer content and
+- [x] Prove preparation failure leaves the last committed viewer content and
       capture result authoritative.
-- [ ] Exercise repeated load/replacement/unload without claiming physical GPU
+- [x] Exercise repeated load/replacement/unload without claiming physical GPU
       reclamation that is not observed.
 
 ### Acceptance
@@ -553,11 +556,11 @@ inspection/unavailable result.
       exact conformance fixtures.
 - [x] Keep source bytes in Rust/WASM; TypeScript and C# consume only the
       versioned session observation, manifest, warnings, and commands.
-- [ ] Exercise load, replace, unload, resize/DPI, pan, zoom, fit, reset,
+- [x] Exercise load, replace, unload, resize/DPI, pan, zoom, fit, reset,
       selection where meaningful, console scrolling, and disposal.
-- [ ] Preserve partial or diagnostic-only labeling in viewport warnings,
+- [x] Preserve partial or diagnostic-only labeling in viewport warnings,
       manifest targets, `STATUS`, and PNG capture metadata.
-- [ ] Capture current-viewport and bounded-thumbnail PNGs without promoting a
+- [x] Capture current-viewport and bounded-thumbnail PNGs without promoting a
       diagnostic preview to complete presentation.
 - [x] Add a local-only browser witness that obtains the fixture through an
       explicitly supplied path and never packs it into NuGet static assets.
@@ -606,8 +609,9 @@ fallback font does not reproduce exact font, alignment, or text appearance.
 Native mapping/failure tests and the WASM build pass. A 2026-09-01
 maintainer-observed Edge run confirmed all four labels at their leader-line
 endpoints and the visible fallback warning, closing AR-0034 Cycle 27 with No
-Change. ADR-0017 external terminal closure remains a separate open evidence
-item and is not implied by the visual pass.
+Change. Subsequent external-observer runs completed for both selected profiles;
+the visual pass remains attributed separately and is not treated as lifecycle
+evidence.
 
 ### Acceptance
 
@@ -629,13 +633,13 @@ ordinary package build before a broad sweep is treated as release evidence.
 - [x] Re-run the complete 199-file local inventory under final bounded limits.
 - [x] Report file and unique-content denominators for decode, inspection,
       vector lowering, complete, partial, diagnostic-only, and unavailable.
-- [ ] Run selected native and browser witnesses under externally observed
+- [x] Run selected native and browser witnesses under externally observed
       terminal closure according to ADR-0017.
 - [ ] Verify no source fixture or derivative entered Git, generated package
       assets, NuGet, npm, WASM data sections, or handoff output.
-- [ ] Update CGM corpus, Asset Viewer capability, and AR-0034 evidence with only
+- [x] Update CGM corpus, Asset Viewer capability, and AR-0034 evidence with only
       the claims actually demonstrated.
-- [ ] Decide whether remaining gaps are ordinary importer backlog, retained
+- [x] Decide whether remaining gaps are ordinary importer backlog, retained
       architectural pressure, or explicit permanent exclusions.
 
 ### Acceptance
@@ -661,10 +665,59 @@ records as omitted-presentation evidence.
 Package verification now fails if any `.cgm` payload or any
 `third-party-no-redist`/`S1000D` path enters the NuGet archive and reports the
 package/static-asset denominators. This is a package-entry and allowlisted-
-asset boundary; the broader Git, arbitrary derivative, npm, WASM-data-section,
-and handoff-output audit remains open. Live browser automation and ADR-0017
-terminal closure also remain open because no controllable browser was
-available during this sweep.
+asset boundary. The opt-in exact-payload audit additionally compared 80 unique
+protected payloads against 12,135 tracked paths (86 same-size hash candidates),
+eight generated/static-handoff files, one shipped WASM, and all 19 current
+NuGet entries. It found zero exact payload matches, zero protected tracked
+paths, and zero npm archives. This closes exact source-payload and protected-
+path leakage for the current candidate; arbitrary semantic/lossy derivatives
+and provenance review remain outside byte-scan authority, so the broader
+deliverable remains open.
+
+The final browser witness performs one successful load, one malformed
+successor attempt, unload, reload, and one further committed replacement. It
+requires lifecycle totals of four attempts, three commits, one failure, and
+one unload while retaining the last committed capture across the failed
+successor. Both selected profiles then completed under the ADR-0017 external
+observer:
+
+- integer profile: run `46768-1788315286278755200`, terminal record
+  `target/browser-terminal-observer-46768-1788315286278755200.terminal.json`;
+- real profile: run `48228-1788315298832238500`, terminal record
+  `target/browser-terminal-observer-48228-1788315298832238500.terminal.json`.
+
+Both records classify the subject as `completed`, observe sequence 4, and
+terminate the browser only after the terminal record. Two earlier sandboxed
+GUI launch attempts never reached subject acknowledgement and remain failed,
+non-acceptance observations; they are not reclassified or counted as passing
+evidence. Physical GPU reclamation remains unobserved.
+
+### Remaining-gap disposition
+
+The closure sweep classifies the remaining work instead of treating every
+omitted source feature as an importer defect:
+
+- **Ordinary importer backlog:** retain and classify additional source
+  descriptor/attribute/control records when a selected fixture needs them;
+  improve diagnostics and bounded failure messages without assigning new
+  presentation meaning. This includes the still-unclassified class-3
+  element-19 and class-5 element-45 records and character expansion.
+- **Retained architectural pressure:** real `POLYBEZIER` flattening, open-path
+  clipping, exact text layout/font selection, source-faithful line
+  type/width/cap/join realization, background composition, bundles/defaults,
+  palettes/patterns, raster content, and extended controls. These require
+  focused evidence and review before they can change shared presentation
+  meaning; open-path clipping remains parked under AR-0034 Cycle 7.
+- **Explicit exclusions for this phase:** general CGM or S1000D conformance,
+  arbitrary-file presentation, interactive WebCGM behavior, exact typography,
+  physical GPU reclamation guarantees, redistribution of the protected local
+  corpus, and an npm distribution profile. The two admitted Asset Viewer
+  profiles remain local, basename-hinted, structurally verified diagnostic
+  witnesses rather than general format support.
+
+This disposition closes the classification deliverable without closing the
+retained architectural questions or converting exclusions into permanent
+engine policy.
 
 ## Architectural Stop Conditions
 

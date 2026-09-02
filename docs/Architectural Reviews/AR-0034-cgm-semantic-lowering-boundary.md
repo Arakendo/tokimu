@@ -729,8 +729,12 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   53 glyph cells, two grouped meshes, 54 commands, and the fallback warning.
   A 2026-09-01 maintainer-observed Edge run confirmed that all four digits are
   visible at their leader-line endpoints and that the approximation warning is
-  visible. ADR-0017 external terminal closure remains unobserved and is not
-  inferred from that visual pass.
+  visible. Subsequent updated-witness runs completed under the ADR-0017
+  external observer for both the integer profile
+  (`46768-1788315286278755200`) and real profile
+  (`48228-1788315298832238500`). Those runs separately prove terminal closure,
+  malformed-successor containment, unload/reload, and a further committed
+  replacement; the maintainer visual pass remains only appearance evidence.
 - Disposition: Closed -- No Change. Accept the bounded product-private fallback
   mapping and its explicit `diagnostic-only` completeness warning. No new
   shared CGM, text, renderer, or layout contract is admitted. Any broader text

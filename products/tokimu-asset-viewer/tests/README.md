@@ -33,8 +33,22 @@ evidence nor a package asset. With the witness server running, use `?fixture=0`
 for the integer profile and `?fixture=1` for the broad real-coordinate profile.
 Each run checks diagnostic-only manifest/capture authority, source-element
 targets, view controls, console status, resize/DPI handling,
-malformed-successor containment, unload, and reload. Add `&dispose=1` when the
-run should also prove final canvas release rather than leave the image visible
-for inspection. The integer witness also requires four source-positioned
+malformed-successor containment, unload, reload, and a further committed
+replacement. Its lifecycle gate requires four load attempts, three committed
+loads, one failed load, and one unload. Add `&dispose=1` when the run should
+also prove final canvas release rather than leave the image visible for
+inspection. The integer witness also requires four source-positioned
 callout digits, 53 fallback bitmap cells, and a plain-language approximation
 warning; the real-coordinate witness admits no fallback text.
+
+`packaging/verify-s1000d-no-redistribution.ps1` is an opt-in local audit. With
+the protected fixture root present and the current NuGet candidate already
+built, it verifies that no protected path or exact CGM payload appears in Git,
+generated static/handoff files, the package archive, or the shipped WASM, and
+that no npm archive exists for the product's currently unadmitted npm profile.
+Its result explicitly does not claim detection of arbitrary semantic or lossy
+derivatives and does not replace provenance review.
+
+```powershell
+& products/tokimu-asset-viewer/tests/packaging/verify-s1000d-no-redistribution.ps1
+```
