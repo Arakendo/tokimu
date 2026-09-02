@@ -42,6 +42,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead($package.FullName)
 try {
     $entries = @($archive.Entries | ForEach-Object FullName)
+    $staticWebAssetEntries = @($entries | Where-Object { $_ -like "staticwebassets/*" })
+    $cgmPayloadEntries = @($entries | Where-Object { $_ -match '(?i)\.cgm$' })
+    $noRedistributionEntries = @(
+        $entries | Where-Object {
+            $_ -match '(?i)(?:^|/)(?:third-party-no-redist|s1000d)(?:/|$)'
+        }
+    )
+    if ($cgmPayloadEntries.Count -ne 0) {
+        throw "The package unexpectedly contains CGM payloads: $($cgmPayloadEntries -join ', ')."
+    }
+    if ($noRedistributionEntries.Count -ne 0) {
+        throw "The package unexpectedly contains no-redistribution paths: $($noRedistributionEntries -join ', ')."
+    }
     $required = @(
         "lib/net8.0/Tokimu.AssetViewer.Blazor.dll",
         "staticwebassets/tokimu-asset-viewer.js",
@@ -287,6 +300,10 @@ finally {
     protocol = $dotnetProtocol
     validatedDtoTypes = $dtoTypes.Count
     validatedAssetHashes = $hashLines.Count
+    packageEntries = $entries.Count
+    staticWebAssetEntries = $staticWebAssetEntries.Count
+    cgmPayloadEntries = $cgmPayloadEntries.Count
+    noRedistributionEntries = $noRedistributionEntries.Count
     thirdPartyNotice = "verified-product-local-release-wasm-closure"
     symbolPolicy = "no-pdb-or-snupkg-in-prerelease-package"
     staticWebAsset = "_content/Tokimu.AssetViewer.Blazor/tokimu-asset-viewer.js"

@@ -620,8 +620,8 @@ ordinary package build before a broad sweep is treated as release evidence.
 
 ### Deliverables
 
-- [ ] Re-run the complete 199-file local inventory under final bounded limits.
-- [ ] Report file and unique-content denominators for decode, inspection,
+- [x] Re-run the complete 199-file local inventory under final bounded limits.
+- [x] Report file and unique-content denominators for decode, inspection,
       vector lowering, complete, partial, diagnostic-only, and unavailable.
 - [ ] Run selected native and browser witnesses under externally observed
       terminal closure according to ADR-0017.
@@ -639,6 +639,26 @@ ordinary package build before a broad sweep is treated as release evidence.
   strongest honest stage their source semantics permit.
 - Browser survival claims have an observer outside the browser failure domain.
 - No unsupported feature is silently omitted from completeness metadata.
+
+### Closure sweep checkpoint
+
+The 2026-09-01 final local inventory remains stable at 199 files / 80 unique
+contents. All 199 decode. By unique content, source inspection is 80 complete;
+vector lowering is 73 complete and 7 unavailable at the retained real
+polybezier topology boundary; presentation is 0 complete, 0 partial,
+80 diagnostic-only, and 0 unavailable. Across file copies, 181 fully lower and
+18 stop at the same explicit polybezier boundary. The integer and real selected
+diagnostic artifacts retain their previously recorded geometry and source-range
+fingerprints. The integer artifact now also retains four positioned callout
+records as omitted-presentation evidence.
+
+Package verification now fails if any `.cgm` payload or any
+`third-party-no-redist`/`S1000D` path enters the NuGet archive and reports the
+package/static-asset denominators. This is a package-entry and allowlisted-
+asset boundary; the broader Git, arbitrary derivative, npm, WASM-data-section,
+and handoff-output audit remains open. Live browser automation and ADR-0017
+terminal closure also remain open because no controllable browser was
+available during this sweep.
 
 ## Architectural Stop Conditions
 
