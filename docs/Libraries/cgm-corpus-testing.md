@@ -374,6 +374,17 @@ line width, type, colour, text, background, bundle, or extended-control
 realization. Profile-local ceilings bound source, decoded structure, generated
 geometry, range-table, diagnostic, and grouped-resource counts; stable geometry
 and range fingerprints support repeated-pressure comparison.
+
+Visual review found that the integer bicycle witness's four long leader lines
+terminate at positioned `TEXT` records. The importer now retains those ordinary
+source records rather than merely counting their element headers. They contain
+the labels `1` through `4` with explicit positions, final flags, character
+height, orientation, and colour state. The diagnostic artifact includes these
+records as omitted-presentation evidence. It still does not shape or render
+them. AR-0034 Cycle 26 retains the product question of whether an explicitly
+disclosed fallback text provider may present this bounded callout case without
+claiming exact source font or text appearance.
+
 The real profile keeps the integer policy's 100,000-triangle ceiling and uses
 separately evidenced limits of 32,768 points, 524,288 vertices, and 4 MiB of
 estimated position-only mesh data. These are diagnostic-profile limits, not

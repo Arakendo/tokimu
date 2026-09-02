@@ -237,11 +237,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         estimated_mesh_bytes,
         profile_limits.estimated_mesh_bytes,
     )?;
-    let text_records_omitted = inspection
-        .elements
+    let omitted_text_records = inspection
+        .pictures
         .iter()
-        .filter(|element| element.class == 4 && element.id == 4)
-        .count();
+        .flat_map(|picture| picture.text_records.iter().cloned())
+        .collect::<Vec<_>>();
+    let text_records_omitted = omitted_text_records.len();
     let warnings = vec![
         "This is a diagnostic outline, not a complete CGM presentation.".to_owned(),
         "Text in the file is not shown.".to_owned(),
@@ -287,6 +288,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         inspection_half_width: INSPECTION_HALF_WIDTH,
         resolved_source_line_colors: resolved_line_colors,
         text_records_omitted,
+        omitted_text_records,
         inspect_microseconds,
         lowering_microseconds,
         tessellation_microseconds,
@@ -337,6 +339,7 @@ struct DiagnosticStrokeObservation {
     inspection_half_width: f32,
     resolved_source_line_colors: usize,
     text_records_omitted: usize,
+    omitted_text_records: Vec<cgm_corpus::CgmTextRecord>,
     inspect_microseconds: u128,
     lowering_microseconds: u128,
     tessellation_microseconds: u128,

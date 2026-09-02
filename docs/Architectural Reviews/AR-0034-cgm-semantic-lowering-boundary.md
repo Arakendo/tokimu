@@ -2,9 +2,9 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Closed -- No Change; bounded partial-presentation authority accepted |
+| Status | Reopened -- Incubating; S1000D callout-text presentation under review |
 | Opened | 2026-08-21 |
-| Last reviewed | 2026-08-29 |
+| Last reviewed | 2026-09-01 |
 | Scope | Presentation-geometry capability / external-format adapter |
 | Trigger | The pinned WebCGM corpus reaches finite provider-neutral paths, but CGM mesh and enabled clipping require unresolved source-semantic interpretation. |
 | Related ADRs | ADR-0003, ADR-0004, ADR-0012, ADR-0013 |
@@ -673,6 +673,37 @@ existing provider-neutral operations cannot express without CGM vocabulary.
   presentation contract is added.
 - Resulting documentation change: `docs/Libraries/cgm-corpus-testing.md`, the
   Asset Viewer plan, and its MVP 7 CGM evidence ledger.
+
+### Cycle 26 -- 2026-09-01
+
+- Status entering review: Closed -- No Change; bounded partial-presentation
+  authority accepted.
+- New evidence: the integer S1000D bicycle witness visibly contains four
+  leader-line callouts whose labels were absent from the diagnostic outline.
+  Importer inspection now retains the ordinary positioned `TEXT` records as
+  source data. They contain the strings `1`, `2`, `3`, and `4`, explicit source
+  positions, final flags, character height `285`, upright orientation vectors,
+  and source colour state. This source retention is tested independently and
+  does not select a font, layout, glyph realization, or renderer command.
+- Finding: the missing labels are meaningful illustration content, not
+  incidental decoration. Existing ADR-0004 text semantics and the `ui-tools`
+  bitmap provider may be mechanically sufficient for a product-private
+  diagnostic fallback, but mapping CGM character height, baseline/alignment,
+  orientation, colour, and fallback-font disclosure into that capability is a
+  new completeness decision. The existing warning explicitly says text is not
+  shown, so silently adding approximate labels would contradict the reviewed
+  profile just as surely as silently omitting them does today.
+- Architectural question: may the bounded S1000D diagnostic profile present
+  these four single-character callouts through an explicitly identified
+  fallback text provider, while retaining `diagnostic-only` status and warning
+  that exact font and text appearance are not reproduced?
+- Disposition: Reopened -- Incubating. Positioned source-text retention is an
+  importer correction and may remain. Product rendering is paused pending a
+  focused mapping/failure experiment and review; no new shared text, CGM, or
+  renderer contract is admitted.
+- Resulting documentation change:
+  `docs/Plans/Standalone/s1000d-cgm-gap-closure.md` and
+  `docs/Libraries/cgm-corpus-testing.md`.
 
 ## References
 

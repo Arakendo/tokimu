@@ -10,6 +10,7 @@ The names intentionally mirror the portfolios under [`docs/Plans/`](../../docs/P
 | [Coordinate Conformance](coordinate-conformance/README.md) | [Coordinate Conformance plans](../../docs/Plans/Coordinate-Conformance/README.md) | native and browser orientation fixtures |
 | [Renderer Reliability](renderer-reliability/README.md) | [Renderer Reliability plans](../../docs/Plans/Renderer-Reliability/README.md) | native and browser resource-identity fixtures |
 | [Textured Presentation](textured-presentation/README.md) | [Textured Presentation plans](../../docs/Plans/Textured-Presentation/README.md) | texturing, alpha, streaming, and color-space evidence |
+| [CAD Painter Workspace](cad-painter-workspace/DESIGN.md) | Parked campaign design | surface identity, switchable 3D/UV/texture views, painting, baking, and native/web deployment gates |
 
 A campaign folder owns navigation and context. Shared implementation remains in
 [`corpus/lib/`](../lib/README.md), while application-shaped downstream

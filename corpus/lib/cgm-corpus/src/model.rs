@@ -990,6 +990,13 @@ pub struct CgmColorTableRecord {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", tag = "kind")]
 pub enum CgmTextRecordKind {
+    /// Source text with an explicit position. The string and placement remain
+    /// source meaning; this does not select a font or authorize layout.
+    Text {
+        position: [i32; 2],
+        final_flag: u16,
+        text: String,
+    },
     /// Source text with an explicit position and two CGM restriction values.
     Restricted {
         position: [i32; 2],

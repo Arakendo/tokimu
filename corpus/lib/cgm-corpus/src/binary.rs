@@ -1289,11 +1289,12 @@ fn apply_text(
     if lifecycle != Lifecycle::PictureBody || element.class != 4 {
         return Ok(false);
     }
-    if metafile.vdc_type == CgmVdcType::Real && element.id == 5 {
+    if metafile.vdc_type == CgmVdcType::Real && matches!(element.id, 4 | 5) {
         return Ok(false);
     }
 
     let kind = match element.id {
+        4 => decode_text(parameters, metafile, element)?,
         5 => decode_restricted_text(parameters, metafile, element)?,
         6 => decode_append_text(parameters, element)?,
         _ => return Ok(false),
@@ -1364,6 +1365,27 @@ fn apply_raster(
         payload_bytes: parameters.len() - HEADER_BYTES,
     });
     Ok(true)
+}
+
+fn decode_text(
+    parameters: &[u8],
+    metafile: &CgmMetafileDescriptor,
+    element: &CgmElement,
+) -> CgmResult<CgmTextRecordKind> {
+    const PREFIX_BYTES: usize = 6;
+    let prefix = parameters
+        .get(..PREFIX_BYTES)
+        .ok_or_else(|| CgmError::InvalidPrimitive {
+            offset: element.source_offset,
+            reason: "text requires position and final flag".to_owned(),
+        })?;
+    let values = decode_fixed_i16_values(prefix, metafile, element, 3)?;
+    let text = decode_string(&parameters[PREFIX_BYTES..], element.source_offset)?;
+    Ok(CgmTextRecordKind::Text {
+        position: [values[0], values[1]],
+        final_flag: values[2] as u16,
+        text,
+    })
 }
 
 fn decode_restricted_text(
@@ -2336,6 +2358,37 @@ mod tests {
                 points: vec![[1, 2]],
             }
         );
+    }
+
+    #[test]
+    fn preserves_positioned_text_without_selecting_layout_or_rendering() {
+        let mut bytes = Vec::new();
+        bytes.extend(element(0, 1, &[4, b't', b'e', b's', b't']));
+        bytes.extend(element(0, 3, &[3, b'o', b'n', b'e']));
+        bytes.extend(element(0, 4, &[]));
+        bytes.extend(element(
+            4,
+            4,
+            &[0, 10, 0, 20, 0, 1, 5, b'L', b'a', b'b', b'e', b'l'],
+        ));
+        bytes.extend(element(0, 5, &[]));
+        bytes.extend(element(0, 2, &[]));
+
+        let inspection = inspect_binary_cgm(&bytes, DecodeLimits::default())
+            .expect("positioned text should remain source-inspectable");
+        assert!(inspection.elements.iter().any(|element| {
+            element.class == 4 && element.id == 4 && element.support == ElementSupport::Text
+        }));
+        assert_eq!(inspection.pictures[0].text_records.len(), 1);
+        assert!(matches!(
+            &inspection.pictures[0].text_records[0].kind,
+            CgmTextRecordKind::Text {
+                position: [10, 20],
+                final_flag: 1,
+                text,
+            } if text == "Label"
+        ));
+        assert!(inspection.pictures[0].primitives.is_empty());
     }
 
     #[test]

@@ -580,6 +580,29 @@ from `third-party-no-redist/` at run time; no source bytes or derived geometry
 enter package assets. Live browser confirmation and ADR-0017 terminal closure
 remain open because no controllable browser was available at this checkpoint.
 
+A 2026-09-01 manual Edge observation subsequently exercised the witness's
+integer profile, real profile, and disposal control successfully. This is
+retained as human-observed product evidence only: it does not close the
+automated assertions, replacement/unload/resize matrix, or ADR-0017 external
+terminal-observer requirements.
+
+### Callout-text completeness finding
+
+Visual review of the integer bicycle witness identified four leader lines with
+missing labels. The importer had counted their class-4 element-4 `TEXT`
+records but had not retained their parameters. Source-only decoding now
+preserves all four records: strings `1` through `4`, explicit positions and
+final flags, character height `285`, upright orientation, and source colour
+state. The diagnostic artifact retains those records while continuing to count
+them as omitted from presentation.
+
+This is an architectural stop under the plan's existing text-layout condition.
+AR-0034 Cycle 26 asks whether the product may use an explicitly disclosed
+fallback text provider for these bounded callouts without claiming exact CGM
+font or text appearance. Until that experiment and review resolve the mapping,
+the Asset Viewer remains honest but incomplete: it shows the leader lines,
+omits their labels, and warns that text is not shown.
+
 ### Acceptance
 
 - At least one unique local S1000D CGM is visibly useful in the Asset Viewer or
