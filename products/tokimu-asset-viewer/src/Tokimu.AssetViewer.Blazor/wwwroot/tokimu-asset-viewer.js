@@ -168,6 +168,7 @@ class AssetViewerSession {
   #consoleHistoryIndex = 0;
   #consoleTruncations = 0;
   #diagnostics = [];
+  #fileInputCleanup = null;
 
   constructor(host, canvas, previousMarker, sessionScope, options) {
     this.#host = host;
@@ -833,6 +834,101 @@ class AssetViewerSession {
     }
   }
 
+  bindFileInput(input, status, options = {}) {
+    if (this.#state !== "ready") {
+      throw new Error(`asset-viewer-session-cannot-bind-file-input-from-${this.#state}`);
+    }
+    if (
+      input === null || typeof input !== "object" ||
+      typeof input.addEventListener !== "function" ||
+      typeof input.removeEventListener !== "function"
+    ) {
+      throw new TypeError("asset-viewer-file-input-required");
+    }
+    if (status === null || typeof status !== "object") {
+      throw new TypeError("asset-viewer-file-status-required");
+    }
+    const maximumBytes = options.maximumBytes ?? (64 * 1024 * 1024);
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes <= 0 || maximumBytes > 64 * 1024 * 1024) {
+      throw new RangeError("asset-viewer-file-input-maximum-bytes-invalid");
+    }
+
+    this.unbindFileInput();
+    const extensions = Object.freeze({
+      svg: "svg",
+      glb: "glb",
+      png: "png",
+      cgm: "cgm",
+      fbx: "fbx",
+    });
+    const setStatus = (message) => {
+      status.textContent = message;
+    };
+    const onChange = async () => {
+      const file = input.files?.[0];
+      if (file === undefined) return;
+      const extension = String(file.name ?? "").split(".").pop()?.toLowerCase() ?? "";
+      const format = extensions[extension];
+      if (format === undefined) {
+        setStatus("Tokimu can open SVG, GLB, PNG, CGM, and FBX files.");
+        input.value = "";
+        return;
+      }
+      if (!Number.isSafeInteger(file.size) || file.size < 0 || file.size > maximumBytes) {
+        setStatus(`Tokimu could not open ${file.name}: the file is larger than the allowed limit.`);
+        input.value = "";
+        return;
+      }
+
+      input.disabled = true;
+      setStatus(`Opening ${file.name}…`);
+      const hadCommittedView = this.#manifestObservation?.source !== null;
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        await this.load({ fileName: file.name, format, bytes });
+        const manifest = this.getManifest();
+        const warning = manifest.warnings?.[0]?.message;
+        if (manifest.presentationStatus === "diagnostic-only") {
+          setStatus(
+            `${file.name} is shown as an inspection view, not a complete rendering.` +
+            (warning ? ` ${warning}` : ""),
+          );
+        } else if (manifest.presentationStatus === "partial") {
+          setStatus(
+            `${file.name} is shown, but some details are missing.` +
+            (warning ? ` ${warning}` : ""),
+          );
+        } else {
+          setStatus(`${file.name} is ready.`);
+        }
+      } catch (error) {
+        setStatus(
+          `Tokimu could not show ${file.name}. ` +
+          (hadCommittedView ? "The previous view was kept. " : "Nothing was replaced. ") +
+          "Open the diagnostics console for technical details.",
+        );
+      } finally {
+        input.disabled = false;
+        input.value = "";
+      }
+    };
+    input.addEventListener("change", onChange);
+    this.#fileInputCleanup = () => input.removeEventListener("change", onChange);
+    setStatus("Choose an SVG, GLB, PNG, CGM, or FBX file to view it locally.");
+    return Object.freeze({
+      kind: "tokimu-asset-viewer-file-input",
+      formats: Object.freeze(Object.keys(extensions)),
+      maximumBytes,
+      transfer: "browser-local-bytes-not-uploaded-to-aspnet",
+      authority: "mvp6-browser-local-file-intake-over-existing-load-transaction",
+    });
+  }
+
+  unbindFileInput() {
+    this.#fileInputCleanup?.();
+    this.#fileInputCleanup = null;
+  }
+
   async unload() {
     if (this.#state !== "ready" || this.#surface === null) {
       throw new Error(`asset-viewer-session-cannot-unload-from-${this.#state}`);
@@ -1151,6 +1247,7 @@ class AssetViewerSession {
 
     this.#resizeObserver?.disconnect();
     this.#resizeObserver = null;
+    this.unbindFileInput();
     for (const cleanup of this.#eventCleanup.splice(0)) cleanup();
     this.#surface?.dispose();
     this.#surface = null;

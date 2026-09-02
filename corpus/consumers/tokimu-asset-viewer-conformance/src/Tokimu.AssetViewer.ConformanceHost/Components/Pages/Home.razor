@@ -10,7 +10,11 @@
         package-owned JavaScript/WASM static assets. It has no product source
         project reference.
     </p>
-    <TokimuAssetViewer @ref="_viewer" Class="viewer" Ready="OnReady" StartupFailed="OnFailure" />
+    <TokimuAssetViewer @ref="_viewer"
+                       Class="viewer"
+                       ShowFilePicker="true"
+                       Ready="OnReady"
+                       StartupFailed="OnFailure" />
     @if (_showDisposalProbe)
     {
         <aside id="disposal-probe" aria-label="Temporary session-isolation probe">

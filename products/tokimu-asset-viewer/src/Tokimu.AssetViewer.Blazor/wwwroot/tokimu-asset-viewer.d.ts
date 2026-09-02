@@ -216,9 +216,28 @@ export type AssetViewerSessionOptions = {
   canvasClass?: string;
 };
 
+export type AssetViewerFileInputOptions = Readonly<{
+  /** Browser-local selection ceiling. The package ceiling remains 64 MiB. */
+  maximumBytes?: number;
+}>;
+
+export type AssetViewerFileInputObservation = Readonly<{
+  kind: "tokimu-asset-viewer-file-input";
+  formats: readonly ("svg" | "glb" | "png" | "cgm" | "fbx")[];
+  maximumBytes: number;
+  transfer: "browser-local-bytes-not-uploaded-to-aspnet";
+  authority: "mvp6-browser-local-file-intake-over-existing-load-transaction";
+}>;
+
 export interface AssetViewerSession {
   initialize(): Promise<AssetViewerSessionObservation>;
   load(request: AssetViewerLoadRequest): Promise<string>;
+  bindFileInput(
+    input: HTMLInputElement,
+    status: HTMLElement,
+    options?: AssetViewerFileInputOptions,
+  ): AssetViewerFileInputObservation;
+  unbindFileInput(): void;
   unload(): Promise<string>;
   observe(): AssetViewerSessionObservation;
   getManifest(): AssetViewerManifest;

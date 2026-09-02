@@ -88,7 +88,8 @@ class FakeCanvas {
   }
 
   dispatch(type, event) {
-    for (const handler of this.listeners.get(type) ?? []) handler(event);
+    const handlers = this.listeners.get(type) ?? [];
+    return Promise.all([...handlers].map((handler) => handler(event)));
   }
 
   focus() {
@@ -127,6 +128,18 @@ class FakeCanvas {
       new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]),
     ], { type })));
   }
+}
+
+function selectedFile(name, bytes) {
+  const source = Uint8Array.from(bytes);
+  return {
+    name,
+    size: source.length,
+    arrayBuffer: async () => source.buffer.slice(
+      source.byteOffset,
+      source.byteOffset + source.byteLength,
+    ),
+  };
 }
 
 function manifestContract(
@@ -308,6 +321,65 @@ test("protocol observation is explicit and immutable", () => {
   assert.equal(observation.protocolVersion, protocolVersion);
   assert.equal(observation.authority, "mvp0-packaging-spike-not-viewer-api");
   assert.equal(Object.isFrozen(observation), true);
+});
+
+test("browser-local file input routes CGM bytes through the existing load transaction", async () => {
+  const host = new FakeHost();
+  const session = createAssetViewerSession(host, { surfaceFactory: surfaceFactory("upload") });
+  await session.initialize();
+  const input = new FakeCanvas();
+  const status = new FakeCanvas();
+  input.files = [selectedFile("BIKE-1.CGM", [1, 2, 3, 4])];
+
+  const binding = session.bindFileInput(input, status, { maximumBytes: 1024 });
+  assert.deepEqual(binding.formats, ["svg", "glb", "png", "cgm", "fbx"]);
+  assert.equal(binding.transfer, "browser-local-bytes-not-uploaded-to-aspnet");
+  await input.dispatch("change", {});
+
+  const observation = session.observe();
+  assert.equal(observation.content, "upload:BIKE-1.CGM:4");
+  assert.equal(observation.manifest.source.format, "cgm");
+  assert.equal(observation.lifecycle.loadsCommitted, 1);
+  assert.equal(status.textContent, "BIKE-1.CGM is ready.");
+  assert.equal(input.value, "");
+  assert.equal(input.disabled, false);
+
+  session.dispose();
+  assert.equal(input.listenerCount(), 0);
+});
+
+test("browser-local file input rejects unsupported and failed successors without replacing content", async () => {
+  const host = new FakeHost();
+  const baseFactory = surfaceFactory("upload");
+  const session = createAssetViewerSession(host, {
+    surfaceFactory: async (canvas, sessionScope) => {
+      const surface = await baseFactory(canvas, sessionScope);
+      surface.loadCgm = () => {
+        throw new Error("fixture-rejected");
+      };
+      return surface;
+    },
+  });
+  await session.initialize();
+  await session.load({ fileName: "known.svg", format: "svg", bytes: Uint8Array.of(1) });
+  const committed = session.observe().manifest.contentRevision;
+  const input = new FakeCanvas();
+  const status = new FakeCanvas();
+  session.bindFileInput(input, status);
+
+  input.files = [selectedFile("notes.txt", [1])];
+  await input.dispatch("change", {});
+  assert.match(status.textContent, /SVG, GLB, PNG, CGM, and FBX/);
+  assert.equal(session.observe().lifecycle.loadAttempts, 1);
+
+  input.files = [selectedFile("unknown.cgm", [2, 3])];
+  await input.dispatch("change", {});
+  const afterFailure = session.observe();
+  assert.equal(afterFailure.manifest.contentRevision, committed);
+  assert.equal(afterFailure.manifest.source.format, "svg");
+  assert.equal(afterFailure.lifecycle.loadsFailed, 1);
+  assert.match(status.textContent, /previous view was kept/i);
+  session.dispose();
 });
 
 test("two hosts own independent initialized surfaces", async () => {

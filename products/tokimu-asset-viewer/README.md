@@ -71,8 +71,16 @@ transparent-background policy, cancellation, renderer readback, and
 server/headless generation remain unavailable. Arbitrary source coverage also
 remains unavailable.
 
-Two opt-in local S1000D CGMs additionally exercise a bounded
-`diagnostic-only` outline profile. That status means the view is useful for
+The Blazor component can opt into a browser-local file picker with
+`ShowFilePicker="true"`. The picker accepts SVG, GLB, PNG, CGM, and FBX files,
+reads the selected bytes in the browser, and uses the same last-known-good load
+transaction as the typed `LoadAsync` and format-specific C# methods. It does
+not upload the source file to ASP.NET. Unsupported, oversized, or rejected
+successor files leave the prior view in place and produce a plain-language
+status; technical details remain available through the viewer console.
+
+Three opt-in local S1000D CGMs additionally exercise bounded
+`diagnostic-only` outline profiles. That status means the view is useful for
 inspection but is not a complete CGM image: exact line appearance, colours,
 background, bundles, and extended controls are not reproduced. The selected
 integer bicycle profile additionally shows its four callout digits through
@@ -80,11 +88,24 @@ Tokimu's built-in bitmap fallback font; exact font, alignment, and text
 appearance remain explicitly approximate. These
 profiles are selected and tested through local no-redistribution paths and are
 never included in the NuGet package.
+Selecting one of those local files through the picker benefits from the same
+basename-candidate plus structural-verification path as the S1000D browser
+witness. A recognized file may therefore produce the bounded
+`diagnostic-only` outline and fallback callout labels, but its name alone never
+authorizes that result and no protected bytes are transmitted or packaged.
 
 The package conformance consumer demonstrates the intended cache boundary: it
 copies returned PNG bytes into an application-owned bounded cache and serves a
 thumbnail grid without adding cache, database, or durable identity authority
 to the viewer package.
+
+The maintained package-only handoff application is under
+[`samples/Tokimu.AssetViewer.Blazor.Sample`](samples/Tokimu.AssetViewer.Blazor.Sample).
+It exposes browser-local file selection plus C# manifest, item, presentation,
+view, console, and PNG-capture examples. Its verifier always builds a unique
+local package version so a stale global NuGet cache cannot impersonate current
+evidence. See [`samples/INTEGRATION.md`](samples/INTEGRATION.md) for deployment
+and troubleshooting guidance.
 
 ## Evidence Boundary
 

@@ -5,6 +5,21 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JavaScript
 
+@if (ShowFilePicker)
+{
+    <div class="tokimu-asset-viewer-file-picker">
+        <label>
+            Choose an asset
+            <input @ref="_fileInput"
+                   type="file"
+                   accept=".svg,.glb,.png,.cgm,.fbx,image/svg+xml,image/png,model/gltf-binary" />
+        </label>
+        <output @ref="_fileStatus" role="status" aria-live="polite">
+            Choose an SVG, GLB, PNG, CGM, or FBX file to view it locally.
+        </output>
+    </div>
+}
+
 <div @ref="_host"
      class="@Class"
      data-tokimu-asset-viewer-component-state="@_componentState"
@@ -17,12 +32,18 @@
 
 @code {
     private ElementReference _host;
+    private ElementReference _fileInput;
+    private ElementReference _fileStatus;
     private IJSObjectReference? _module;
     private IJSObjectReference? _session;
     private AssetViewerSessionObservation? _observation;
     private string _componentState = "initializing";
     private string? _failure;
     private bool _disposed;
+    private bool _filePickerBound;
+    private long _boundMaximumSelectedFileBytes;
+
+    private const long PackageMaximumFileBytes = 64L * 1024 * 1024;
 
     [Parameter]
     public string? Class { get; set; }
@@ -35,6 +56,12 @@
 
     [Parameter]
     public EventCallback<string> StartupFailed { get; set; }
+
+    [Parameter]
+    public bool ShowFilePicker { get; set; }
+
+    [Parameter]
+    public long MaximumSelectedFileBytes { get; set; } = PackageMaximumFileBytes;
 
     public bool IsReady => !_disposed && _observation?.State == "ready";
 
@@ -292,8 +319,39 @@
         return await _session.InvokeAsync<string>(operation, values.Cast<object>().ToArray());
     }
 
-    public async ValueTask<string> LoadGlbAsync(
+    public ValueTask<string> LoadGlbAsync(
         string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "glb", bytes, cancellationToken);
+
+    public ValueTask<string> LoadSvgAsync(
+        string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "svg", bytes, cancellationToken);
+
+    public ValueTask<string> LoadPngAsync(
+        string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "png", bytes, cancellationToken);
+
+    public ValueTask<string> LoadCgmAsync(
+        string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "cgm", bytes, cancellationToken);
+
+    public ValueTask<string> LoadFbxAsync(
+        string fileName,
+        byte[] bytes,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(fileName, "fbx", bytes, cancellationToken);
+
+    public async ValueTask<string> LoadAsync(
+        string fileName,
+        string format,
         byte[] bytes,
         CancellationToken cancellationToken = default)
     {
@@ -303,13 +361,22 @@
         {
             throw new ArgumentOutOfRangeException(nameof(fileName), "The file name is invalid.");
         }
+        ArgumentException.ThrowIfNullOrWhiteSpace(format);
+        format = format.ToLowerInvariant();
+        if (format is not ("svg" or "glb" or "png" or "cgm" or "fbx"))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(format),
+                format,
+                "The Asset Viewer supports SVG, GLB, PNG, CGM, and FBX files.");
+        }
         ArgumentNullException.ThrowIfNull(bytes);
-        if (bytes.Length > 64 * 1024 * 1024)
+        if (bytes.Length > PackageMaximumFileBytes)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(bytes),
                 bytes.Length,
-                "The MVP 1 GLB profile accepts at most 64 MiB.");
+                "The Asset Viewer accepts files up to 64 MiB.");
         }
         if (_session is null || !IsReady)
         {
@@ -319,37 +386,7 @@
         return await _session.InvokeAsync<string>(
             "load",
             cancellationToken,
-            new { fileName, format = "glb", bytes });
-    }
-
-    public async ValueTask<string> LoadSvgAsync(
-        string fileName,
-        byte[] bytes,
-        CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
-        if (fileName.Length > 1024 || fileName.Any(char.IsControl))
-        {
-            throw new ArgumentOutOfRangeException(nameof(fileName), "The file name is invalid.");
-        }
-        ArgumentNullException.ThrowIfNull(bytes);
-        if (bytes.Length > 64 * 1024 * 1024)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(bytes),
-                bytes.Length,
-                "The MVP 1 SVG profile accepts at most 64 MiB.");
-        }
-        if (_session is null || !IsReady)
-        {
-            throw new InvalidOperationException("The asset viewer browser session is not ready.");
-        }
-
-        return await _session.InvokeAsync<string>(
-            "load",
-            cancellationToken,
-            new { fileName, format = "svg", bytes });
+            new { fileName, format, bytes });
     }
 
     public async ValueTask<string> UnloadAsync(CancellationToken cancellationToken = default)
@@ -365,49 +402,86 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || _disposed)
+        if (_disposed)
         {
             return;
         }
 
-        try
+        if (firstRender)
         {
-            _module = await JavaScript.InvokeAsync<IJSObjectReference>(
-                "import",
-                AssetViewerProtocol.ModulePath);
+            try
+            {
+                _module = await JavaScript.InvokeAsync<IJSObjectReference>(
+                    "import",
+                    AssetViewerProtocol.ModulePath);
 
-            var protocol = await _module.InvokeAsync<AssetViewerProtocolObservation>(
-                "observeAssetViewerProtocol");
-            if (protocol.ProtocolVersion != AssetViewerProtocol.Version)
+                var protocol = await _module.InvokeAsync<AssetViewerProtocolObservation>(
+                    "observeAssetViewerProtocol");
+                if (protocol.ProtocolVersion != AssetViewerProtocol.Version)
+                {
+                    throw new InvalidOperationException(
+                        $"Asset Viewer protocol mismatch: expected " +
+                        $"'{AssetViewerProtocol.Version}', received '{protocol.ProtocolVersion}'.");
+                }
+
+                _session = await _module.InvokeAsync<IJSObjectReference>(
+                    "createAssetViewerSession",
+                    _host,
+                    new { expectedProtocolVersion = AssetViewerProtocol.Version });
+                _observation = await _session.InvokeAsync<AssetViewerSessionObservation>("initialize");
+
+                if (_disposed)
+                {
+                    await DisposeBrowserObjectsAsync();
+                    return;
+                }
+
+                _componentState = "ready";
+                await Ready.InvokeAsync(_observation);
+            }
+            catch (Exception error) when (error is JSException or InvalidOperationException)
+            {
+                _componentState = "failed";
+                _failure = $"Asset Viewer startup failed: {error.Message}";
+                await StartupFailed.InvokeAsync(_failure);
+            }
+        }
+
+        await SynchronizeFilePickerAsync();
+        if (firstRender)
+        {
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private async ValueTask SynchronizeFilePickerAsync()
+    {
+        if (_session is null || !IsReady)
+        {
+            return;
+        }
+        if (ShowFilePicker &&
+            (!_filePickerBound || _boundMaximumSelectedFileBytes != MaximumSelectedFileBytes))
+        {
+            if (MaximumSelectedFileBytes is <= 0 or > PackageMaximumFileBytes)
             {
                 throw new InvalidOperationException(
-                    $"Asset Viewer protocol mismatch: expected " +
-                    $"'{AssetViewerProtocol.Version}', received '{protocol.ProtocolVersion}'.");
+                    "MaximumSelectedFileBytes must be between 1 byte and 64 MiB.");
             }
-
-            _session = await _module.InvokeAsync<IJSObjectReference>(
-                "createAssetViewerSession",
-                _host,
-                new { expectedProtocolVersion = AssetViewerProtocol.Version });
-            _observation = await _session.InvokeAsync<AssetViewerSessionObservation>("initialize");
-
-            if (_disposed)
-            {
-                await DisposeBrowserObjectsAsync();
-                return;
-            }
-
-            _componentState = "ready";
-            await Ready.InvokeAsync(_observation);
+            await _session.InvokeVoidAsync(
+                "bindFileInput",
+                _fileInput,
+                _fileStatus,
+                new { maximumBytes = MaximumSelectedFileBytes });
+            _filePickerBound = true;
+            _boundMaximumSelectedFileBytes = MaximumSelectedFileBytes;
         }
-        catch (Exception error) when (error is JSException or InvalidOperationException)
+        else if (!ShowFilePicker && _filePickerBound)
         {
-            _componentState = "failed";
-            _failure = $"Asset Viewer startup failed: {error.Message}";
-            await StartupFailed.InvokeAsync(_failure);
+            await _session.InvokeVoidAsync("unbindFileInput");
+            _filePickerBound = false;
+            _boundMaximumSelectedFileBytes = 0;
         }
-
-        await InvokeAsync(StateHasChanged);
     }
 
     public async ValueTask DisposeAsync()
@@ -442,6 +516,8 @@
                 // The host circuit/page already owns the terminal outcome.
             }
             _session = null;
+            _filePickerBound = false;
+            _boundMaximumSelectedFileBytes = 0;
         }
 
         if (_module is not null)

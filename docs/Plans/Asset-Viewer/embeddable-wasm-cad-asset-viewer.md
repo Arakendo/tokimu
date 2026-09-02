@@ -829,30 +829,68 @@ server and WebAssembly requires separate evidence for each.
 
 ### Deliverables
 
-- [ ] Create a clean sample solution outside the package project graph.
-- [ ] Demonstrate database-like records with cached thumbnails and click-to-view
-      detail.
+- [x] Create a clean sample application outside the package project graph. Its
+      verification uses a uniquely versioned local NuGet candidate and rejects
+      product source references.
+- [x] Demonstrate database-like records with cached thumbnails and click-to-view
+      detail. The package-only sample keeps application-owned record IDs
+      distinct from revision-scoped viewer target IDs, opens either bundled
+      record in the shared detail viewer, and caches its bounded package-produced
+      PNG in memory without selecting persistence or server parsing policy.
 - [ ] Demonstrate direct file/stream intake, dependency sets, progress,
       cancellation, replacement, and failure containment.
+  - [x] Add opt-in browser-local single-file intake for SVG, GLB, PNG, CGM,
+        and FBX. The native input reads bytes in the browser, does not upload
+        them to ASP.NET, routes through the existing load transaction, and
+        preserves the prior committed view after rejection.
+  - [x] Expose matching generic and format-specific C# byte loaders without
+        adding source parsing to the Razor Class Library.
+  - [x] Route selected CGMs through the importer-owned CGM path so structurally
+        verified local S1000D witnesses can use the bounded diagnostic outline
+        and fallback-callout work without redistributing protected fixtures or
+        authorizing a result from a basename alone.
+  - [ ] Add multi-file dependency-set/stream intake, progress, and cancellation;
+        the single-file browser picker does not claim those semantics.
 - [ ] Demonstrate manifest inspection, item list, pointer selection, hotspot,
       tint, visibility, bounded opacity, camera controls, console, and PNG
       capture.
-- [ ] Demonstrate one safe partial-lowering witness: the available presentation
+  - [x] Demonstrate current-session manifest/item inspection, tint, visibility,
+        fit/reset camera controls, console toggling, and bounded PNG capture in
+        the package-only handoff sample.
+  - [x] Add explicit pointer-selection and hotspot authoring examples over
+        current session/revision target identity.
+  - [ ] Opacity remains unavailable under the existing transparency gate.
+- [x] Demonstrate one safe partial-lowering witness: the available presentation
       remains viewable while the viewport, manifest, console, and thumbnail
       result all retain the warning.
-- [ ] Include TypeScript authoring examples and generated declarations without
-      requiring TypeScript for C#-only use.
-- [ ] Document content security policy, hosting/base-path rules, WebGPU feature
-      detection, browser support/fallback diagnostics, and deployment.
-- [ ] Add a concise integration guide and troubleshooting table.
-- [ ] Produce a source archive or reproducible handoff directory that excludes
-      build output and local feeds.
+- [x] Include a TypeScript authoring example over the version-matched generated
+      package declaration without requiring TypeScript for C#-only use. The
+      package verifier retains declaration/runtime protocol and shape gates;
+      the sample verifier checks the optional example's intended API calls.
+- [x] Document content security policy, hosting/base-path rules, WebGPU feature
+      detection, browser support/fallback diagnostics, and deployment without
+      claiming an untested browser-version matrix.
+- [x] Add a concise integration guide and troubleshooting table with explicit
+      host, interop, importer/preparation, provider, and terminal-failure
+      attribution.
+- [x] Produce a reproducible handoff archive containing the clean sample source
+      and its exact verified local NuGet candidate. The archive excludes build
+      output, workspace-local feed paths, corpus paths, and protected CGMs.
 
 ### Acceptance criteria
 
 - [ ] A maintainer can unpack/clone the sample, restore from the documented
       feed, build, run, load both witnesses, capture thumbnails, and inspect
       items without the Tokimu checkout.
+  - [x] A generated 17-entry handoff archive restored and built from its bundled
+        NuGet feed in an isolated target directory with no Tokimu source path.
+  - [x] Add a deterministic package-only live witness and serving entry point.
+        The page exercises complete SVG, partial GLB, bounded PNG capture,
+        hotspot observation, and failed-successor containment, then emits a
+        structured terminal result for the external ADR-0017 observer.
+  - [ ] Retain external browser terminal evidence for running both bundled
+        witnesses, inspecting items, and capturing their thumbnails from the
+        unpacked handoff.
 - [ ] Failure ownership is distinguishable among host, interop, importer,
       preparation, renderer/provider, and browser terminal domains.
 - [ ] No browser disappearance is reported as success under ADR-0017.
@@ -1199,3 +1237,15 @@ hosting trick.
 After this baseline, the viewer remains an active consumer and regression
 surface throughout Tokimu development. “Complete” describes the initial
 delivery milestone, not the end of maintenance or architectural pressure.
+
+## Local S1000D Compatibility Follow-Up
+
+The 2026-09-01 audit of all 238 files under the optional local
+`third-party-no-redist/S1000D` root is retained in the
+[Local S1000D Asset Viewer Compatibility Audit And Action Plan](Studies/local-s1000d-asset-viewer-compatibility-audit-and-action-plan.md).
+It found that the generic visible load failure hides materially different
+intake, decode, lowering, admission, and resource-limit outcomes. The follow-up
+begins with truthful product failure classification and a deterministic local
+compatibility report. General structural CGM diagnostic admission remains
+blocked on an explicit AR-0034 reopening; the audit does not widen the three
+selected S1000D product profiles by itself.

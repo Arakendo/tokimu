@@ -8,7 +8,7 @@
 | Controlling plan | [Embeddable WASM CAD Asset Viewer And Blazor Consumer](embeddable-wasm-cad-asset-viewer.md) |
 | Product home | [`products/tokimu-asset-viewer`](../../../products/tokimu-asset-viewer/README.md) |
 | Conformance home | [`corpus/consumers/tokimu-asset-viewer-conformance`](../../../corpus/consumers/tokimu-asset-viewer-conformance/DESIGN.md) |
-| Current gate | MVP 7 format expansion; CGM bounded fill complete, FBX presentation next |
+| Current gate | Local S1000D compatibility follow-up; truthful failure classification before format/profile expansion |
 | Existing prototype | `corpus/consumers/aspnet-wasm-asset-workbench` |
 
 ## Purpose
@@ -31,6 +31,23 @@ do not own the product implementation.
   beside the campaign rather than inside generated build output.
 
 ## Next Action
+
+The 2026-09-01 local S1000D audit found that the importers are ahead of the
+product admission layer: all 199 CGM copies decode and 181 fully vector-lower,
+but only eight copies match one of the three deliberately selected viewer
+profiles. The three local SVGs expose two separate gaps, while all ten PNGs are
+statically compatible candidates and JPEG remains disabled at product intake.
+The viewer currently collapses these different outcomes into one generic load
+failure.
+
+Begin Slice 1 of the
+[Local S1000D Asset Viewer Compatibility Audit And Action Plan](Studies/local-s1000d-asset-viewer-compatibility-audit-and-action-plan.md):
+classify product-visible failures truthfully without widening any format
+profile. Then add the deterministic local compatibility report. Reopen
+AR-0034 before replacing exact CGM profile hints with structural diagnostic
+admission.
+
+### Prior campaign state
 
 MVP 1 is complete for its bounded host-session and selected SVG/GLB profiles.
 The package-only Blazor consumer passes under a non-root base path with current

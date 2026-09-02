@@ -1,0 +1,415 @@
+@page "/"
+@inject NavigationManager Navigation
+
+<PageTitle>Tokimu Asset Viewer sample</PageTitle>
+
+<main>
+    <header>
+        <p class="eyebrow">Package-only Blazor integration sample</p>
+        <h1>Tokimu Asset Viewer</h1>
+        <p>
+            Choose a local asset. Its bytes stay in this browser and are passed
+            directly to Tokimu's WASM viewer; ASP.NET does not receive the source file.
+        </p>
+    </header>
+
+    <section class="asset-records" aria-labelledby="asset-records-heading">
+        <div>
+            <p class="eyebrow">In-memory catalog example</p>
+            <h2 id="asset-records-heading">Asset records</h2>
+            <p>
+                These application-owned record IDs are deliberately separate from
+                the viewer's revision-scoped item IDs. Opening a record loads its
+                bytes into the same viewer and caches the package-produced thumbnail.
+            </p>
+        </div>
+        <div class="record-grid">
+            @foreach (var record in _records)
+            {
+                <article class="record-card @(_activeRecord == record ? "active" : null)">
+                    @if (record.ThumbnailDataUrl is not null)
+                    {
+                        <img src="@record.ThumbnailDataUrl" alt="Cached thumbnail for @record.Name" />
+                    }
+                    else
+                    {
+                        <div class="thumbnail-placeholder">Thumbnail not cached yet</div>
+                    }
+                    <h3>@record.Name</h3>
+                    <p><code>@record.Id</code> · @record.Format.ToUpperInvariant()</p>
+                    @if (record.PresentationStatus is not null)
+                    {
+                        <p>@record.PresentationStatus; @record.ThumbnailSummary</p>
+                    }
+                    <button type="button" @onclick="() => OpenRecordAsync(record)" disabled="@(!_ready)">
+                        Open details
+                    </button>
+                </article>
+            }
+        </div>
+    </section>
+
+    <TokimuAssetViewer @ref="_viewer"
+                       Class="viewer"
+                       ShowFilePicker="true"
+                       Ready="OnReady"
+                       StartupFailed="OnFailure" />
+
+    <section class="host-tools" aria-labelledby="host-tools-heading">
+        <h2 id="host-tools-heading">Host integration</h2>
+        <div class="actions">
+            <button type="button" @onclick="LoadDrawingAsync" disabled="@(!_ready)">View sample drawing</button>
+            <button type="button" @onclick="LoadBoxAsync" disabled="@(!_ready)">View partial 3D sample</button>
+            <button type="button" @onclick="RefreshManifestAsync" disabled="@(!_ready)">Refresh item list</button>
+            <button type="button" @onclick="ReadPointerSelectionAsync" disabled="@(!_ready)">Read pointer selection</button>
+            <button type="button" @onclick="FitAsync" disabled="@(!_ready)">Fit view</button>
+            <button type="button" @onclick="ResetAsync" disabled="@(!_ready)">Reset view</button>
+            <button type="button" @onclick="ToggleConsoleAsync" disabled="@(!_ready)">Toggle diagnostics</button>
+            <button type="button" @onclick="CaptureAsync" disabled="@(!_ready)">Capture thumbnail</button>
+        </div>
+
+        @if (_manifest is not null)
+        {
+            <p class="status @StatusClass(_manifest.PresentationStatus)">
+                @DescribeStatus(_manifest)
+            </p>
+            @if (_manifest.Warnings.Count > 0)
+            {
+                <ul class="warnings">
+                    @foreach (var warning in _manifest.Warnings)
+                    {
+                        <li>@warning.Message</li>
+                    }
+                </ul>
+            }
+            <h3>Available items (@_manifest.Targets.Count)</h3>
+            @if (_manifest.Targets.Count == 0)
+            {
+                <p>This presentation does not expose individual items.</p>
+            }
+            else
+            {
+                <ul class="items">
+                    @foreach (var target in _manifest.Targets)
+                    {
+                        <li class="@(_selectedTargetId == target.Id ? "selected" : null)">
+                            <div>
+                                <strong>@(target.SourceName ?? target.Kind)</strong>
+                                <small>@target.Id</small>
+                            </div>
+                            <button type="button" @onclick="() => TintAsync(target.Id)">Tint</button>
+                            <button type="button" @onclick="() => MarkHotspotAsync(target.Id)">Hotspot</button>
+                            <button type="button" @onclick="() => ToggleVisibilityAsync(target.Id)">
+                                @(_hiddenTargets.Contains(target.Id) ? "Show" : "Hide")
+                            </button>
+                            <button type="button" @onclick="() => ResetItemAsync(target.Id)">Reset item</button>
+                        </li>
+                    }
+                </ul>
+            }
+        }
+
+        @if (_thumbnail is not null)
+        {
+            <figure>
+                <img src="@_thumbnail" alt="PNG capture of the current committed view" />
+                <figcaption>@_thumbnailSummary</figcaption>
+            </figure>
+        }
+
+        <output class="host-status" role="status" aria-live="polite">@_hostStatus</output>
+        <pre id="witness-result" data-status="@_witnessStatus">@_witnessResult</pre>
+    </section>
+    <footer>
+        3D Box sample © 2017 Cesium, licensed under
+        <a href="https://creativecommons.org/licenses/by/4.0/legalcode">CC BY 4.0</a>.
+    </footer>
+</main>
+
+@code {
+    private TokimuAssetViewer? _viewer;
+    private AssetViewerManifest? _manifest;
+    private readonly List<DemoAssetRecord> _records =
+    [
+        new("drawing-001", "Tokimu sample drawing", "svg"),
+        new("model-001", "Khronos Box", "glb"),
+    ];
+    private readonly HashSet<string> _hiddenTargets = [];
+    private DemoAssetRecord? _activeRecord;
+    private bool _ready;
+    private string _hostStatus = "Starting the viewer…";
+    private string? _thumbnail;
+    private string? _thumbnailSummary;
+    private string? _selectedTargetId;
+    private string _witnessStatus = "not-requested";
+    private string _witnessResult = "Live witness mode was not requested.";
+
+    private async Task OnReady(AssetViewerSessionObservation observation)
+    {
+        _ready = observation.State == "ready";
+        _hostStatus = _ready
+            ? "Viewer ready. Choose a file above."
+            : $"Viewer state: {observation.State}.";
+        if (_ready && IsWitnessRequested())
+        {
+            await RunLiveWitnessAsync();
+        }
+    }
+
+    private bool IsWitnessRequested()
+    {
+        var query = new Uri(Navigation.Uri).Query;
+        return query.Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Any(part => part.TrimStart('?').Equals("witness=1", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task RunLiveWitnessAsync()
+    {
+        if (_viewer is null) return;
+        _witnessStatus = "running";
+        _witnessResult = "Running package-only complete/partial handoff witness…";
+        try
+        {
+            await _viewer.LoadSvgAsync("tokimu-sample-drawing.svg", SampleAssets.DrawingSvg);
+            var svgManifest = await _viewer.GetManifestAsync();
+            var svgCapture = await _viewer.CapturePngAsync(
+                new AssetViewerPngCaptureOptions(MaxWidth: 320, MaxHeight: 200));
+            if (svgManifest.PresentationStatus != "complete" ||
+                svgManifest.Targets.Count == 0 || svgCapture.Bytes.Length == 0 ||
+                svgCapture.Observation.PresentationStatus != "complete")
+            {
+                throw new InvalidOperationException("The complete SVG witness did not close.");
+            }
+
+            await _viewer.LoadGlbAsync("Box.glb", SampleAssets.BoxGlb);
+            var boxManifest = await _viewer.GetManifestAsync();
+            var boxCapture = await _viewer.CapturePngAsync(
+                new AssetViewerPngCaptureOptions(MaxWidth: 320, MaxHeight: 200));
+            if (boxManifest.PresentationStatus != "partial" ||
+                boxManifest.Targets.Count == 0 || boxManifest.Warnings.Count == 0 ||
+                boxCapture.Bytes.Length == 0 || boxCapture.Observation.PresentationStatus != "partial")
+            {
+                throw new InvalidOperationException("The partial GLB witness did not close.");
+            }
+
+            var target = boxManifest.Targets[0];
+            await MarkHotspotAsync(target.Id);
+            var presentation = await _viewer.ObserveTargetPresentationAsync(target.Id);
+            if (!presentation.ActiveLayers.Contains("hotspot"))
+            {
+                throw new InvalidOperationException("The hotspot observation was not retained.");
+            }
+
+            var retainedRevision = boxManifest.ContentRevision;
+            try
+            {
+                await _viewer.LoadGlbAsync("rejected.glb", [0, 1, 2, 3]);
+                throw new InvalidOperationException("The malformed successor unexpectedly loaded.");
+            }
+            catch (Microsoft.JSInterop.JSException)
+            {
+                // Expected importer rejection; the committed Box must remain current.
+            }
+            var retained = await _viewer.GetManifestAsync();
+            if (retained.ContentRevision != retainedRevision || retained.Source?.FileName != "Box.glb")
+            {
+                throw new InvalidOperationException("The rejected successor changed committed content.");
+            }
+
+            _manifest = retained;
+            _witnessStatus = "complete";
+            _witnessResult = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                status = "complete",
+                authority = "mvp6-live-package-only-complete-partial-capture-hotspot-and-failure-containment",
+                svg = new { status = svgManifest.PresentationStatus, targets = svgManifest.Targets.Count, pngBytes = svgCapture.Bytes.Length },
+                glb = new { status = boxManifest.PresentationStatus, targets = boxManifest.Targets.Count, warnings = boxManifest.Warnings.Count, pngBytes = boxCapture.Bytes.Length },
+                hotspot = presentation.ActiveLayers.Contains("hotspot"),
+                failedSuccessorPreservedRevision = retainedRevision,
+            });
+        }
+        catch (Exception error)
+        {
+            _witnessStatus = "failed";
+            _witnessResult = $"Asset Viewer live witness failed: {error.Message}";
+        }
+    }
+
+    private void OnFailure(string failure)
+    {
+        _ready = false;
+        _hostStatus = failure;
+    }
+
+    private async Task RefreshManifestAsync()
+    {
+        if (_viewer is null) return;
+        _manifest = await _viewer.GetManifestAsync();
+        if (_activeRecord is not null)
+        {
+            _activeRecord.PresentationStatus = _manifest.PresentationStatus;
+        }
+        _hiddenTargets.RemoveWhere(id => _manifest.Targets.All(target => target.Id != id));
+        _hostStatus = $"Read revision {_manifest.ContentRevision} with {_manifest.Targets.Count} available items.";
+    }
+
+    private async Task OpenRecordAsync(DemoAssetRecord record)
+    {
+        if (_viewer is null) return;
+        _activeRecord = record;
+        _thumbnail = null;
+        _thumbnailSummary = null;
+        if (record.Format == "svg")
+        {
+            await _viewer.LoadSvgAsync("tokimu-sample-drawing.svg", SampleAssets.DrawingSvg);
+        }
+        else
+        {
+            await _viewer.LoadGlbAsync("Box.glb", SampleAssets.BoxGlb);
+        }
+        await RefreshManifestAsync();
+        await CaptureAsync();
+    }
+
+    private async Task LoadDrawingAsync()
+    {
+        await OpenRecordAsync(_records[0]);
+    }
+
+    private async Task LoadBoxAsync()
+    {
+        await OpenRecordAsync(_records[1]);
+    }
+
+    private async Task FitAsync()
+    {
+        if (_viewer is null) return;
+        await _viewer.FitViewAsync();
+        _hostStatus = "The current view was fitted to the asset.";
+    }
+
+    private async Task ReadPointerSelectionAsync()
+    {
+        if (_viewer is null) return;
+        var observation = await _viewer.ObserveAsync();
+        _selectedTargetId = observation.SelectedTargetId;
+        if (_selectedTargetId is null)
+        {
+            _hostStatus = "No item is selected. Click a visible item in the viewport, then try again.";
+            return;
+        }
+        var target = await _viewer.ResolveTargetByIdAsync(_selectedTargetId);
+        await _viewer.SetTargetEmphasisAsync(target.Id, AssetViewerEmphasis.Selected);
+        _hostStatus = $"Selected {target.SourceName ?? target.Kind}.";
+    }
+
+    private async Task ResetAsync()
+    {
+        if (_viewer is null) return;
+        await _viewer.ResetViewAsync();
+        _hostStatus = "The view was reset.";
+    }
+
+    private async Task ToggleConsoleAsync()
+    {
+        if (_viewer is null) return;
+        var console = await _viewer.ToggleConsoleAsync();
+        _hostStatus = console.Open ? "Diagnostics console opened." : "Diagnostics console closed.";
+    }
+
+    private async Task TintAsync(string targetId)
+    {
+        if (_viewer is null) return;
+        await _viewer.SetTargetTintAsync(
+            targetId,
+            AssetViewerPresentationLayer.Application,
+            new AssetViewerColor(0.15, 0.75, 0.95));
+        _hostStatus = "Applied an application tint to the selected item.";
+    }
+
+    private async Task ToggleVisibilityAsync(string targetId)
+    {
+        if (_viewer is null) return;
+        var visible = _hiddenTargets.Contains(targetId);
+        await _viewer.SetTargetVisibilityAsync(
+            targetId,
+            AssetViewerPresentationLayer.Application,
+            visible);
+        if (visible) _hiddenTargets.Remove(targetId);
+        else _hiddenTargets.Add(targetId);
+        _hostStatus = visible ? "The item is visible." : "The item is hidden.";
+    }
+
+    private async Task MarkHotspotAsync(string targetId)
+    {
+        if (_viewer is null) return;
+        await _viewer.SetTargetTintAsync(
+            targetId,
+            AssetViewerPresentationLayer.Hotspot,
+            new AssetViewerColor(1, 0.45, 0.1));
+        await _viewer.SetTargetEmphasisAsync(targetId, AssetViewerEmphasis.Hotspot);
+        _hostStatus = "Marked the item as an application hotspot.";
+    }
+
+    private async Task ResetItemAsync(string targetId)
+    {
+        if (_viewer is null) return;
+        await _viewer.ResetTargetPresentationAsync(targetId);
+        _hiddenTargets.Remove(targetId);
+        if (_selectedTargetId == targetId) _selectedTargetId = null;
+        _hostStatus = "Cleared application presentation changes from the item.";
+    }
+
+    private async Task CaptureAsync()
+    {
+        if (_viewer is null) return;
+        try
+        {
+            var capture = await _viewer.CapturePngAsync(
+                new AssetViewerPngCaptureOptions(MaxWidth: 320, MaxHeight: 200));
+            _thumbnail = $"data:{capture.Observation.MediaType};base64,{Convert.ToBase64String(capture.Bytes)}";
+            _thumbnailSummary =
+                $"Revision {capture.Observation.ContentRevision}; " +
+                $"{capture.Observation.Width}×{capture.Observation.Height}; " +
+                $"{capture.Observation.PresentationStatus}.";
+            if (_activeRecord is not null)
+            {
+                _activeRecord.ThumbnailDataUrl = _thumbnail;
+                _activeRecord.ThumbnailSummary = _thumbnailSummary;
+                _activeRecord.PresentationStatus = capture.Observation.PresentationStatus;
+            }
+            _hostStatus = "Captured the current committed view without reloading the source file.";
+        }
+        catch (Exception error)
+        {
+            _hostStatus = $"A thumbnail is not available: {error.Message}";
+        }
+    }
+
+    private static string StatusClass(string status) => status switch
+    {
+        "complete" => "complete",
+        "partial" => "partial",
+        "diagnostic-only" => "diagnostic",
+        _ => "unavailable",
+    };
+
+    private static string DescribeStatus(AssetViewerManifest manifest) =>
+        manifest.PresentationStatus switch
+        {
+            "complete" => $"Showing {manifest.Source?.FileName ?? "the selected file"}.",
+            "partial" => "The asset is visible, but some details could not be shown.",
+            "diagnostic-only" => "This is an inspection view, not a complete rendering.",
+            _ => "No asset is currently available.",
+        };
+
+    private sealed class DemoAssetRecord(string id, string name, string format)
+    {
+        public string Id { get; } = id;
+        public string Name { get; } = name;
+        public string Format { get; } = format;
+        public string? ThumbnailDataUrl { get; set; }
+        public string? ThumbnailSummary { get; set; }
+        public string? PresentationStatus { get; set; }
+    }
+}

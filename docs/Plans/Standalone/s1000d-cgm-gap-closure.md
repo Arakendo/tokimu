@@ -816,6 +816,27 @@ presentation operations remain explicit. The retained inventory, exact
 unsupported profiles, and product-visible limitations must not later collapse
 into “CGM unsupported” or “CGM supported.”
 
+### Post-closure bounded profile extension: Issue 6 `0380`
+
+Asset Viewer upload testing exposed
+`Issue6/ICN-C0419-S1000D0380-001-01.CGM` as a useful file that decoded and
+lowered in the corpus but was rejected because it did not match either selected
+product profile. The Issue 5 and Issue 6 copies are byte-identical at SHA-256
+`978F6A6BDFDE9ECE2BB3B8AEDFA2515CDC6657AEDF54F930D86A14C481BDB842`.
+The existing final inventory already attributes all 2,131 primitives as
+lowerable real mixed paths with explicit clip-off state, resolved indexed line
+colours, and no defaults replacement.
+
+A named corpus-private probe retained the same diagnostic-only semantics and
+produced 2,131 contours, 31,334 points, 327,018 vertices, and 109,006 triangles
+using 3,924,216 estimated mesh bytes. It first rejected at the existing
+100,000-triangle ceiling, then completed after only the new profile's ceiling
+was raised to 125,000. Its other real-profile ceilings remain unchanged except
+for bounded primitive headroom of 2,200. The product therefore admits this
+basename only as a hint to the independently checked 2,131-primitive structural
+and semantic predicate; arbitrary S1000D CGMs remain unavailable rather than
+falling through to a generic outline.
+
 ## References
 
 - `docs/Libraries/cgm-corpus-testing.md`

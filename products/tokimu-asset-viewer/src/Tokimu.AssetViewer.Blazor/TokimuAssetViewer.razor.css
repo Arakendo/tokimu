@@ -1,0 +1,18 @@
+.tokimu-asset-viewer-file-picker {
+    display: grid;
+    gap: 0.4rem;
+    margin-block-end: 0.75rem;
+}
+
+.tokimu-asset-viewer-file-picker label {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    font-weight: 600;
+}
+
+.tokimu-asset-viewer-file-picker output {
+    display: block;
+    min-height: 1.4em;
+}

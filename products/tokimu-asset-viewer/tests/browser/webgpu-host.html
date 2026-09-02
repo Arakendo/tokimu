@@ -9,6 +9,7 @@
     main { max-width: 1000px; }
     .sample-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .75rem; }
     .sample-picker select, .sample-picker button { color: #eaf5fa; background: #263b48; border: 1px solid #587283; padding: .4rem .6rem; }
+    .local-file-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0 0 .75rem; }
     .sample-status { margin: .5rem 0 .8rem; color: #c9dbe4; }
     .viewer { min-width: 0; min-height: 360px; border: 1px solid #4b6673; }
     .viewer canvas { display: block; width: 100%; height: 240px; }
@@ -29,6 +30,11 @@
     <select id="sample"></select>
     <button id="load-sample" type="button" disabled>View sample</button>
   </div>
+  <div class="local-file-picker">
+    <label for="local-file">Your file</label>
+    <input id="local-file" type="file" accept=".svg,.glb,.png,.cgm,.fbx,image/svg+xml,image/png,model/gltf-binary">
+    <output id="local-file-status" role="status" aria-live="polite"></output>
+  </div>
   <p id="sample-status" class="sample-status">Checking sample files…</p>
   <main>
     <div id="viewer" class="viewer"></div>
@@ -46,6 +52,8 @@
     const sampleSelect = document.querySelector("#sample");
     const loadSampleButton = document.querySelector("#load-sample");
     const sampleStatus = document.querySelector("#sample-status");
+    const localFileInput = document.querySelector("#local-file");
+    const localFileStatus = document.querySelector("#local-file-status");
     const samples = [
       { label: "SVG — rectangle layout 2", format: "svg", path: "/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-02-geometry.svg" },
       { label: "SVG — rectangle layout 3", format: "svg", path: "/third-party/fixtures/w3c-svg-1.1-2nd-edition/selected/derived/shapes-rect-03-geometry.svg" },
@@ -223,6 +231,7 @@
       const viewer = createAssetViewerSession(document.querySelector("#viewer"));
       const disposalProbe = createAssetViewerSession(document.querySelector("#disposal-probe"));
       const initialObservation = await viewer.initialize();
+      viewer.bindFileInput(localFileInput, localFileStatus);
       let unavailableCaptureRejection = null;
       try {
         await captureCurrentCanvasExperiment(viewer, "unavailable-control");

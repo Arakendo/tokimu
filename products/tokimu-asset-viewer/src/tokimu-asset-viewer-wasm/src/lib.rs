@@ -95,7 +95,6 @@ const MAX_CGM_PRESENTED_PRIMITIVES: usize = 32;
 #[cfg(target_arch = "wasm32")]
 const S1000D_DIAGNOSTIC_HALF_WIDTH: f32 = 0.001;
 #[cfg(target_arch = "wasm32")]
-const MAX_S1000D_DIAGNOSTIC_TRIANGLES: usize = 100_000;
 #[cfg(target_arch = "wasm32")]
 const MAX_RASTER_DIMENSION: u32 = 16_384;
 #[cfg(target_arch = "wasm32")]
@@ -108,6 +107,7 @@ struct S1000dDiagnosticProfile {
     primitives: usize,
     points: usize,
     vertices: usize,
+    triangles: usize,
     mesh_bytes: usize,
     coordinate_kind: S1000dCoordinateKind,
 }
@@ -125,6 +125,7 @@ const S1000D_INTEGER_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfi
     primitives: 2_097,
     points: 16_384,
     vertices: 250_000,
+    triangles: 100_000,
     mesh_bytes: 3 * 1024 * 1024,
     coordinate_kind: S1000dCoordinateKind::IntegerPolyline,
 };
@@ -135,6 +136,18 @@ const S1000D_REAL_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile 
     primitives: 1_776,
     points: 32_768,
     vertices: 524_288,
+    triangles: 100_000,
+    mesh_bytes: 4 * 1024 * 1024,
+    coordinate_kind: S1000dCoordinateKind::RealMixedPath,
+};
+
+#[cfg(target_arch = "wasm32")]
+const S1000D_REAL_0380_DIAGNOSTIC: S1000dDiagnosticProfile = S1000dDiagnosticProfile {
+    name: "s1000d-real-mixed-path-diagnostic-outline-0380-v1",
+    primitives: 2_131,
+    points: 32_768,
+    vertices: 524_288,
+    triangles: 125_000,
     mesh_bytes: 4 * 1024 * 1024,
     coordinate_kind: S1000dCoordinateKind::RealMixedPath,
 };
@@ -982,6 +995,7 @@ impl AssetViewerSurface {
         let s1000d_profile = match file_name {
             "ICN-07GB6-BIKECI0001-001-01.CGM" => Some(S1000D_INTEGER_DIAGNOSTIC),
             "ICN-S1000DBIKE-AAA-D000000-0-U8025-00502-A-04-1.CGM" => Some(S1000D_REAL_DIAGNOSTIC),
+            "ICN-C0419-S1000D0380-001-01.CGM" => Some(S1000D_REAL_0380_DIAGNOSTIC),
             _ => None,
         };
         if let Some(profile) = s1000d_profile {
@@ -1536,10 +1550,12 @@ impl AssetViewerSurface {
                     profile.vertices
                 )));
             }
-            if next_vertices / 3 > MAX_S1000D_DIAGNOSTIC_TRIANGLES {
-                return Err(JsValue::from_str(
-                    "asset-viewer-s1000d-diagnostic-triangle-limit",
-                ));
+            if next_vertices / 3 > profile.triangles {
+                return Err(JsValue::from_str(&format!(
+                    "asset-viewer-s1000d-diagnostic-triangle-limit: actual={}; maximum={}",
+                    next_vertices / 3,
+                    profile.triangles
+                )));
             }
             let mesh_bytes = next_vertices
                 .checked_mul(3 * std::mem::size_of::<f32>())

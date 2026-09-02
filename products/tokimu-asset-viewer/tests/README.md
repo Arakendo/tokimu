@@ -30,7 +30,8 @@ witness from the workspace root.
 bounded S1000D diagnostic-outline profiles. It reads fixtures directly from
 `third-party-no-redist/S1000D` at runtime and therefore is neither ordinary CI
 evidence nor a package asset. With the witness server running, use `?fixture=0`
-for the integer profile and `?fixture=1` for the broad real-coordinate profile.
+for the integer profile, `?fixture=1` for the broad real-coordinate profile,
+and `?fixture=2` for the Issue 6 `0380` real mixed-path profile.
 Each run checks diagnostic-only manifest/capture authority, source-element
 targets, view controls, console status, resize/DPI handling,
 malformed-successor containment, unload, reload, and a further committed

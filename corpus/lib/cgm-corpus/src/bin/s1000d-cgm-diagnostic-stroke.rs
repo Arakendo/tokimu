@@ -13,6 +13,7 @@ use ui_tools::{
 const DEFAULT_OUTPUT: &str = "target/cgm-corpus/s1000d/diagnostic-stroke.json";
 const INTEGER_PROFILE: &str = "s1000d-integer-open-polyline-diagnostic-stroke-v1";
 const REAL_PROFILE: &str = "s1000d-real-mixed-path-diagnostic-outline-pressure-v1";
+const REAL_0380_PROFILE: &str = "s1000d-real-mixed-path-diagnostic-outline-0380-v1";
 const INSPECTION_HALF_WIDTH: f32 = 0.001;
 const INTEGER_PROFILE_LIMITS: DiagnosticStrokeCeilings = DiagnosticStrokeCeilings {
     source_bytes: 1024 * 1024,
@@ -35,6 +36,14 @@ const REAL_PROFILE_LIMITS: DiagnosticStrokeCeilings = DiagnosticStrokeCeilings {
     estimated_mesh_bytes: 4 * 1024 * 1024,
     ..INTEGER_PROFILE_LIMITS
 };
+const REAL_0380_PROFILE_LIMITS: DiagnosticStrokeCeilings = DiagnosticStrokeCeilings {
+    primitives: 2_200,
+    points: 32_768,
+    diagnostic_stroke_vertices: 524_288,
+    diagnostic_stroke_triangles: 125_000,
+    estimated_mesh_bytes: 4 * 1024 * 1024,
+    ..INTEGER_PROFILE_LIMITS
+};
 
 fn main() -> ExitCode {
     match run() {
@@ -51,6 +60,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let profile_limits = match arguments.profile {
         INTEGER_PROFILE => INTEGER_PROFILE_LIMITS,
         REAL_PROFILE => REAL_PROFILE_LIMITS,
+        REAL_0380_PROFILE => REAL_0380_PROFILE_LIMITS,
         _ => unreachable!("validated profile argument"),
     };
     if arguments.file.is_absolute()
@@ -110,6 +120,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
                 }
                 (REAL_PROFILE, CgmPrimitiveTopology::Closed) => true,
+                (REAL_0380_PROFILE, CgmPrimitiveTopology::Open) => {
+                    primitive.presentation.stroke == CgmStrokeIntent::SourceDefined
+                }
+                (REAL_0380_PROFILE, CgmPrimitiveTopology::Closed) => true,
                 _ => false,
             };
             topology_is_admitted
@@ -140,6 +154,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let expected_color_kind = |color: &CgmColor| match arguments.profile {
         INTEGER_PROFILE => matches!(color, CgmColor::Direct(_)),
         REAL_PROFILE => matches!(color, CgmColor::Indexed(_)),
+        REAL_0380_PROFILE => matches!(color, CgmColor::Indexed(_)),
         _ => false,
     };
     if resolved_line_colors != vectors.len()
@@ -407,6 +422,7 @@ fn arguments(values: impl Iterator<Item = std::ffi::OsString>) -> Result<Argumen
                 profile = match value.to_str() {
                     Some(INTEGER_PROFILE) => INTEGER_PROFILE,
                     Some(REAL_PROFILE) => REAL_PROFILE,
+                    Some(REAL_0380_PROFILE) => REAL_0380_PROFILE,
                     Some(other) => return Err(format!("unknown profile: {other}")),
                     None => return Err("profile must be valid Unicode".to_owned()),
                 };
@@ -461,6 +477,21 @@ fn validate_source_profile(profile: &str, picture: &cgm_corpus::CgmPicture) -> R
                     )
                 })
         }
+        REAL_0380_PROFILE => {
+            picture.primitives.len() == 2_131
+                && picture.descriptor.real_vdc_extent.is_some()
+                && picture.primitives.iter().all(|primitive| {
+                    matches!(
+                        primitive.kind,
+                        CgmPrimitiveKind::RealPolyline { .. }
+                            | CgmPrimitiveKind::RealPolygon { .. }
+                            | CgmPrimitiveKind::RealCircle { .. }
+                            | CgmPrimitiveKind::RealCircularArc { .. }
+                            | CgmPrimitiveKind::RealEllipse { .. }
+                            | CgmPrimitiveKind::RealEllipticalArc { .. }
+                    )
+                })
+        }
         _ => false,
     };
     valid.then_some(()).ok_or_else(|| {
@@ -470,7 +501,9 @@ fn validate_source_profile(profile: &str, picture: &cgm_corpus::CgmPicture) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{require_within, INTEGER_PROFILE_LIMITS, REAL_PROFILE_LIMITS};
+    use super::{
+        require_within, INTEGER_PROFILE_LIMITS, REAL_0380_PROFILE_LIMITS, REAL_PROFILE_LIMITS,
+    };
 
     #[test]
     fn profile_ceiling_accepts_the_boundary_and_rejects_the_next_unit() {
@@ -501,6 +534,24 @@ mod tests {
         assert_eq!(
             REAL_PROFILE_LIMITS.source_ranges,
             INTEGER_PROFILE_LIMITS.source_ranges
+        );
+    }
+
+    #[test]
+    fn real_0380_probe_only_adds_its_observed_primitive_headroom() {
+        assert_eq!(REAL_0380_PROFILE_LIMITS.primitives, 2_200);
+        assert_eq!(REAL_0380_PROFILE_LIMITS.points, REAL_PROFILE_LIMITS.points);
+        assert_eq!(
+            REAL_0380_PROFILE_LIMITS.diagnostic_stroke_triangles,
+            125_000
+        );
+        assert_eq!(
+            REAL_0380_PROFILE_LIMITS.diagnostic_stroke_vertices,
+            REAL_PROFILE_LIMITS.diagnostic_stroke_vertices
+        );
+        assert_eq!(
+            REAL_0380_PROFILE_LIMITS.estimated_mesh_bytes,
+            REAL_PROFILE_LIMITS.estimated_mesh_bytes
         );
     }
 }

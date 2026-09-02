@@ -27,6 +27,16 @@ browser session scopes, surfaces, canvases, and content lifecycles. Package
 instances share only the asynchronous initialization of the package-owned WASM
 module. Disposing one instance does not dispose or expose another instance.
 
+Set `ShowFilePicker="true"` on `TokimuAssetViewer` to expose the package-owned
+local file picker. It reads SVG, GLB, PNG, CGM, and FBX bytes in the browser and
+does not upload source files to the ASP.NET host. The picker uses the existing
+transactional load path, keeps the last committed view after rejection, and
+reports complete, partial, or diagnostic-only results in ordinary language.
+The `LoadAsync` method and format-specific methods expose the same enabled
+formats to C# callers. CGM files remain subject to importer-owned structural
+checks; the opt-in S1000D diagnostic profiles are not filename-only fallbacks
+and no S1000D fixture ships in this package.
+
 Package verification mechanically compares the explicit JSON property names of
 the packaged C# transport records with the packaged TypeScript declaration.
 The C# records transport observations; they do not independently define valid
