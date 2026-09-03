@@ -13,7 +13,9 @@ use crate::{
 };
 
 const MODE_TRIANGLES: u32 = 4;
+const COMPONENT_I8: u32 = 5_120;
 const COMPONENT_U8: u32 = 5_121;
+const COMPONENT_I16: u32 = 5_122;
 const COMPONENT_U16: u32 = 5_123;
 const COMPONENT_U32: u32 = 5_125;
 const COMPONENT_F32: u32 = 5_126;
@@ -392,7 +394,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             let normals = match attributes.get("NORMAL") {
                 Some(value) => {
                     let accessor = index_value(Some(value), "NORMAL accessor")?;
-                    let values = read_vec3_f32(root, buffers, accessor, "NORMAL")?;
+                    let values =
+                        read_direction_attribute::<3>(root, buffers, accessor, "NORMAL", "VEC3")?;
                     if values.len() != positions.len() {
                         return Err(invalid(format!(
                             "NORMAL count {} does not match POSITION count {}",
@@ -407,7 +410,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             let tangents = match attributes.get("TANGENT") {
                 Some(value) => {
                     let accessor = index_value(Some(value), "TANGENT accessor")?;
-                    let values = read_vec4_f32(root, buffers, accessor, "TANGENT")?;
+                    let values =
+                        read_direction_attribute::<4>(root, buffers, accessor, "TANGENT", "VEC4")?;
                     if values.len() != positions.len() {
                         return Err(invalid(format!(
                             "TANGENT count {} does not match POSITION count {}",
@@ -2158,6 +2162,78 @@ fn read_normalized_unsigned_arrays<const N: usize>(
     })
 }
 
+fn read_direction_attribute<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    accessor_type: &str,
+) -> CorpusResult<Vec<[f32; N]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let actual_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    let normalized = match accessor.get("normalized") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "{semantic} accessor {accessor_index} normalized flag is not Boolean"
+            ))
+        })?,
+    };
+    match (component_type, actual_type, normalized) {
+        (COMPONENT_F32, actual, false) if actual == accessor_type => {
+            read_f32_arrays::<N>(root, buffers, accessor_index, semantic, accessor_type)
+        }
+        (COMPONENT_I8 | COMPONENT_I16, actual, true) if actual == accessor_type => {
+            read_normalized_signed_arrays::<N>(
+                root,
+                buffers,
+                accessor_index,
+                semantic,
+                accessor_type,
+                component_type,
+            )
+        }
+        _ => Err(CorpusError::UnsupportedAccessor(format!(
+            "{semantic} accessor {accessor_index} must be FLOAT {accessor_type} without normalization or normalized byte/short {accessor_type}, got component {component_type} {actual_type} normalized={normalized}"
+        ))),
+    }
+}
+
+fn read_normalized_signed_arrays<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    accessor_type: &str,
+    component_type: u32,
+) -> CorpusResult<Vec<[f32; N]>> {
+    let denominator = match component_type {
+        COMPONENT_I8 => f32::from(i8::MAX),
+        COMPONENT_I16 => f32::from(i16::MAX),
+        _ => unreachable!("caller constrains normalized signed component type"),
+    };
+    read_signed_arrays::<N>(
+        root,
+        buffers,
+        accessor_index,
+        semantic,
+        accessor_type,
+        &[component_type],
+    )
+    .map(|vectors| {
+        vectors
+            .into_iter()
+            .map(|vector| vector.map(|component| (component as f32 / denominator).max(-1.0)))
+            .collect()
+    })
+}
+
 fn read_scalar_f32(
     root: &Value,
     buffers: &[Vec<u8>],
@@ -2274,6 +2350,94 @@ fn decode_unsigned_array<const N: usize>(
             _ => {
                 return Err(CorpusError::UnsupportedAccessor(format!(
                     "unsigned accessor component width {component_size} is unsupported"
+                )));
+            }
+        };
+    }
+    Ok(value)
+}
+
+fn read_signed_arrays<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    expected_type: &str,
+    allowed_components: &[u32],
+) -> CorpusResult<Vec<[i32; N]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    if !allowed_components.contains(&component_type) || accessor_type != expected_type {
+        return Err(CorpusError::UnsupportedAccessor(format!(
+            "{semantic} accessor {accessor_index} must use an admitted signed component and {expected_type}, got component {component_type} {accessor_type}"
+        )));
+    }
+
+    let count = usize_value(accessor, "count")?;
+    let component_size = component_size(component_type)?;
+    let mut values = if accessor.get("bufferView").is_some() {
+        let view = AccessorView::new_allowing_sparse(root, buffers, accessor_index)?;
+        let decoded = view
+            .elements(N * component_size)?
+            .map(|element| decode_signed_array(element?, component_size))
+            .collect::<CorpusResult<Vec<_>>>()?;
+        decoded
+    } else if accessor.get("sparse").is_some() {
+        vec![[0; N]; count]
+    } else {
+        return Err(invalid(format!(
+            "accessor {accessor_index} has neither bufferView nor sparse values"
+        )));
+    };
+
+    if let Some(sparse) = accessor.get("sparse") {
+        let sparse_count = usize_value(sparse, "count")?;
+        let sparse_indices =
+            validated_sparse_indices(root, buffers, accessor_index, sparse, sparse_count, count)?;
+        let sparse_values = sparse
+            .get("values")
+            .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no values")))?;
+        let replacements = tightly_packed_elements(
+            root,
+            buffers,
+            sparse_values,
+            sparse_count,
+            N * component_size,
+            &format!("sparse accessor {accessor_index} values"),
+        )?
+        .into_iter()
+        .map(|element| decode_signed_array(element, component_size))
+        .collect::<CorpusResult<Vec<_>>>()?;
+        for (index, replacement) in sparse_indices.into_iter().zip(replacements) {
+            values[index as usize] = replacement;
+        }
+    }
+    Ok(values)
+}
+
+fn decode_signed_array<const N: usize>(
+    element: &[u8],
+    component_size: usize,
+) -> CorpusResult<[i32; N]> {
+    let mut value = [0; N];
+    for (component_index, component) in value.iter_mut().enumerate() {
+        let offset = component_index * component_size;
+        *component = match component_size {
+            1 => i32::from(i8::from_le_bytes([element[offset]])),
+            2 => i32::from(i16::from_le_bytes(
+                element[offset..offset + 2]
+                    .try_into()
+                    .expect("component size is checked"),
+            )),
+            _ => {
+                return Err(CorpusError::UnsupportedAccessor(format!(
+                    "signed accessor component width {component_size} is unsupported"
                 )));
             }
         };
@@ -2461,8 +2625,8 @@ fn u32_value(value: &Value, key: &str) -> CorpusResult<u32> {
 
 fn component_size(component_type: u32) -> CorpusResult<usize> {
     match component_type {
-        5_120 | COMPONENT_U8 => Ok(1),
-        5_122 | COMPONENT_U16 => Ok(2),
+        COMPONENT_I8 | COMPONENT_U8 => Ok(1),
+        COMPONENT_I16 | COMPONENT_U16 => Ok(2),
         COMPONENT_U32 | COMPONENT_F32 => Ok(4),
         other => Err(CorpusError::UnsupportedAccessor(format!(
             "unknown component type {other}"
@@ -2962,6 +3126,69 @@ mod tests {
 
         let error = read_tex_coord_0(&root, &[vec![0, 255]], 0)
             .expect_err("unnormalized integer texture coordinates must reject");
+        assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+        assert!(error.to_string().contains("normalized=false"));
+    }
+
+    #[test]
+    fn normalized_signed_byte_normal_clamps_minimum_to_negative_one() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":3}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5120,"normalized":true,
+                    "count":1,"type":"VEC3"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        assert_eq!(
+            read_direction_attribute::<3>(&root, &[vec![128, 0, 127]], 0, "NORMAL", "VEC3")
+                .expect("normalized NORMAL"),
+            [[-1.0, 0.0, 1.0]]
+        );
+    }
+
+    #[test]
+    fn normalized_signed_short_tangent_preserves_handedness() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":8}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5122,"normalized":true,
+                    "count":1,"type":"VEC4"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let source = [0_i16, 16_384, 32_767, -32_768];
+        let bytes = source
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            read_direction_attribute::<4>(&root, &[bytes], 0, "TANGENT", "VEC4")
+                .expect("normalized TANGENT"),
+            [[0.0, 16_384.0 / 32_767.0, 1.0, -1.0]]
+        );
+    }
+
+    #[test]
+    fn signed_integer_direction_requires_explicit_normalization() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":3}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5120,"count":1,"type":"VEC3"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let error = read_direction_attribute::<3>(&root, &[vec![128, 0, 127]], 0, "NORMAL", "VEC3")
+            .expect_err("unnormalized signed normal must reject");
         assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
         assert!(error.to_string().contains("normalized=false"));
     }

@@ -100,6 +100,11 @@ handedness component. The same fixture independently exercises a `FLOAT VEC4`
 `COLOR_0` stream. Tangent retention does not execute normal mapping or admit a
 renderer tangent contract.
 
+Reduced accessor evidence extends normal and tangent storage to normalized
+signed-byte and signed-short vectors. The signed minimum maps to `-1.0` rather
+than escaping the normalized interval, and unnormalized integer direction
+attributes reject. This does not validate or execute a tangent basis.
+
 Reduced accessor evidence also decodes normalized unsigned-byte and
 unsigned-short `VEC3`/`VEC4` `COLOR_0` values into the glTF-defined unit
 interval. `VEC3` receives opaque alpha and `VEC4` preserves normalized authored
@@ -124,11 +129,12 @@ linear RGB color, nonnegative intensity, and node reference. Point and spot
 types reject explicitly; illumination, shadows, exposure, and renderer light
 bindings remain outside this importer evidence.
 
-`diagnostic-v1.toml` separately registers ten reduced or test-correlated
+`diagnostic-v1.toml` separately registers eleven reduced or test-correlated
 diagnostic witnesses: three malformed-input rejections, one unsupported
 boundary, two supported sparse-storage cases, one normalized-integer color
 case, one normalized-integer weight case, one normalized-integer texture-
-coordinate case, and one exact differential comparison. Each record is filterable
+coordinate case, one normalized signed direction-attribute case, and one exact
+differential comparison. Each record is filterable
 by evidence kind, importer-owned stop stage, and expected outcome. These test
 witnesses are not upstream source variants and do not enter either coverage
 denominator.

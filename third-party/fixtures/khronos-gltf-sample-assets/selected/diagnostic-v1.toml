@@ -75,6 +75,14 @@ expected = "decode"
 witness = "decode::tests::normalized_unsigned_short_tex_coords_decode_to_unit_interval"
 
 [[case]]
+id = "supported-normalized-signed-direction-attribute"
+kind = "supported"
+feature = "normalized signed integer NORMAL and TANGENT accessors"
+stage = "accessor-decode"
+expected = "decode"
+witness = "decode::tests::normalized_signed_byte_normal_clamps_minimum_to_negative_one"
+
+[[case]]
 id = "differential-box-interleaved"
 kind = "differential"
 feature = "interleaved versus tightly packed accessor decoding"
