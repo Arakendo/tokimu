@@ -164,6 +164,8 @@ pub struct DecodedMaterial {
     pub name: Option<String>,
     pub base_color_factor: [f32; 4],
     pub base_color_texture: Option<usize>,
+    pub metallic_roughness_texture: Option<usize>,
+    pub normal_texture: Option<usize>,
     pub metallic_factor: f32,
     pub roughness_factor: f32,
     pub double_sided: bool,
@@ -907,11 +909,27 @@ fn decode_texture_material_evidence(
                 .and_then(|value| value.get("index"))
                 .map(|value| index_value(Some(value), "base color texture"))
                 .transpose()?;
-            if base_color_texture.is_some_and(|index| index >= textures.len()) {
-                return Err(invalid(format!(
-                    "material {material_index} references missing base color texture {}",
-                    base_color_texture.expect("texture is present")
-                )));
+            let metallic_roughness_texture = pbr
+                .get("metallicRoughnessTexture")
+                .and_then(|value| value.get("index"))
+                .map(|value| index_value(Some(value), "metallic roughness texture"))
+                .transpose()?;
+            let normal_texture = material
+                .get("normalTexture")
+                .and_then(|value| value.get("index"))
+                .map(|value| index_value(Some(value), "normal texture"))
+                .transpose()?;
+            for (label, texture) in [
+                ("base color", base_color_texture),
+                ("metallic roughness", metallic_roughness_texture),
+                ("normal", normal_texture),
+            ] {
+                if texture.is_some_and(|index| index >= textures.len()) {
+                    return Err(invalid(format!(
+                        "material {material_index} references missing {label} texture {}",
+                        texture.expect("texture is present")
+                    )));
+                }
             }
             let metallic_factor = optional_finite_f32(pbr, "metallicFactor", 1.0)?;
             let roughness_factor = optional_finite_f32(pbr, "roughnessFactor", 1.0)?;
@@ -924,6 +942,8 @@ fn decode_texture_material_evidence(
                 name: optional_string(material, "name"),
                 base_color_factor,
                 base_color_texture,
+                metallic_roughness_texture,
+                normal_texture,
                 metallic_factor,
                 roughness_factor,
                 double_sided: material
@@ -2797,6 +2817,8 @@ mod tests {
         assert_eq!(evidence.materials[0].metallic_factor, 1.0);
         assert_eq!(evidence.materials[0].roughness_factor, 1.0);
         assert_eq!(evidence.materials[0].base_color_texture, None);
+        assert_eq!(evidence.materials[0].metallic_roughness_texture, None);
+        assert_eq!(evidence.materials[0].normal_texture, None);
         assert!(!evidence.materials[0].double_sided);
     }
 

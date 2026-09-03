@@ -155,6 +155,9 @@ fn box_with_spaces_resolves_buffer_and_retains_encoded_image_uris() {
         Some("Box With Spaces.bin")
     );
     assert_eq!(inspection.images.len(), 3);
+    assert_eq!(inspection.materials[0].base_color_texture, Some(1));
+    assert_eq!(inspection.materials[0].metallic_roughness_texture, Some(2));
+    assert_eq!(inspection.materials[0].normal_texture, Some(0));
     assert_eq!(
         inspection.images[0].uri.as_deref(),
         Some("Normal%20Map.png")
@@ -174,6 +177,9 @@ fn box_with_spaces_resolves_buffer_and_retains_encoded_image_uris() {
     assert_eq!(model.primitives[0].indices.len(), 36);
     assert_eq!(model.textures.len(), 3);
     assert_eq!(model.images.len(), 3);
+    assert_eq!(model.materials[0].base_color_texture, Some(1));
+    assert_eq!(model.materials[0].metallic_roughness_texture, Some(2));
+    assert_eq!(model.materials[0].normal_texture, Some(0));
     assert!(model
         .images
         .iter()
@@ -232,6 +238,8 @@ fn simple_material_retains_explicit_pbr_factors_without_evaluating_them() {
     assert_eq!(material.metallic_factor, 0.5);
     assert_eq!(material.roughness_factor, 0.1);
     assert_eq!(material.base_color_texture, None);
+    assert_eq!(material.metallic_roughness_texture, None);
+    assert_eq!(material.normal_texture, None);
     assert!(!material.double_sided);
 }
 

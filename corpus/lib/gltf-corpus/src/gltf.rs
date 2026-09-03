@@ -41,6 +41,8 @@ pub struct MaterialReference {
     pub name: Option<String>,
     pub base_color_factor: Option<[f32; 4]>,
     pub base_color_texture: Option<usize>,
+    pub metallic_roughness_texture: Option<usize>,
+    pub normal_texture: Option<usize>,
 }
 
 /// Source-level link from a glTF texture object to its image and sampler.
@@ -167,11 +169,27 @@ pub fn inspect_gltf(bytes: &[u8]) -> CorpusResult<GltfInspection> {
                 .get("baseColorTexture")
                 .map(|texture| required_index(texture, "index"))
                 .transpose()?;
-            if base_color_texture.is_some_and(|texture| texture >= textures.len()) {
-                return Err(invalid(format!(
-                    "material {index} references missing texture {}",
-                    base_color_texture.expect("checked above")
-                )));
+            let metallic_roughness_texture = pbr
+                .get("metallicRoughnessTexture")
+                .map(|texture| required_index(texture, "index"))
+                .transpose()?;
+            let normal_texture = material
+                .get("normalTexture")
+                .map(|texture| required_index(texture, "index"))
+                .transpose()?;
+            for texture in [
+                base_color_texture,
+                metallic_roughness_texture,
+                normal_texture,
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if texture >= textures.len() {
+                    return Err(invalid(format!(
+                        "material {index} references missing texture {texture}"
+                    )));
+                }
             }
             Ok(MaterialReference {
                 index,
@@ -181,6 +199,8 @@ pub fn inspect_gltf(bytes: &[u8]) -> CorpusResult<GltfInspection> {
                     .map(str::to_owned),
                 base_color_factor: color_factor(pbr.get("baseColorFactor"))?,
                 base_color_texture,
+                metallic_roughness_texture,
+                normal_texture,
             })
         })
         .collect::<CorpusResult<Vec<_>>>()?;

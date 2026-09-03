@@ -357,7 +357,9 @@ computed bounds. `BoxTextured` also verifies that a required external PNG can
 be pinned and retained as source evidence. The inspector records PBR
 base-color factors and material-to-texture-to-image references, validates those
 references, and stops before image, sampler, material, or renderer lowering.
-Source-level scenes decode root nodes, child links,
+The selected material evidence now retains base-color, metallic/roughness, and
+normal texture indices with source-inventory bounds checks, but does not decode
+external images or execute those relationships. Source-level scenes decode root nodes, child links,
 finite local transforms, and deterministic world-transform traversals.
 `MeshPrimitiveModes` additionally records and decodes all seven core primitive
 modes while preserving each mode and its own element-count rules. This is
@@ -523,6 +525,9 @@ Deliverables:
 - [x] Add an upstream untextured material-factor witness:
       `SimpleMaterial.gltf` retains explicit base-color, metallic, and
       roughness factors without admitting their renderer evaluation.
+- [x] Retain and validate base-color, metallic/roughness, and normal texture
+      indices from the selected material witnesses without decoding images or
+      admitting sampling and shading semantics.
 - [x] Cover omitted material defaults and reject base-color, metallic, or
       roughness factors outside their source-defined unit intervals.
 - [x] Add the first animation-form expansion batch without changing the closed

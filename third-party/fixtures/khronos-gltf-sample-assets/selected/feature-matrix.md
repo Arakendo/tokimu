@@ -49,9 +49,9 @@ admit a canonical indexed-mesh contract.
 `Box With Spaces/glTF/Box With Spaces.gltf` adds a space-bearing model/source
 path and external buffer URI plus three percent-encoded external image URIs.
 The buffer resolves within the selected fixture tree; image URI spelling and
-the texture-to-image references remain exact source evidence. External image
-bytes are pinned as dependencies but are not decoded or normalized into
-provider paths or resources.
+the base-color, metallic/roughness, and normal texture-to-image references
+remain exact source evidence. External image bytes are pinned as dependencies
+but are not decoded or normalized into provider paths or resources.
 
 `Unicode❤♻Test/glTF/Unicode❤♻Test.gltf` adds non-ASCII directory, source,
 buffer, image, material, and mesh names. The external buffer resolves on the
