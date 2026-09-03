@@ -68,6 +68,22 @@ expected = "source-structural-pass; bounded-unicode-path-and-name-decode-pass"
 source_sha256 = "4b578d1e97bda3a356a9e722dbe0a9d3f9d033d79d35a54382055d5161ba3cf9"
 
 [[case]]
+id = "simple-material-gltf-embedded"
+logical_model = "SimpleMaterial"
+source = "Models/SimpleMaterial/glTF-Embedded/SimpleMaterial.gltf"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "gltf-json",
+    "embedded-buffer",
+    "explicit-pbr-base-color-factor",
+    "explicit-metallic-and-roughness-factors",
+]
+reason = "Exercises independently authored base-color, metallic, and roughness factors without texture inputs; values remain importer-owned material source evidence and are not evaluated by a renderer."
+expected = "source-structural-pass; bounded-material-factor-decode-pass"
+source_sha256 = "e24d5e84b1001bc4d1d99e6091a4de0648ed0407dff184b3e622ab6c543f4ffb"
+
+[[case]]
 id = "interpolation-test-glb"
 logical_model = "InterpolationTest"
 source = "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"

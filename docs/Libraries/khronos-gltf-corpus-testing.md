@@ -49,14 +49,14 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Measure | Count | Percentage | Meaning |
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
-| Logical upstream models represented | 19 / 148 | **12.84% of pinned models** | The closed v1 denominator retains its 10 models; nine additional feature-focused models plus one binary variant of BoxTextured are registered separately in expansion-v1 |
-| Upstream source variants represented | 20 / 333 | **6.01% of pinned variants** | Ten closed-v1 variants and ten expansion variants are checksum-pinned; this is selection coverage, not compatibility |
+| Logical upstream models represented | 20 / 148 | **13.51% of pinned models** | The closed v1 denominator retains its 10 models; ten additional feature-focused models plus one binary variant of BoxTextured are registered separately in expansion-v1 |
+| Upstream source variants represented | 21 / 333 | **6.31% of pinned variants** | Ten closed-v1 variants and eleven expansion variants are checksum-pinned; this is selection coverage, not compatibility |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Expansion variants structurally inspected and decoded | 10 / 10 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, non-indexed geometry, space/Unicode paths and URIs, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 74 / 74 | **100% of current tests** | 51 unit tests, 22 Khronos-selection integration tests, and one resource-budget observation |
+| Expansion variants structurally inspected and decoded | 11 / 11 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, non-indexed geometry, space/Unicode paths and URIs, and explicit material-factor source evidence is retained; execution and provider realization are not claimed |
+| Focused `gltf-corpus` tests | 75 / 75 | **100% of current tests** | 51 unit tests, 23 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -67,6 +67,7 @@ The official importer progress number is therefore:
 1 expansion variant retains omitted source indices and prepares sequential triangle indices
 1 expansion variant resolves a space-bearing buffer path and retains encoded image URIs
 1 expansion variant preserves Unicode paths, URIs, and source names
+1 expansion variant retains explicit base-color, metallic, and roughness factors
 1 expansion variant decoded into corpus-owned animation source-key evidence
 1 expansion variant decoded into corpus-owned skin source evidence
 1 expansion variant decoded into corpus-owned morph source evidence
@@ -519,6 +520,9 @@ Deliverables:
 - [x] Add an upstream Unicode naming witness: `Unicode❤♻Test.gltf` resolves
       non-ASCII source and buffer paths and retains exact material, mesh, and
       image names without promoting those strings to durable asset identity.
+- [x] Add an upstream untextured material-factor witness:
+      `SimpleMaterial.gltf` retains explicit base-color, metallic, and
+      roughness factors without admitting their renderer evaluation.
 - [x] Add the first animation-form expansion batch without changing the closed
       v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
       CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
@@ -557,16 +561,16 @@ Acceptance criteria:
 - [x] Structural validation remains headless and deterministic.
 
 The native `budget_observation` test reads source paths directly from both
-selection manifests and decodes all 20 variants under one allocation-request
-observer. After adding the Unicode path/name witness, its debug observation on
-2026-09-02 was:
+selection manifests and decodes all 21 variants under one allocation-request
+observer. After adding the explicit material-factor witness, its debug
+observation on 2026-09-02 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Vendored selected artifact bytes | 839,921 | 1,048,576 |
-| Decode allocation requests | 4,894 | 10,000 |
-| Decode requested bytes | 3,894,872 | 4,194,304 |
-| Decode elapsed time | 31.887 ms | 30 seconds |
+| Vendored selected artifact bytes | 844,388 | 1,048,576 |
+| Decode allocation requests | 5,006 | 10,000 |
+| Decode requested bytes | 3,911,206 | 4,194,304 |
+| Decode elapsed time | 32.298 ms | 30 seconds |
 
 These are coarse regression ceilings owned by this test corpus under ADR-0007,
 not portable importer-performance guarantees, allocator live-set measurements,

@@ -32,8 +32,8 @@ The matrix describes capability evidence, not file-format conformance.
 
 The pinned repository-wide inventory contains 148 logical models and 333
 advertised source variants across 14 variant kinds. The executable selection
-contains 19 logical models and 20 source variants. The verifier reports these
-as `19/148` logical-model and `20/333` source-variant coverage; passing decoder
+contains 20 logical models and 21 source variants. The verifier reports these
+as `20/148` logical-model and `21/333` source-variant coverage; passing decoder
 tests are never substituted for those repository-wide denominators.
 
 ## Expansion v1
@@ -58,6 +58,12 @@ buffer, image, material, and mesh names. The external buffer resolves on the
 host filesystem and exact UTF-8 source strings survive inspection and bounded
 decode without transliteration. These strings remain importer-owned source
 evidence rather than durable Tokimu asset identity.
+
+`SimpleMaterial/glTF-Embedded/SimpleMaterial.gltf` adds an untextured material
+with explicit base-color, metallic, and roughness factors. The bounded decoder
+retains those finite source values and the primitive-to-material reference;
+BRDF evaluation, color management, and renderer material semantics remain
+unclaimed.
 
 `InterpolationTest/glTF-Binary/InterpolationTest.glb` is tracked separately
 from the closed ten-case v1 denominator. It adds one independently authored
@@ -163,7 +169,7 @@ denominator.
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants decoded | 10 / 10 selected | **100% of expansion-v1** | Reported separately from v1; non-indexed geometry, space/Unicode path and URI handling, animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence only |
+| Expansion variants decoded | 11 / 11 selected | **100% of expansion-v1** | Reported separately from v1; non-indexed geometry, path/URI handling, animation, skin, morph, tangent/color, camera/light, and explicit material/texture source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -176,6 +182,7 @@ The official importer progress number is therefore:
 1 expansion variant retains omitted source indices and prepares sequential triangle indices
 1 expansion variant resolves a space-bearing buffer path and retains encoded image URIs
 1 expansion variant preserves Unicode paths, URIs, and source names
+1 expansion variant retains explicit base-color, metallic, and roughness factors
 1 expansion variant decoded into corpus-owned animation source-key evidence
 1 expansion variant decoded into corpus-owned skin source evidence
 1 expansion variant decoded into corpus-owned morph source evidence

@@ -219,6 +219,23 @@ fn unicode_fixture_preserves_source_names_and_resolves_unicode_buffer_path() {
 }
 
 #[test]
+fn simple_material_retains_explicit_pbr_factors_without_evaluating_them() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/SimpleMaterial/glTF-Embedded/SimpleMaterial.gltf");
+    let model = decode_gltf_file(path).expect("SimpleMaterial should decode");
+
+    assert_eq!(model.primitives.len(), 1);
+    assert_eq!(model.primitives[0].material, Some(0));
+    assert_eq!(model.materials.len(), 1);
+    let material = &model.materials[0];
+    assert_eq!(material.base_color_factor, [1.0, 0.766, 0.336, 1.0]);
+    assert_eq!(material.metallic_factor, 0.5);
+    assert_eq!(material.roughness_factor, 0.1);
+    assert_eq!(material.base_color_texture, None);
+    assert!(!material.double_sided);
+}
+
+#[test]
 fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb");
