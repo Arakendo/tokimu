@@ -686,11 +686,12 @@ properties but rejects the selected non-default `GeometricTranslation` and
 `PreRotation` witnesses with transform-stage diagnostics. Their decoded source
 scenes remain available, so unsupported evaluation does not erase source truth.
 
-The Asset Workbench's corpus-private cube comparison independently observes
-finite indexed triangles, hierarchy, and local/world transforms from selected
-glTF and FBX sources without constructing a shared record. It retains identity,
-vertex-domain, polygon, attribute, coordinate, and precision differences as
-unresolved. The five-case GLB/FBX pressure suite passed again on 2026-09-02.
+The Asset Workbench's corpus-private comparisons independently observe finite
+indexed triangles, hierarchy, local/world transforms, and source-local camera
+and light attachments from selected glTF and FBX sources without constructing
+a shared record. They retain identity, vertex-domain, polygon, attribute,
+coordinate, precision, projection, and illumination differences as unresolved.
+The seven-case GLB/FBX pressure suite passed on 2026-09-02.
 `cargo tree -p tokimu-render` contains no `fbx-corpus` dependency, confirming
 that FBX transform records and evaluators have not entered the renderer
 contract. This closes evidence-accounting items only; AR-0011 still blocks a
@@ -762,6 +763,12 @@ Current evidence:
   light evidence includes the raw light-type ordinal and shadow flag
   representation. It does not define camera projection, light evaluation,
   shadow behavior, or renderer resources.
+- The Asset Workbench compares that fixture with independent Khronos camera
+  and directional-light witnesses. Both formats retain source identity,
+  hierarchy attachment, and finite source parameters. Their projection
+  vocabularies, light-type representation, color spaces, intensity units,
+  direction derivation, selection, evaluation, and precision remain explicit
+  unresolved differences rather than fields in a shared record.
 - The evidence deliberately does not assign Tokimu PBR meanings to FBX
   property names or create renderer resources.
 - The corpus-private Resource Space bridge uses only `RelativeFilename` as
@@ -1116,7 +1123,8 @@ evidence.
 Deliverables:
 
 - [x] Record which model, mesh, transform, animation, skeleton, morph, and
-      material relationship pressures survived both FBX and glTF evidence.
+      material, camera, and light relationship pressures survived both FBX and
+      glTF evidence.
 - [x] Record which concepts remain source-format-specific.
 - [ ] Decide whether `fbx-corpus` remains example support or has a real
       non-example consumer.

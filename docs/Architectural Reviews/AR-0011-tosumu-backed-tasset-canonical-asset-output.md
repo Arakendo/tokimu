@@ -661,6 +661,14 @@ strengthens the requirement that the first `.tasset` semantic experiment keep
 source topology, prepared geometry, hierarchy, transforms, and capability
 relationships distinguishable. No provider-neutral model API is admitted.
 
+The 2026-09-02 camera and light comparisons reinforce that result. Both glTF
+and FBX independently preserve source identity, hierarchy attachment, and
+finite source parameters, but their projection, coordinate, unit, light-type,
+direction, intensity, shadow, selection, and evaluation meanings do not
+naturally collapse into shared records. Recurring attachment relationships are
+evidence for linked artifacts, not authority for canonical camera, light, or
+scene vocabulary.
+
 ## Consequences
 
 - Tokimu gains a concrete path toward a canonical editable asset without
@@ -884,6 +892,28 @@ Reopen or advance this review when one or more of these occurs:
   graph, relationship, model, geometry, fingerprint, or `.tasset` schema types.
 - Resulting ADR or documentation change: AR-0011 now records the alternatives,
   ownership matrix, falsifiers, and next corpus gate; no ADR opened.
+
+### Cycle 6 -- 2026-09-02
+
+- Status entering review: Incubating.
+- New evidence: independent pinned Khronos camera and directional-light cases
+  were compared with the selected Maya FBX camera/light witness through the
+  Asset Workbench's corpus-private pressure suite.
+- Participants or reviewers: project maintainer and Codex implementation
+  assistant.
+- Findings: both importers retain source-local camera/light identity,
+  hierarchy attachment, and finite source parameters. glTF provides typed
+  perspective/orthographic projections and a directional-light extension;
+  FBX retains focal/plane properties and raw node-attribute property and type
+  evidence. Projection translation, coordinate conventions, units, active
+  selection, color interpretation, intensity units, direction derivation,
+  shadows, and evaluation remain unresolved. The now seven-case comparison
+  suite still contradicts one monolithic canonical model record.
+- Disposition: Remain Incubating. Treat recurring attachment as additional
+  pressure for linked artifacts; admit no shared camera, light, scene, or
+  model vocabulary.
+- Resulting ADR or documentation change: AR-0011 and corpus plans record the
+  added evidence; no ADR or stable contract opened.
 
 ## References
 

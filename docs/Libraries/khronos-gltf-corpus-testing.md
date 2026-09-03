@@ -429,11 +429,14 @@ Acceptance criteria:
 
 ### Slice 4: Establish Canonical Model Evidence
 
-Status: parked at the AR-0011 independent-caller gate on 2026-08-26. Five real
-glTF/FBX comparisons establish recurring geometry/hierarchy, deformation,
-morph, animation, and material relationship pressure while falsifying a
-premature monolithic canonical model. A corpus-private linked source/prepared
-shadow proves mechanical viability but does not admit shared vocabulary.
+Status: parked at the AR-0011 vocabulary-admission gate on 2026-09-02. Seven
+real glTF/FBX comparisons establish recurring geometry/hierarchy, deformation,
+morph, animation, material, camera, and light relationship pressure while
+falsifying a premature monolithic canonical model. The camera and light cases
+repeat source identity plus hierarchy attachment, but keep projection,
+illumination, coordinate, and unit meanings importer-owned. A corpus-private
+linked source/prepared shadow proves mechanical viability but does not admit
+shared vocabulary.
 
 Deliverables:
 
@@ -442,6 +445,9 @@ Deliverables:
 - [ ] Lower selected glTF cases into those artifacts.
 - [x] Compare selected glTF and FBX cases through shared relationship
       observations while retaining source-format differences explicitly.
+- [x] Compare independent camera and light source attachments without
+      selecting active-camera, projection-translation, illumination, or shadow
+      semantics.
 - [x] Emit deterministic corpus-private stage reports and a source-observation
       fingerprint without admitting either as a stable contract.
 

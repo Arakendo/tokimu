@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 
 use fbx_corpus::{
     decode_binary_fbx_file, lower_static_geometry, resolve_animations, resolve_material_slots,
-    resolve_materials, resolve_morphs, resolve_skeletons, resolve_skins, resolve_source_scene,
-    resolve_transforms, FbxLimits,
+    resolve_materials, resolve_morphs, resolve_node_attributes, resolve_skeletons, resolve_skins,
+    resolve_source_scene, resolve_transforms, FbxLimits, FbxNodeAttributeValue,
 };
-use gltf_corpus::decode_glb_file;
+use gltf_corpus::{decode_glb_file, decode_gltf_file, DecodedCameraProjection};
 
 /// Cross-importer evidence deliberately compares observations without
 /// constructing a shared model type. Equal triangle counts do not erase the
@@ -447,6 +447,139 @@ fn material_sources_expose_binding_pressure_without_proving_one_material_shape()
             .map(|material| material.properties.len())
             .sum::<usize>(),
     );
+}
+
+/// Camera records recur as source identity, node attachment, and projection
+/// parameters. Their provider vocabularies remain deliberately distinct: this
+/// comparison does not select an active camera or translate focal length into
+/// a glTF field-of-view projection.
+#[test]
+fn camera_sources_expose_attachment_pressure_without_proving_one_camera_shape() {
+    let root = repository_root();
+    let gltf = decode_gltf_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/Cameras/glTF-Embedded/Cameras.gltf",
+    ))
+    .expect("pinned Khronos Cameras glTF should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/maya_camera_light_axes_y_up_7700_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned Maya camera/light FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_attributes = resolve_node_attributes(&fbx_document, &fbx_scene)
+        .expect("FBX node attributes should resolve");
+
+    assert_eq!(gltf.cameras.len(), 2);
+    assert!(gltf.nodes.iter().any(|node| node.camera == Some(0)));
+    assert!(gltf.nodes.iter().any(|node| node.camera == Some(1)));
+    assert!(matches!(
+        gltf.cameras[0].projection,
+        DecodedCameraProjection::Perspective { .. }
+    ));
+    assert!(matches!(
+        gltf.cameras[1].projection,
+        DecodedCameraProjection::Orthographic { .. }
+    ));
+
+    let fbx_camera = fbx_attributes
+        .attributes
+        .iter()
+        .find(|attribute| attribute.class == "Camera")
+        .expect("selected FBX should retain one camera attribute");
+    assert_eq!(fbx_camera.model_ids.len(), 1);
+    assert!(fbx_scene
+        .objects
+        .iter()
+        .any(|object| { object.kind == "Model" && object.source_id == fbx_camera.model_ids[0] }));
+    for property_name in ["FocalLength", "NearPlane", "FarPlane"] {
+        let property = fbx_camera
+            .properties
+            .iter()
+            .find(|property| property.name == property_name)
+            .unwrap_or_else(|| panic!("FBX camera should retain {property_name}"));
+        assert!(property.values.iter().all(finite_node_attribute_value));
+    }
+
+    println!(
+        "cross-importer camera pressure: gltf=[cameras:{},node-references:{},projection-vocabulary:perspective-or-orthographic]; fbx=[camera-attributes:1,model-references:{},source-properties:{}]; shared=[source-camera-identity,hierarchy-attachment,finite-projection-source-evidence]; unresolved=[active-selection,projection-translation,coordinate-convention,units,aperture,film-gate,view-construction,precision]; authority=corpus-private-comparison-not-canonical-camera-contract",
+        gltf.cameras.len(),
+        gltf.nodes.iter().filter(|node| node.camera.is_some()).count(),
+        fbx_camera.model_ids.len(),
+        fbx_camera.properties.len(),
+    );
+}
+
+/// Light records recur as source identity, node attachment, color/intensity
+/// facts, and type declarations. The ordinal and unit domains remain owned by
+/// their importers; this comparison does not define illumination execution.
+#[test]
+fn light_sources_expose_attachment_pressure_without_proving_one_light_shape() {
+    let root = repository_root();
+    let gltf = decode_glb_file(root.join(
+        "third-party/fixtures/khronos-gltf-sample-assets/upstream/Models/DirectionalLight/glTF-Binary/DirectionalLight.glb",
+    ))
+    .expect("pinned Khronos DirectionalLight GLB should decode");
+    let fbx_document = decode_binary_fbx_file(
+        root.join(
+            "third-party/fixtures/fbx-corpus/upstream/data/maya_camera_light_axes_y_up_7700_binary.fbx",
+        ),
+        FbxLimits::default(),
+    )
+    .expect("pinned Maya camera/light FBX should decode");
+    let fbx_scene = resolve_source_scene(&fbx_document).expect("FBX source graph should resolve");
+    let fbx_attributes = resolve_node_attributes(&fbx_document, &fbx_scene)
+        .expect("FBX node attributes should resolve");
+
+    assert_eq!(gltf.directional_lights.len(), 1);
+    assert!(gltf
+        .nodes
+        .iter()
+        .any(|node| node.directional_light == Some(0)));
+    let gltf_light = &gltf.directional_lights[0];
+    assert!(gltf_light.color.iter().all(|value| value.is_finite()));
+    assert!(gltf_light.intensity.is_finite());
+
+    let fbx_light = fbx_attributes
+        .attributes
+        .iter()
+        .find(|attribute| attribute.class == "Light")
+        .expect("selected FBX should retain one light attribute");
+    assert_eq!(fbx_light.model_ids.len(), 1);
+    assert!(fbx_scene
+        .objects
+        .iter()
+        .any(|object| { object.kind == "Model" && object.source_id == fbx_light.model_ids[0] }));
+    assert!(fbx_light
+        .properties
+        .iter()
+        .any(|property| property.name == "LightType"));
+    assert!(fbx_light
+        .properties
+        .iter()
+        .flat_map(|property| &property.values)
+        .all(finite_node_attribute_value));
+
+    println!(
+        "cross-importer light pressure: gltf=[directional-lights:{},node-references:{},typed-color:true,typed-intensity:true]; fbx=[light-attributes:1,model-references:{},source-properties:{},type-ordinal-retained:true]; shared=[source-light-identity,hierarchy-attachment,finite-light-parameter-evidence]; unresolved=[light-type-translation,color-space,intensity-units,direction-derivation,range,cone,shadow,evaluation,precision]; authority=corpus-private-comparison-not-canonical-light-contract",
+        gltf.directional_lights.len(),
+        gltf.nodes
+            .iter()
+            .filter(|node| node.directional_light.is_some())
+            .count(),
+        fbx_light.model_ids.len(),
+        fbx_light.properties.len(),
+    );
+}
+
+fn finite_node_attribute_value(value: &FbxNodeAttributeValue) -> bool {
+    match value {
+        FbxNodeAttributeValue::Number(value) => value.is_finite(),
+        FbxNodeAttributeValue::Bool(_)
+        | FbxNodeAttributeValue::Integer(_)
+        | FbxNodeAttributeValue::Text(_) => true,
+    }
 }
 
 fn finite_strict_f32_times(times: &[f32]) -> bool {
