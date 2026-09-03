@@ -4,6 +4,22 @@ revision = "2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf"
 source_root = "../upstream"
 
 [[case]]
+id = "triangle-without-indices-gltf-embedded"
+logical_model = "TriangleWithoutIndices"
+source = "Models/TriangleWithoutIndices/glTF-Embedded/TriangleWithoutIndices.gltf"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "gltf-json",
+    "embedded-buffer",
+    "non-indexed-triangles-source-evidence",
+    "sequential-index-preparation",
+]
+reason = "Exercises an independently authored TRIANGLES primitive with three POSITION values and no indices property; the decoder prepares sequential indices without treating them as authored source identity."
+expected = "source-structural-pass; bounded-non-indexed-triangle-decode-pass"
+source_sha256 = "ee329910d99e32017cc8462eb880a42496b3c2ea56692e7b7ee613af331d631d"
+
+[[case]]
 id = "interpolation-test-glb"
 logical_model = "InterpolationTest"
 source = "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"

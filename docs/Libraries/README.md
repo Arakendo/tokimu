@@ -13,7 +13,7 @@ Measured on 2026-07-30:
 | Corpus | Acquisition | Selection | Executable implementation | Current denominator |
 | --- | --- | --- | --- | --- |
 | W3C SVG 1.1 | complete and checksum-pinned | 62 manifest entries representing 40 conformance SVGs | active structural runner; 50 SVG cases and 60 total reviewed goldens | 525 conformance SVG documents under `upstream/svg` |
-| Khronos glTF Sample Assets | complete and revision-pinned | 6 logical models / 6 selected source variants | bounded inspector and decoder; 5 selected variants decode, 1 stops explicitly | full pinned-revision model inventory remains open |
+| Khronos glTF Sample Assets | complete and revision-pinned | 17 logical models / 18 selected source variants | all selected variants inspect and decode into bounded corpus-owned evidence; no shared first-party model lowering is claimed | broader pinned-revision feature coverage remains open |
 | W3C XML 2013-09-23 | complete and checksum-pinned | 4 profile cases | active bounded parser/document smoke corpus | 3,078 upstream XML files |
 | WebCGM 2.1 | complete and checksum-pinned | 15 cases | acquisition and classification only | 353 CGM files, 232 static case IDs |
 | ufbx FBX data | complete and revision-pinned | 33 files / 22 logical scenes; 1,456-file pinned-repository denominator | acquisition and classification only | selected ufbx dataset; no universal FBX-format denominator |

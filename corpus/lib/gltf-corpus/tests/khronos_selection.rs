@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use gltf_corpus::{
-    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, AnimationInterpolation,
-    DecodedCameraProjection, GlbChunkKind,
+    decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf, inspect_gltf_file,
+    AnimationInterpolation, DecodedCameraProjection, GlbChunkKind,
 };
 
 #[test]
@@ -69,6 +69,38 @@ fn triangle_positions_and_indices_decode() {
     assert!(primitive.normals.is_empty());
     assert!(primitive.tex_coords_0.is_empty());
     assert_eq!(primitive.indices, [0, 1, 2]);
+    assert_eq!(primitive.bounds.min, [0.0, 0.0, 0.0]);
+    assert_eq!(primitive.bounds.max, [1.0, 1.0, 0.0]);
+}
+
+#[test]
+fn triangle_without_indices_preserves_source_omission_and_prepares_sequential_indices() {
+    let root = fixture_root();
+    let path = root
+        .join("upstream/Models/TriangleWithoutIndices/glTF-Embedded/TriangleWithoutIndices.gltf");
+    let source_bytes = std::fs::read(&path).expect("TriangleWithoutIndices source should read");
+    let source: serde_json::Value = serde_json::from_slice(&source_bytes)
+        .expect("TriangleWithoutIndices source should parse as JSON");
+    let source_primitive = &source["meshes"][0]["primitives"][0];
+    assert!(
+        source_primitive.get("indices").is_none(),
+        "the Khronos witness must omit authored indices"
+    );
+
+    let inspection = inspect_gltf(&source_bytes).expect("TriangleWithoutIndices should inspect");
+    assert_eq!(inspection.summary.scenes, 1);
+    assert_eq!(inspection.summary.nodes, 1);
+    assert_eq!(inspection.summary.meshes, 1);
+    assert_eq!(inspection.summary.primitives, 1);
+    assert_eq!(inspection.summary.accessors, 1);
+    assert_eq!(inspection.primitive_topologies[0].mode, 4);
+
+    let model = decode_gltf_file(path).expect("TriangleWithoutIndices should decode");
+    assert_eq!(model.primitives.len(), 1);
+    let primitive = &model.primitives[0];
+    assert_eq!(primitive.positions.len(), 3);
+    assert_eq!(primitive.indices, [0, 1, 2]);
+    assert_eq!(primitive.indices.len() / 3, 1);
     assert_eq!(primitive.bounds.min, [0.0, 0.0, 0.0]);
     assert_eq!(primitive.bounds.max, [1.0, 1.0, 0.0]);
 }

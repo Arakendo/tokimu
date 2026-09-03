@@ -32,11 +32,19 @@ The matrix describes capability evidence, not file-format conformance.
 
 The pinned repository-wide inventory contains 148 logical models and 333
 advertised source variants across 14 variant kinds. The executable selection
-contains 16 logical models and 17 source variants. The verifier reports these
-as `16/148` logical-model and `17/333` source-variant coverage; passing decoder
+contains 17 logical models and 18 source variants. The verifier reports these
+as `17/148` logical-model and `18/333` source-variant coverage; passing decoder
 tests are never substituted for those repository-wide denominators.
 
 ## Expansion v1
+
+`TriangleWithoutIndices/glTF-Embedded/TriangleWithoutIndices.gltf` adds a
+self-contained upstream witness whose sole TRIANGLES primitive has three
+POSITION values and deliberately omits the `indices` property. Source
+inspection verifies that omission before the bounded decoder prepares
+sequential `[0, 1, 2]` indices for its corpus-owned primitive evidence. The
+prepared values are not reported as authored index identity, and this does not
+admit a canonical indexed-mesh contract.
 
 `InterpolationTest/glTF-Binary/InterpolationTest.glb` is tracked separately
 from the closed ten-case v1 denominator. It adds one independently authored
@@ -142,7 +150,7 @@ denominator.
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants decoded | 7 / 7 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence only |
+| Expansion variants decoded | 8 / 8 selected | **100% of expansion-v1** | Reported separately from v1; non-indexed geometry, animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 
@@ -152,6 +160,7 @@ The official importer progress number is therefore:
 10 source variants structurally inspected
 10 source variants decoded into corpus-owned primitive evidence
 0 selected source variants stopped before bounded decode
+1 expansion variant retains omitted source indices and prepares sequential triangle indices
 1 expansion variant decoded into corpus-owned animation source-key evidence
 1 expansion variant decoded into corpus-owned skin source evidence
 1 expansion variant decoded into corpus-owned morph source evidence
