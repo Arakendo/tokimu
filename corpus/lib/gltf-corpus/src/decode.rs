@@ -2787,6 +2787,38 @@ mod tests {
     }
 
     #[test]
+    fn material_defaults_are_retained_as_source_evidence() {
+        let root: Value = serde_json::from_str(r#"{"materials":[{}]}"#).expect("fixture JSON");
+        let evidence =
+            decode_texture_material_evidence(&root, &[]).expect("material defaults should decode");
+
+        assert_eq!(evidence.materials.len(), 1);
+        assert_eq!(evidence.materials[0].base_color_factor, [1.0; 4]);
+        assert_eq!(evidence.materials[0].metallic_factor, 1.0);
+        assert_eq!(evidence.materials[0].roughness_factor, 1.0);
+        assert_eq!(evidence.materials[0].base_color_texture, None);
+        assert!(!evidence.materials[0].double_sided);
+    }
+
+    #[test]
+    fn material_rejects_factors_outside_unit_interval() {
+        for pbr in [
+            r#"{"baseColorFactor":[1.0,1.0,1.0,1.1]}"#,
+            r#"{"metallicFactor":-0.1}"#,
+            r#"{"roughnessFactor":1.1}"#,
+        ] {
+            let root: Value = serde_json::from_str(&format!(
+                r#"{{"materials":[{{"pbrMetallicRoughness":{pbr}}}]}}"#
+            ))
+            .expect("fixture JSON");
+            assert!(
+                decode_texture_material_evidence(&root, &[]).is_err(),
+                "out-of-range material factor must reject: {pbr}"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_index_outside_position_range() {
         let json = br#"{
             "asset":{"version":"2.0"},

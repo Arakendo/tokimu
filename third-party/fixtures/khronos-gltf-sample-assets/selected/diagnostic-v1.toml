@@ -43,6 +43,22 @@ expected = "reject"
 witness = "decode::tests::supplied_buffer_parent_traversal_rejects_before_document_decode"
 
 [[case]]
+id = "malformed-material-factor-range"
+kind = "malformed"
+feature = "PBR material factor unit-interval validation"
+stage = "source-document"
+expected = "reject"
+witness = "decode::tests::material_rejects_factors_outside_unit_interval"
+
+[[case]]
+id = "supported-material-defaults"
+kind = "supported"
+feature = "PBR material source defaults"
+stage = "source-document"
+expected = "decode"
+witness = "decode::tests::material_defaults_are_retained_as_source_evidence"
+
+[[case]]
 id = "supported-sparse-integer-attribute"
 kind = "supported"
 feature = "sparse integer attribute"

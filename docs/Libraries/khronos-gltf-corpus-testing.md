@@ -56,7 +56,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 11 / 11 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, non-indexed geometry, space/Unicode paths and URIs, and explicit material-factor source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 75 / 75 | **100% of current tests** | 51 unit tests, 23 Khronos-selection integration tests, and one resource-budget observation |
+| Focused `gltf-corpus` tests | 77 / 77 | **100% of current tests** | 53 unit tests, 23 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -523,6 +523,8 @@ Deliverables:
 - [x] Add an upstream untextured material-factor witness:
       `SimpleMaterial.gltf` retains explicit base-color, metallic, and
       roughness factors without admitting their renderer evaluation.
+- [x] Cover omitted material defaults and reject base-color, metallic, or
+      roughness factors outside their source-defined unit intervals.
 - [x] Add the first animation-form expansion batch without changing the closed
       v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
       CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
