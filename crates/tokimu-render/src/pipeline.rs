@@ -12,6 +12,9 @@ pub enum PipelineKind {
     SolidColor2d,
     Texture2d,
     LitColor3d,
+    #[cfg(feature = "experimental-material-factors")]
+    #[doc(hidden)]
+    ExperimentalOpaqueMaterialFactors3d,
     /// A generic textured 3D mesh pipeline. It requires caller-supplied UVs
     /// and preserves the existing `Texture2d` derived-coordinate behavior.
     Textured3d,
@@ -271,6 +274,10 @@ impl PipelineKind {
             PipelineKind::SolidColor2d => Some(default_2d_shader_source()),
             PipelineKind::Texture2d => Some(default_texture_2d_shader_source()),
             PipelineKind::LitColor3d => Some(default_lit_3d_shader_source()),
+            #[cfg(feature = "experimental-material-factors")]
+            PipelineKind::ExperimentalOpaqueMaterialFactors3d => {
+                Some(experimental_opaque_material_factors_shader_source())
+            }
             PipelineKind::Textured3d => Some(default_textured_3d_shader_source()),
             PipelineKind::Textured3dCutout => None,
             PipelineKind::CustomWgsl2d => None,
@@ -282,12 +289,83 @@ impl PipelineKind {
             PipelineKind::LitColor3d | PipelineKind::Textured3d => {
                 PipelineRenderState::depth_writing_3d()
             }
+            #[cfg(feature = "experimental-material-factors")]
+            PipelineKind::ExperimentalOpaqueMaterialFactors3d => {
+                PipelineRenderState::depth_writing_3d()
+            }
             PipelineKind::Textured3dCutout => PipelineRenderState::opaque_depth_writing_3d(),
             PipelineKind::SolidColor2d | PipelineKind::Texture2d | PipelineKind::CustomWgsl2d => {
                 PipelineRenderState::painter_ordered_2d()
             }
         }
     }
+}
+
+#[cfg(feature = "experimental-material-factors")]
+fn experimental_opaque_material_factors_shader_source() -> &'static str {
+    r#"
+struct MaterialColor { color: vec4<f32>, };
+@group(0) @binding(0) var<uniform> _compatibility_material_color: MaterialColor;
+struct MaterialFactors {
+    base_color_factor: vec4<f32>,
+    metallic_factor: f32,
+    perceptual_roughness_factor: f32,
+    padding: vec2<f32>,
+};
+@group(0) @binding(3) var<uniform> material: MaterialFactors;
+struct InstanceParams { translation: vec2<f32>, scale: vec2<f32>, rotation: vec2<f32>, padding: vec2<f32>, };
+@group(1) @binding(0) var<uniform> instance_params: InstanceParams;
+@group(2) @binding(0) var<uniform> camera_params: mat4x4<f32>;
+struct DirectionalLight { direction_to_light: vec3<f32>, padding: f32, };
+@group(3) @binding(0) var<uniform> directional_light: DirectionalLight;
+struct VertexOutput { @builtin(position) position: vec4<f32>, @location(0) normal: vec3<f32>, };
+@vertex fn vs_main(@location(0) position: vec3<f32>, @location(1) normal: vec3<f32>) -> VertexOutput {
+    let scaled_position = position.xy * instance_params.scale;
+    let rotated_position = vec2<f32>(
+        (scaled_position.x * instance_params.rotation.y) - (scaled_position.y * instance_params.rotation.x),
+        (scaled_position.x * instance_params.rotation.x) + (scaled_position.y * instance_params.rotation.y)
+    );
+    var output: VertexOutput;
+    output.position = camera_params * vec4<f32>(rotated_position + instance_params.translation, position.z, 1.0);
+    output.normal = normal;
+    return output;
+}
+fn geometry_schlick_ggx(n_dot_direction: f32, k: f32) -> f32 {
+    return n_dot_direction / (n_dot_direction * (1.0 - k) + k);
+}
+@fragment fn fs_main(@location(0) source_normal: vec3<f32>) -> @location(0) vec4<f32> {
+    let pi = 3.141592653589793;
+    let dielectric_f0 = vec3<f32>(0.04);
+    let n = normalize(source_normal);
+    let l = normalize(directional_light.direction_to_light);
+    // AR-0040's first provider experiment pins a fixed +Z viewer direction.
+    // Camera-position/view-vector admission is intentionally outside this slice.
+    let v = vec3<f32>(0.0, 0.0, 1.0);
+    let n_dot_l = max(dot(n, l), 0.0);
+    let n_dot_v = max(dot(n, v), 0.0);
+    if (n_dot_l == 0.0 || n_dot_v == 0.0) {
+        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
+    let h = normalize(l + v);
+    let n_dot_h = max(dot(n, h), 0.0);
+    let v_dot_h = clamp(dot(v, h), 0.0, 1.0);
+    let roughness = max(material.perceptual_roughness_factor, 0.045);
+    let alpha = roughness * roughness;
+    let alpha_squared = alpha * alpha;
+    let d_base = n_dot_h * n_dot_h * (alpha_squared - 1.0) + 1.0;
+    let distribution = alpha_squared / (pi * d_base * d_base);
+    let geometry_k = ((roughness + 1.0) * (roughness + 1.0)) / 8.0;
+    let geometry = geometry_schlick_ggx(n_dot_v, geometry_k) * geometry_schlick_ggx(n_dot_l, geometry_k);
+    let f0 = dielectric_f0 * (1.0 - material.metallic_factor) + material.base_color_factor.rgb * material.metallic_factor;
+    let fresnel = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - v_dot_h, 5.0);
+    let diffuse_weight = (vec3<f32>(1.0) - fresnel) * (1.0 - material.metallic_factor);
+    let diffuse = diffuse_weight * material.base_color_factor.rgb / pi;
+    let denominator = max(4.0 * n_dot_v * n_dot_l, 0.000001);
+    let specular = distribution * geometry * fresnel / denominator;
+    return vec4<f32>((diffuse + specular) * n_dot_l, 1.0);
+}
+"#
+    .trim()
 }
 
 pub fn default_texture_2d_shader_source() -> &'static str {
@@ -866,6 +944,25 @@ mod tests {
             .default_shader_source()
             .is_none());
         assert!(PipelineKind::CustomWgsl2d.default_shader_source().is_none());
+    }
+
+    #[cfg(feature = "experimental-material-factors")]
+    #[test]
+    fn experimental_factor_pipeline_keeps_its_fixed_scope_visible() {
+        let pipeline = Pipeline::new(
+            "experimental-material-factors",
+            PipelineKind::ExperimentalOpaqueMaterialFactors3d,
+        );
+        assert_eq!(
+            pipeline.render_state,
+            PipelineRenderState::depth_writing_3d()
+        );
+        let source = pipeline.kind.default_shader_source().unwrap();
+        assert!(source.contains("@group(0) @binding(3)"));
+        assert!(source.contains("metallic_factor"));
+        assert!(source.contains("perceptual_roughness_factor"));
+        assert!(source.contains("let dielectric_f0 = vec3<f32>(0.04)"));
+        assert!(!source.contains("textureSample"));
     }
 
     #[test]

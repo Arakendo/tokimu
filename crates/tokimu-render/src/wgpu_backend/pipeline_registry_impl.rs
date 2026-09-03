@@ -90,6 +90,23 @@ impl WgpuBackend {
                 pipeline.render_state,
                 pipeline.stencil_mode,
             ),
+            #[cfg(feature = "experimental-material-factors")]
+            PipelineKind::ExperimentalOpaqueMaterialFactors3d => create_custom_pipeline(
+                &self._device,
+                surface_format,
+                DEPTH_FORMAT,
+                material_layout,
+                instance_layout,
+                camera_layout,
+                Some(_directional_light_layout),
+                &pipeline.label,
+                &shader_label,
+                pipeline.kind.default_shader_source().unwrap(),
+                &pipeline.vertex_entry_point,
+                &pipeline.fragment_entry_point,
+                pipeline.render_state,
+                pipeline.stencil_mode,
+            ),
             PipelineKind::Textured3d | PipelineKind::Textured3dCutout => create_custom_pipeline(
                 &self._device,
                 surface_format,
@@ -136,10 +153,26 @@ impl WgpuBackend {
             .register_with_handle(handle, pipeline);
         self.pipelines.insert(handle, compiled);
         #[cfg(feature = "experimental-directional-light")]
-        if pipeline.kind == PipelineKind::LitColor3d {
-            self.lit_pipelines.insert(handle);
+        #[allow(unused_mut)]
+        let mut uses_directional_light = pipeline.kind == PipelineKind::LitColor3d;
+        #[cfg(feature = "experimental-material-factors")]
+        {
+            uses_directional_light |=
+                pipeline.kind == PipelineKind::ExperimentalOpaqueMaterialFactors3d;
+        }
+        #[cfg(feature = "experimental-directional-light")]
+        {
+            if uses_directional_light {
+                self.lit_pipelines.insert(handle);
+            } else {
+                self.lit_pipelines.remove(&handle);
+            }
+        }
+        #[cfg(feature = "experimental-material-factors")]
+        if pipeline.kind == PipelineKind::ExperimentalOpaqueMaterialFactors3d {
+            self.experimental_material_factor_pipelines.insert(handle);
         } else {
-            self.lit_pipelines.remove(&handle);
+            self.experimental_material_factor_pipelines.remove(&handle);
         }
         self.stats.record_pipeline_creation(replaced_existing);
         Ok(())

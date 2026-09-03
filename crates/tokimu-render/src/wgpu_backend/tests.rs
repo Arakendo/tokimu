@@ -19,6 +19,27 @@ use crate::{
 use std::sync::Mutex;
 use tokimu_core::math::{Mat4, Vec3};
 
+#[cfg(feature = "experimental-material-factors")]
+#[test]
+fn experimental_material_factor_uniform_has_one_fixed_32_byte_layout() {
+    assert_eq!(
+        std::mem::size_of::<super::GpuExperimentalMaterialFactorUniform>(),
+        32
+    );
+    let factors = crate::ExperimentalOpaqueMaterialFactors::new(
+        crate::Color::rgba(0.8, 0.25, 0.1, 1.0),
+        0.45,
+        0.55,
+    )
+    .unwrap();
+    let material = crate::Material::new("fixed-layout", crate::Color::BLACK)
+        .with_experimental_opaque_factors(factors);
+    let uniform = super::gpu_experimental_material_factor_uniform(&material);
+    assert_eq!(uniform.base_color_factor, [0.8, 0.25, 0.1, 1.0]);
+    assert_eq!(uniform.metallic_factor, 0.45);
+    assert_eq!(uniform.perceptual_roughness_factor, 0.55);
+}
+
 #[test]
 fn wgpu_camera_upload_converts_tokimu_clip_depth_without_changing_camera() {
     let camera = Camera::new(Mat4::IDENTITY, Mat4::IDENTITY);

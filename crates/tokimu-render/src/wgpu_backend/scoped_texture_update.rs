@@ -131,23 +131,44 @@ impl WgpuBackend {
                         contents: bytemuck::cast_slice(&uniform),
                         usage: material_uniform_buffer_usage(),
                     });
+            #[cfg(feature = "experimental-material-factors")]
+            let experimental_factor_buffer =
+                self._device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(
+                            "tokimu-texture-content-update-experimental-material-factor-buffer",
+                        ),
+                        contents: bytemuck::bytes_of(
+                            &super::gpu_experimental_material_factor_uniform_from(
+                                material.experimental_opaque_factors,
+                            ),
+                        ),
+                        usage: wgpu::BufferUsages::UNIFORM,
+                    });
+            #[allow(unused_mut)]
+            let mut bind_group_entries = vec![
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&material.sampler),
+                },
+            ];
+            #[cfg(feature = "experimental-material-factors")]
+            bind_group_entries.push(wgpu::BindGroupEntry {
+                binding: 3,
+                resource: experimental_factor_buffer.as_entire_binding(),
+            });
             let bind_group = self._device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("tokimu-texture-content-update-material-binding"),
                 layout: material_bind_group_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: uniform_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: wgpu::BindingResource::TextureView(&view),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: wgpu::BindingResource::Sampler(&material.sampler),
-                    },
-                ],
+                entries: &bind_group_entries,
             });
             rebound_materials.insert(
                 *material_handle,
@@ -155,6 +176,10 @@ impl WgpuBackend {
                     base_color: material.base_color,
                     texture: material.texture,
                     _uniform_buffer: uniform_buffer,
+                    #[cfg(feature = "experimental-material-factors")]
+                    experimental_opaque_factors: material.experimental_opaque_factors,
+                    #[cfg(feature = "experimental-material-factors")]
+                    _experimental_factor_buffer: experimental_factor_buffer,
                     bind_group,
                     texture_view: Arc::clone(&view),
                     sampler: Arc::clone(&material.sampler),

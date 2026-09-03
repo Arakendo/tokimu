@@ -217,6 +217,9 @@ impl WgpuResourceSetStage {
             if !self.backend.pipelines.contains_key(&draw.pipeline) {
                 return Err(WgpuBackendError::MissingPipeline(draw.pipeline.0));
             }
+            #[cfg(feature = "experimental-material-factors")]
+            self.backend
+                .validate_experimental_material_factor_draw(draw)?;
         }
         Ok(())
     }
@@ -275,6 +278,8 @@ impl WgpuBackend {
                 pipelines: HashMap::new(),
                 #[cfg(feature = "experimental-directional-light")]
                 lit_pipelines: Default::default(),
+                #[cfg(feature = "experimental-material-factors")]
+                experimental_material_factor_pipelines: Default::default(),
                 pipeline_registry: PipelineRegistry::new(),
                 renderables: HashMap::new(),
                 textures: HashMap::new(),
@@ -335,6 +340,11 @@ impl WgpuBackend {
         #[cfg(feature = "experimental-directional-light")]
         {
             self.lit_pipelines = std::mem::take(&mut stage.backend.lit_pipelines);
+        }
+        #[cfg(feature = "experimental-material-factors")]
+        {
+            self.experimental_material_factor_pipelines =
+                std::mem::take(&mut stage.backend.experimental_material_factor_pipelines);
         }
         self.pipeline_registry = std::mem::replace(
             &mut stage.backend.pipeline_registry,

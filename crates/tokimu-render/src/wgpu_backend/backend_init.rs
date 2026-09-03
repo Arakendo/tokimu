@@ -69,6 +69,8 @@ impl WgpuBackend {
             pipelines: HashMap::new(),
             #[cfg(feature = "experimental-directional-light")]
             lit_pipelines: Default::default(),
+            #[cfg(feature = "experimental-material-factors")]
+            experimental_material_factor_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),
@@ -155,6 +157,8 @@ impl WgpuBackend {
             pipelines: HashMap::new(),
             #[cfg(feature = "experimental-directional-light")]
             lit_pipelines: Default::default(),
+            #[cfg(feature = "experimental-material-factors")]
+            experimental_material_factor_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),
@@ -263,6 +267,8 @@ impl WgpuBackend {
             pipelines: HashMap::new(),
             #[cfg(feature = "experimental-directional-light")]
             lit_pipelines: Default::default(),
+            #[cfg(feature = "experimental-material-factors")]
+            experimental_material_factor_pipelines: Default::default(),
             pipeline_registry: PipelineRegistry::new(),
             renderables: HashMap::new(),
             textures: HashMap::new(),

@@ -24,6 +24,32 @@ pub(super) fn material_uniform_buffer_usage() -> wgpu::BufferUsages {
 }
 
 impl WgpuBackend {
+    #[cfg(feature = "experimental-material-factors")]
+    pub(super) fn validate_experimental_material_factor_draw(
+        &self,
+        draw: &super::QueuedDraw,
+    ) -> Result<(), WgpuBackendError> {
+        if !self
+            .experimental_material_factor_pipelines
+            .contains(&draw.pipeline)
+        {
+            return Ok(());
+        }
+        if draw.material_override.is_some() {
+            return Err(WgpuBackendError::ExperimentalMaterialFactorsRejectOverride);
+        }
+        let material = self
+            .materials
+            .get(&draw.material)
+            .ok_or(WgpuBackendError::MissingMaterial(draw.material.0))?;
+        if material.experimental_opaque_factors.is_none() {
+            return Err(WgpuBackendError::MissingExperimentalMaterialFactors(
+                draw.material.0,
+            ));
+        }
+        Ok(())
+    }
+
     /// Updates the color uniform of an uploaded material without rebuilding its
     /// texture binding or bind group.
     ///
@@ -76,6 +102,16 @@ impl WgpuBackend {
                 contents: bytemuck::cast_slice(&uniform),
                 usage: material_uniform_buffer_usage(),
             });
+        #[cfg(feature = "experimental-material-factors")]
+        let experimental_factor_buffer =
+            self._device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("tokimu-experimental-material-factor-buffer"),
+                    contents: bytemuck::bytes_of(&super::gpu_experimental_material_factor_uniform(
+                        material,
+                    )),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
         let (fallback_texture, fallback_view, fallback_sampler, texture_view, sampler) =
             if let Some(texture_handle) = material.texture {
                 if let Some(texture) = self.textures.get(&texture_handle) {
@@ -140,23 +176,30 @@ impl WgpuBackend {
                     sampler,
                 )
             };
+        #[allow(unused_mut)]
+        let mut bind_group_entries = vec![
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform_buffer.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(&texture_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&sampler),
+            },
+        ];
+        #[cfg(feature = "experimental-material-factors")]
+        bind_group_entries.push(wgpu::BindGroupEntry {
+            binding: 3,
+            resource: experimental_factor_buffer.as_entire_binding(),
+        });
         let bind_group = self._device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("tokimu-material-bind-group"),
             layout: material_bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform_buffer.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&texture_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
+            entries: &bind_group_entries,
         });
 
         self.materials.insert(
@@ -165,6 +208,10 @@ impl WgpuBackend {
                 base_color: material.base_color,
                 texture: material.texture,
                 _uniform_buffer: uniform_buffer,
+                #[cfg(feature = "experimental-material-factors")]
+                experimental_opaque_factors: material.experimental_opaque_factors,
+                #[cfg(feature = "experimental-material-factors")]
+                _experimental_factor_buffer: experimental_factor_buffer,
                 bind_group,
                 texture_view,
                 sampler,

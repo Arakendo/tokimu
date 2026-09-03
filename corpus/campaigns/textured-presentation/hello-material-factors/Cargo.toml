@@ -1,0 +1,11 @@
+[package]
+name = "hello-material-factors"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+gltf-corpus = { path = "../../../lib/gltf-corpus" }
+tokimu = { path = "../../../../crates/tokimu", features = ["experimental-material-factors", "platform", "render"] }
+tokimu-core = { path = "../../../../crates/tokimu-core" }

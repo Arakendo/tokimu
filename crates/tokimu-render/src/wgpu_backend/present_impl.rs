@@ -16,6 +16,10 @@ impl WgpuBackend {
         if self.surface_state.is_none() {
             return Ok(self.end_frame());
         }
+        #[cfg(feature = "experimental-material-factors")]
+        for draw in &self.queued_draws {
+            self.validate_experimental_material_factor_draw(draw)?;
+        }
         self.prepare_derived_materials()?;
         #[cfg(feature = "experimental-directional-light")]
         self.prepare_experimental_directional_light_binding();

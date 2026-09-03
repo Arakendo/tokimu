@@ -116,12 +116,54 @@ struct GpuMaterial {
     base_color: Color,
     texture: Option<TextureHandle>,
     _uniform_buffer: wgpu::Buffer,
+    #[cfg(feature = "experimental-material-factors")]
+    experimental_opaque_factors: Option<crate::ExperimentalOpaqueMaterialFactors>,
+    #[cfg(feature = "experimental-material-factors")]
+    _experimental_factor_buffer: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     texture_view: Arc<wgpu::TextureView>,
     sampler: Arc<wgpu::Sampler>,
     _fallback_texture: Option<wgpu::Texture>,
     _fallback_view: Option<Arc<wgpu::TextureView>>,
     _fallback_sampler: Option<Arc<wgpu::Sampler>>,
+}
+
+#[cfg(feature = "experimental-material-factors")]
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+struct GpuExperimentalMaterialFactorUniform {
+    base_color_factor: [f32; 4],
+    metallic_factor: f32,
+    perceptual_roughness_factor: f32,
+    _padding: [f32; 2],
+}
+
+#[cfg(feature = "experimental-material-factors")]
+fn gpu_experimental_material_factor_uniform(
+    material: &crate::Material,
+) -> GpuExperimentalMaterialFactorUniform {
+    gpu_experimental_material_factor_uniform_from(material.experimental_opaque_factors)
+}
+
+#[cfg(feature = "experimental-material-factors")]
+fn gpu_experimental_material_factor_uniform_from(
+    factors: Option<crate::ExperimentalOpaqueMaterialFactors>,
+) -> GpuExperimentalMaterialFactorUniform {
+    let Some(factors) = factors else {
+        return GpuExperimentalMaterialFactorUniform {
+            base_color_factor: [1.0; 4],
+            metallic_factor: 0.0,
+            perceptual_roughness_factor: 1.0,
+            _padding: [0.0; 2],
+        };
+    };
+    let color = factors.base_color_factor();
+    GpuExperimentalMaterialFactorUniform {
+        base_color_factor: [color.r, color.g, color.b, color.a],
+        metallic_factor: factors.metallic_factor(),
+        perceptual_roughness_factor: factors.perceptual_roughness_factor(),
+        _padding: [0.0; 2],
+    }
 }
 
 struct GpuTexture {
@@ -257,6 +299,8 @@ pub struct WgpuBackend {
     pipelines: HashMap<PipelineHandle, wgpu::RenderPipeline>,
     #[cfg(feature = "experimental-directional-light")]
     lit_pipelines: std::collections::HashSet<PipelineHandle>,
+    #[cfg(feature = "experimental-material-factors")]
+    experimental_material_factor_pipelines: std::collections::HashSet<PipelineHandle>,
     pipeline_registry: PipelineRegistry,
     renderables: HashMap<RenderableHandle, Renderable>,
     textures: HashMap<TextureHandle, GpuTexture>,

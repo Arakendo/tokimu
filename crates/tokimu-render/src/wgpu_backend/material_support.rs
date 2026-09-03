@@ -39,29 +39,51 @@ pub(super) fn create_derived_material(
         contents: bytemuck::cast_slice(&uniform),
         usage: wgpu::BufferUsages::UNIFORM,
     });
+    #[cfg(feature = "experimental-material-factors")]
+    let experimental_factor_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some("tokimu-derived-experimental-material-factor-buffer"),
+        contents: bytemuck::bytes_of(&super::GpuExperimentalMaterialFactorUniform {
+            base_color_factor: [1.0; 4],
+            metallic_factor: 0.0,
+            perceptual_roughness_factor: 1.0,
+            _padding: [0.0; 2],
+        }),
+        usage: wgpu::BufferUsages::UNIFORM,
+    });
+    #[allow(unused_mut)]
+    let mut entries = vec![
+        wgpu::BindGroupEntry {
+            binding: 0,
+            resource: uniform_buffer.as_entire_binding(),
+        },
+        wgpu::BindGroupEntry {
+            binding: 1,
+            resource: wgpu::BindingResource::TextureView(&source.texture_view),
+        },
+        wgpu::BindGroupEntry {
+            binding: 2,
+            resource: wgpu::BindingResource::Sampler(&source.sampler),
+        },
+    ];
+    #[cfg(feature = "experimental-material-factors")]
+    entries.push(wgpu::BindGroupEntry {
+        binding: 3,
+        resource: experimental_factor_buffer.as_entire_binding(),
+    });
     let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("tokimu-derived-material-bind-group"),
         layout: material_bind_group_layout,
-        entries: &[
-            wgpu::BindGroupEntry {
-                binding: 0,
-                resource: uniform_buffer.as_entire_binding(),
-            },
-            wgpu::BindGroupEntry {
-                binding: 1,
-                resource: wgpu::BindingResource::TextureView(&source.texture_view),
-            },
-            wgpu::BindGroupEntry {
-                binding: 2,
-                resource: wgpu::BindingResource::Sampler(&source.sampler),
-            },
-        ],
+        entries: &entries,
     });
 
     GpuMaterial {
         base_color,
         texture: source.texture,
         _uniform_buffer: uniform_buffer,
+        #[cfg(feature = "experimental-material-factors")]
+        experimental_opaque_factors: None,
+        #[cfg(feature = "experimental-material-factors")]
+        _experimental_factor_buffer: experimental_factor_buffer,
         bind_group,
         texture_view: Arc::clone(&source.texture_view),
         sampler: Arc::clone(&source.sampler),

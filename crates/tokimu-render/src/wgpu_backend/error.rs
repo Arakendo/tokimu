@@ -47,6 +47,12 @@ pub enum WgpuBackendError {
     MissingMaterial(u64),
     #[error("material color must contain only finite values")]
     InvalidMaterialColor,
+    #[cfg(feature = "experimental-material-factors")]
+    #[error("experimental material-factor pipeline requires factors on material handle {0}")]
+    MissingExperimentalMaterialFactors(u64),
+    #[cfg(feature = "experimental-material-factors")]
+    #[error("experimental material-factor pipeline does not accept per-draw material overrides")]
+    ExperimentalMaterialFactorsRejectOverride,
     #[error("pipeline handle {0} has not been uploaded")]
     MissingPipeline(u64),
     #[error("renderable handle {0} has not been uploaded")]

@@ -79,10 +79,16 @@ impl ShaderModuleDefinition {
         fragment_entry_point: impl Into<String>,
     ) -> Result<Self, ShaderModuleValidationError> {
         let mut vertex_inputs = vec![ShaderVertexInput::new(0, ShaderVertexSemantic::Position3)];
-        if matches!(
+        #[allow(unused_mut)]
+        let mut uses_normals = matches!(
             kind,
             PipelineKind::LitColor3d | PipelineKind::Textured3d | PipelineKind::Textured3dCutout
-        ) {
+        );
+        #[cfg(feature = "experimental-material-factors")]
+        {
+            uses_normals |= kind == PipelineKind::ExperimentalOpaqueMaterialFactors3d;
+        }
+        if uses_normals {
             vertex_inputs.push(ShaderVertexInput::new(1, ShaderVertexSemantic::Normal3));
         }
         if matches!(
@@ -183,6 +189,8 @@ impl ShaderModuleDefinition {
                 ShaderBindingSource::InstanceTransform | ShaderBindingSource::Camera => continue,
                 #[cfg(feature = "experimental-directional-light")]
                 ShaderBindingSource::DirectionalLight => continue,
+                #[cfg(feature = "experimental-material-factors")]
+                ShaderBindingSource::ExperimentalOpaqueMaterialFactors => continue,
             };
 
             let declaration = material.parameter(parameter).ok_or_else(|| {
@@ -267,6 +275,8 @@ impl ShaderBindingDeclaration {
             ShaderBindingSource::InstanceTransform | ShaderBindingSource::Camera => Ok(()),
             #[cfg(feature = "experimental-directional-light")]
             ShaderBindingSource::DirectionalLight => Ok(()),
+            #[cfg(feature = "experimental-material-factors")]
+            ShaderBindingSource::ExperimentalOpaqueMaterialFactors => Ok(()),
         }
     }
 }
@@ -285,6 +295,8 @@ pub enum ShaderBindingSource {
     Camera,
     #[cfg(feature = "experimental-directional-light")]
     DirectionalLight,
+    #[cfg(feature = "experimental-material-factors")]
+    ExperimentalOpaqueMaterialFactors,
 }
 
 /// A vertex attribute required by a shader module.
@@ -433,11 +445,24 @@ fn standard_bindings(kind: PipelineKind) -> Vec<ShaderBindingDeclaration> {
     #[cfg(feature = "experimental-directional-light")]
     {
         let mut bindings = bindings;
-        if kind == PipelineKind::LitColor3d {
+        let mut uses_directional_light = kind == PipelineKind::LitColor3d;
+        #[cfg(feature = "experimental-material-factors")]
+        {
+            uses_directional_light |= kind == PipelineKind::ExperimentalOpaqueMaterialFactors3d;
+        }
+        if uses_directional_light {
             bindings.push(ShaderBindingDeclaration::new(
                 3,
                 0,
                 ShaderBindingSource::DirectionalLight,
+            ));
+        }
+        #[cfg(feature = "experimental-material-factors")]
+        if kind == PipelineKind::ExperimentalOpaqueMaterialFactors3d {
+            bindings.push(ShaderBindingDeclaration::new(
+                0,
+                3,
+                ShaderBindingSource::ExperimentalOpaqueMaterialFactors,
             ));
         }
         bindings
@@ -508,6 +533,25 @@ mod tests {
         assert_eq!(shader.bindings.len(), 5);
         #[cfg(feature = "experimental-directional-light")]
         assert_eq!(shader.bindings.len(), 6);
+    }
+
+    #[cfg(feature = "experimental-material-factors")]
+    #[test]
+    fn experimental_factor_shader_declares_fixed_factors_and_direction_only() {
+        let shader =
+            ShaderModuleDefinition::built_in(PipelineKind::ExperimentalOpaqueMaterialFactors3d)
+                .unwrap();
+        assert!(shader.bindings.iter().any(|binding| {
+            binding.group == 0
+                && binding.binding == 3
+                && binding.source == ShaderBindingSource::ExperimentalOpaqueMaterialFactors
+        }));
+        assert!(shader.bindings.iter().any(|binding| {
+            binding.group == 3
+                && binding.binding == 0
+                && binding.source == ShaderBindingSource::DirectionalLight
+        }));
+        assert_eq!(shader.vertex_inputs.len(), 2);
     }
 
     #[test]

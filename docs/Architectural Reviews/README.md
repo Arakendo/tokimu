@@ -288,3 +288,7 @@ across unrelated decisions.
   — Closed; accepts explicit source/target warning scope in the prerelease
   Asset Viewer manifest without fabricated item identity or a second
   completeness authority
+- [AR-0040: Three-Dimensional Material-Parameter Execution](AR-0040-three-dimensional-material-parameter-execution.md)
+  — Incubating; authorizes a narrow feature-gated fixed 3D material-factor
+  binding experiment without admitting PBR, generic parameter execution, a
+  material graph, or raw backend authority

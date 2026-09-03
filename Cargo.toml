@@ -41,6 +41,8 @@ members = [
     "corpus/campaigns/textured-presentation/hello-textured-box-web",
     "corpus/campaigns/textured-presentation/hello-alpha-policy",
     "corpus/campaigns/textured-presentation/hello-alpha-policy-web",
+    "corpus/campaigns/textured-presentation/hello-material-factors",
+    "corpus/campaigns/textured-presentation/hello-material-factors-web",
 
     # Simulation and application corpus.
     "corpus/focused/simulation/hello-rule-model",
@@ -170,6 +172,7 @@ members = [
     "corpus/lib/ui-framework",
     "corpus/lib/visualizer-tools",
     "corpus/lib/milkdrop-tools",
+    "corpus/lib/material-texture-study",
     "corpus/lib/observation-shell",
     "corpus/lib/tui-tools",
     "corpus/lib/tokimu-math-study",

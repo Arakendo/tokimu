@@ -18,7 +18,7 @@ document location does not imply that work is active.
 | [Native Math](Native-Math/README.md) | Parked | [Foreign-Type Case Study](Native-Math/native-math-vocabulary-foreign-type-case-study.md) | Alternative A retained; B and C remain executable incubation evidence |
 | [Coordinate Conformance](Coordinate-Conformance/README.md) | Complete | [Directional Conformance](Coordinate-Conformance/coordinate-frame-directional-conformance.md) | Reopen for a new adapter or contradictory directional evidence |
 | [Renderer Reliability](Renderer-Reliability/README.md) | Complete | [Resource Identity And Failure Presentation](Renderer-Reliability/renderer-resource-identity-and-failure-presentation.md) | No shared contract admitted; reopen on independent caller pressure |
-| [Textured Presentation](Textured-Presentation/README.md) | Active / incubating | [Alpha-Policy Comparative Corpus](Textured-Presentation/textured-surface-alpha-policy-comparative-corpus.md) | Cutout admitted narrowly; continuous blend remains incubating |
+| [Textured Presentation](Textured-Presentation/README.md) | Active / incubating | [Alpha-Policy Comparative Corpus](Textured-Presentation/textured-surface-alpha-policy-comparative-corpus.md) and [PBR/Material Texture Corpus](Textured-Presentation/pbr-and-material-texture-corpus.md) | Review the material MVP 1 provider-binding gate; cutout is admitted narrowly and continuous blend remains incubating |
 | [Standalone Plans](Standalone/README.md) | Mixed | Individual documents | Promote a plan into a campaign only when sustained related work appears |
 
 ## Campaign Layout

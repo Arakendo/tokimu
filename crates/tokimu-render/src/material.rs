@@ -47,6 +47,9 @@ pub struct Material {
     pub base_color: Color,
     pub texture: Option<TextureHandle>,
     pub texture_sampler: TextureSampler,
+    #[cfg(feature = "experimental-material-factors")]
+    #[doc(hidden)]
+    pub experimental_opaque_factors: Option<crate::ExperimentalOpaqueMaterialFactors>,
 }
 
 impl Material {
@@ -56,6 +59,8 @@ impl Material {
             base_color,
             texture: None,
             texture_sampler: TextureSampler::default(),
+            #[cfg(feature = "experimental-material-factors")]
+            experimental_opaque_factors: None,
         }
     }
 
@@ -66,6 +71,16 @@ impl Material {
 
     pub fn with_texture_sampler(mut self, texture_sampler: TextureSampler) -> Self {
         self.texture_sampler = texture_sampler;
+        self
+    }
+
+    #[cfg(feature = "experimental-material-factors")]
+    #[doc(hidden)]
+    pub fn with_experimental_opaque_factors(
+        mut self,
+        factors: crate::ExperimentalOpaqueMaterialFactors,
+    ) -> Self {
+        self.experimental_opaque_factors = Some(factors);
         self
     }
 }

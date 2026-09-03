@@ -4,6 +4,9 @@ pub mod commands;
 #[cfg(feature = "experimental-directional-light")]
 #[doc(hidden)]
 pub mod experimental_directional_light;
+#[cfg(feature = "experimental-material-factors")]
+#[doc(hidden)]
+pub mod experimental_material_factors;
 #[cfg(feature = "experimental-submission-local-geometry")]
 #[doc(hidden)]
 pub mod experimental_submission_local_geometry;
@@ -29,6 +32,10 @@ pub use commands::{
 pub use experimental_directional_light::{
     ExperimentalDirectionalLightError, ExperimentalDirectionalLightUpdateObservation,
     ExperimentalWorldDirectionalLight,
+};
+#[cfg(feature = "experimental-material-factors")]
+pub use experimental_material_factors::{
+    ExperimentalMaterialFactorError, ExperimentalOpaqueMaterialFactors,
 };
 pub use instance::Instance2d;
 pub use material::{

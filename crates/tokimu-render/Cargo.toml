@@ -13,6 +13,7 @@ experimental-scene-resource-reset = []
 experimental-scene-resource-staging = []
 experimental-submission-local-geometry = []
 experimental-directional-light = []
+experimental-material-factors = ["experimental-directional-light"]
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }

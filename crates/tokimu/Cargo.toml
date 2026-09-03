@@ -25,6 +25,10 @@ experimental-directional-light = [
     "render",
     "tokimu-render/experimental-directional-light",
 ]
+experimental-material-factors = [
+    "render",
+    "tokimu-render/experimental-material-factors",
+]
 
 [dependencies]
 tokimu-assets = { path = "../tokimu-assets" }
