@@ -38,6 +38,9 @@ pub struct DecodedPrimitive {
     pub material: Option<usize>,
     pub positions: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
+    /// Source tangent vectors, including the authored handedness component.
+    /// Normal-map evaluation remains outside this corpus importer.
+    pub tangents: Vec<[f32; 4]>,
     pub tex_coords_0: Vec<[f32; 2]>,
     pub colors_0: Vec<[f32; 4]>,
     pub joints_0: Vec<[u16; 4]>,
@@ -321,11 +324,17 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             if let Some(unsupported) = attributes.keys().find(|name| {
                 !matches!(
                     name.as_str(),
-                    "POSITION" | "NORMAL" | "TEXCOORD_0" | "COLOR_0" | "JOINTS_0" | "WEIGHTS_0"
+                    "POSITION"
+                        | "NORMAL"
+                        | "TANGENT"
+                        | "TEXCOORD_0"
+                        | "COLOR_0"
+                        | "JOINTS_0"
+                        | "WEIGHTS_0"
                 )
             }) {
                 return Err(CorpusError::UnsupportedAccessor(format!(
-                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, TEXCOORD_0, COLOR_0, JOINTS_0, and WEIGHTS_0 are admitted"
+                    "mesh {mesh_index} primitive {primitive_index} supplies attribute `{unsupported}`; only POSITION, NORMAL, TANGENT, TEXCOORD_0, COLOR_0, JOINTS_0, and WEIGHTS_0 are admitted"
                 )));
             }
             let position_accessor = index_value(attributes.get("POSITION"), "POSITION accessor")?;
@@ -340,6 +349,21 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                     if values.len() != positions.len() {
                         return Err(invalid(format!(
                             "NORMAL count {} does not match POSITION count {}",
+                            values.len(),
+                            positions.len()
+                        )));
+                    }
+                    values
+                }
+                None => Vec::new(),
+            };
+            let tangents = match attributes.get("TANGENT") {
+                Some(value) => {
+                    let accessor = index_value(Some(value), "TANGENT accessor")?;
+                    let values = read_vec4_f32(root, buffers, accessor, "TANGENT")?;
+                    if values.len() != positions.len() {
+                        return Err(invalid(format!(
+                            "TANGENT count {} does not match POSITION count {}",
                             values.len(),
                             positions.len()
                         )));
@@ -498,6 +522,7 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
                 material,
                 positions,
                 normals,
+                tangents,
                 tex_coords_0,
                 colors_0,
                 joints_0,

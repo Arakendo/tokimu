@@ -33,7 +33,7 @@ The matrix describes capability evidence, not file-format conformance.
 The pinned repository-wide inventory contains 148 logical models and 333
 advertised source variants across 14 variant kinds. The executable selection
 contains 13 logical models and 14 source variants. The verifier reports these
-as `13/148` logical-model and `14/333` source-variant coverage; passing decoder
+as `14/148` logical-model and `15/333` source-variant coverage; passing decoder
 tests are never substituted for those repository-wide denominators.
 
 ## Expansion v1
@@ -88,6 +88,12 @@ now use the same bounded ordering, range, and replacement-value validation for
 storage decoding only; it does not admit deformation execution or a canonical
 indexed-mesh contract.
 
+The expansion selection now also retains finite `FLOAT VEC4` tangent source
+values from both primitives in `VertexColorTest.glb`, including their authored
+handedness component. The same fixture independently exercises a `FLOAT VEC4`
+`COLOR_0` stream. Tangent retention does not execute normal mapping or admit a
+renderer tangent contract.
+
 `diagnostic-v1.toml` separately registers seven reduced or test-correlated
 diagnostic witnesses: three malformed-input rejections, one unsupported
 boundary, two supported sparse-storage cases, and one exact differential
@@ -99,7 +105,7 @@ denominator.
 | Measure | Current | Interpretation | Notes |
 | --- | --- | --- | --- |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
-| Expansion variants decoded | 4 / 4 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, morph, and embedded texture/material source evidence only |
+| Expansion variants decoded | 5 / 5 selected | **100% of expansion-v1** | Reported separately from v1; animation, skin, morph, tangent/color, and embedded texture/material source evidence only |
 | Variants lowered into Tokimu model/mesh data | 0 / 10 | **0%** | Canonical model and mesh lowering remain unimplemented |
 | Focused GLB boundary examples | 1 | Not a corpus-coverage metric | `hello-glb` proves source identity and renderer ownership boundaries |
 

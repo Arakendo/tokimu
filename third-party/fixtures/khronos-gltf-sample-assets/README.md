@@ -29,6 +29,7 @@ from the pinned revision.
 - `BoxAnimated/glTF-Binary/BoxAnimated.glb`
 - `BoxInterleaved/glTF-Binary/BoxInterleaved.glb`
 - `BoxVertexColors/glTF-Binary/BoxVertexColors.glb`
+- `VertexColorTest/glTF-Binary/VertexColorTest.glb` (expansion variant)
 - `BoxTextured/glTF/BoxTextured.gltf` and dependencies
 - `BoxTextured/glTF-Binary/BoxTextured.glb` (expansion variant)
 - `MeshPrimitiveModes/glTF/MeshPrimitiveModes.gltf` and buffer
@@ -41,7 +42,8 @@ The closed `selection-v1.toml` denominator remains the ten cases above.
 `InterpolationTest/glTF-Binary/InterpolationTest.glb` and
 `RiggedSimple/glTF-Binary/RiggedSimple.glb`, and
 `MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb`, plus the embedded
-image variant `BoxTextured/glTF-Binary/BoxTextured.glb`; expansion results
+image variant `BoxTextured/glTF-Binary/BoxTextured.glb` and the tangent/color
+witness `VertexColorTest/glTF-Binary/VertexColorTest.glb`; expansion results
 are reported separately rather than rewriting the v1 coverage claim.
 
 Selected upstream metadata and source variants are retained locally so later

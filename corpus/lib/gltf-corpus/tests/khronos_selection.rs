@@ -416,6 +416,31 @@ fn box_vertex_colors_glb_decodes_rgb_with_opaque_alpha() {
 }
 
 #[test]
+fn vertex_color_test_retains_tangents_and_rgba_source_evidence() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/VertexColorTest/glTF-Binary/VertexColorTest.glb");
+    let model = decode_glb_file(path).expect("VertexColorTest should decode");
+
+    assert_eq!(model.primitives.len(), 2);
+    assert_eq!(model.primitives[0].positions.len(), 24);
+    assert_eq!(model.primitives[0].tangents.len(), 24);
+    assert!(model.primitives[0].colors_0.is_empty());
+    assert_eq!(model.primitives[1].positions.len(), 48);
+    assert_eq!(model.primitives[1].tangents.len(), 48);
+    assert_eq!(model.primitives[1].colors_0.len(), 48);
+    assert!(model
+        .primitives
+        .iter()
+        .flat_map(|primitive| primitive.tangents.iter().flatten())
+        .all(|component| component.is_finite()));
+    assert!(model.primitives[1]
+        .colors_0
+        .iter()
+        .flatten()
+        .all(|component| component.is_finite() && (0.0..=1.0).contains(component)));
+}
+
+#[test]
 fn box_textured_positions_normals_indices_and_uvs_decode() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxTextured/glTF/BoxTextured.gltf");

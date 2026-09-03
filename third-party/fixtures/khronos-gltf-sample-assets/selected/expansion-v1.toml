@@ -69,3 +69,20 @@ capability = [
 reason = "Exercises the binary variant of the existing BoxTextured logical model so encoded image bytes and its material/texture/sampler reference chain are retained without admitting image decoding or a renderer material contract."
 expected = "source-structural-pass; bounded-texture-material-source-evidence-decode-pass"
 source_sha256 = "b510eca2e2ef33f62f9ed57d6e7ce2d10ebb2bdebc4a8e59d347719ba81abdf4"
+
+[[case]]
+id = "vertex-color-test-glb"
+logical_model = "VertexColorTest"
+source = "Models/VertexColorTest/glTF-Binary/VertexColorTest.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "multiple-primitives",
+    "tangent-float-vec4",
+    "color-0-float-vec4",
+    "embedded-texture-material-source-evidence",
+]
+reason = "Exercises independently authored FLOAT VEC4 tangent streams on two primitives and a FLOAT VEC4 COLOR_0 stream without admitting normal-map evaluation or renderer tangent semantics."
+expected = "source-structural-pass; bounded-tangent-and-color-source-evidence-decode-pass"
+source_sha256 = "58006bdcff8084339da0f6e24400160890638c16dbcb83c362ccaf150e8c6e10"
