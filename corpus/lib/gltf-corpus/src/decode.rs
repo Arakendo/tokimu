@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::{
-    glb::parse_glb, gltf::ensure_version_2, scene::decode_scenes, CorpusError, CorpusResult,
-    DecodedNode, DecodedScene, GltfSummary,
+    glb::parse_glb,
+    gltf::{ensure_version_2, local_relative_resource_path},
+    scene::decode_scenes,
+    CorpusError, CorpusResult, DecodedNode, DecodedScene, GltfSummary,
 };
 
 const MODE_TRIANGLES: u32 = 4;
@@ -1406,10 +1408,7 @@ fn load_gltf_buffers(root: &Value, base_path: &Path) -> CorpusResult<Vec<Vec<u8>
                 validate_buffer_length(buffer, index, Path::new("<gltf-data-uri>"), bytes.len())?;
                 return Ok(bytes);
             }
-            if uri.contains("://") || Path::new(uri).is_absolute() {
-                return Err(CorpusError::UnsupportedBufferUri(uri.to_owned()));
-            }
-            let path = base_path.join(uri);
+            let path = local_relative_resource_path(base_path, uri)?;
             let bytes = fs::read(&path).map_err(|_| CorpusError::MissingBuffer(path.clone()))?;
             validate_buffer_length(buffer, index, &path, bytes.len())?;
             Ok(bytes)
@@ -1444,9 +1443,7 @@ fn validate_supplied_gltf_buffers(root: &Value, buffers: &[Vec<u8>]) -> CorpusRe
             .get("uri")
             .and_then(Value::as_str)
             .ok_or_else(|| invalid(format!("buffer {index} has no URI outside a GLB")))?;
-        if uri.starts_with("data:") || uri.contains("://") || Path::new(uri).is_absolute() {
-            return Err(CorpusError::UnsupportedBufferUri(uri.to_owned()));
-        }
+        local_relative_resource_path(Path::new("."), uri)?;
         validate_buffer_length(buffer, index, Path::new(uri), bytes.len())?;
     }
 
@@ -3519,5 +3516,21 @@ mod tests {
             decode_embedded_buffer_uri("data:application/octet-stream;base64,this-is-not-base64")
                 .expect_err("malformed embedded buffer payload must reject");
         assert!(base64_error.to_string().contains("invalid base64"));
+    }
+
+    #[test]
+    fn supplied_buffer_parent_traversal_rejects_before_document_decode() {
+        let json = br#"{
+            "asset":{"version":"2.0"},
+            "buffers":[{"uri":"../outside.bin","byteLength":1}]
+        }"#;
+
+        let error = decode_gltf_with_buffers(json, vec![vec![0]])
+            .expect_err("parent traversal must reject before supplied bytes are decoded");
+
+        assert!(matches!(
+            error,
+            CorpusError::UnsupportedBufferUri(uri) if uri == "../outside.bin"
+        ));
     }
 }

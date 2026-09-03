@@ -1,6 +1,6 @@
 use std::{
     fs,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize};
@@ -209,11 +209,7 @@ pub fn inspect_gltf_file(path: impl AsRef<Path>) -> CorpusResult<GltfInspection>
         let Some(uri) = buffer.uri.as_deref() else {
             continue;
         };
-        if uri.starts_with("data:") || uri.contains("://") || Path::new(uri).is_absolute() {
-            return Err(CorpusError::UnsupportedBufferUri(uri.to_owned()));
-        }
-
-        let buffer_path = parent.join(uri);
+        let buffer_path = local_relative_resource_path(parent, uri)?;
         let metadata = fs::metadata(&buffer_path)
             .map_err(|_| CorpusError::MissingBuffer(buffer_path.clone()))?;
         if metadata.len() < buffer.byte_length {
@@ -232,6 +228,28 @@ pub fn inspect_gltf_file(path: impl AsRef<Path>) -> CorpusResult<GltfInspection>
     }
 
     Ok(inspection)
+}
+
+pub(crate) fn local_relative_resource_path(base: &Path, uri: &str) -> CorpusResult<PathBuf> {
+    let path = Path::new(uri);
+    let mut has_normal_component = false;
+    let escapes_base = path.components().any(|component| match component {
+        Component::Normal(_) => {
+            has_normal_component = true;
+            false
+        }
+        Component::CurDir => false,
+        Component::ParentDir | Component::RootDir | Component::Prefix(_) => true,
+    });
+    if uri.starts_with("data:")
+        || uri.contains("://")
+        || path.is_absolute()
+        || escapes_base
+        || !has_normal_component
+    {
+        return Err(CorpusError::UnsupportedBufferUri(uri.to_owned()));
+    }
+    Ok(base.join(path))
 }
 
 pub(crate) fn ensure_version_2(version: &str) -> CorpusResult<()> {
@@ -307,5 +325,21 @@ mod tests {
 
         assert!(matches!(error, CorpusError::InvalidDocument(_)));
         assert!(error.to_string().contains("missing texture 1"));
+    }
+
+    #[test]
+    fn rejects_parent_directory_buffer_uris() {
+        let base = Path::new("asset");
+
+        assert_eq!(
+            local_relative_resource_path(base, "buffers/mesh.bin").expect("nested path"),
+            base.join("buffers/mesh.bin")
+        );
+        for uri in ["../outside.bin", "buffers/../../outside.bin", ""] {
+            assert!(matches!(
+                local_relative_resource_path(base, uri),
+                Err(CorpusError::UnsupportedBufferUri(rejected)) if rejected == uri
+            ));
+        }
     }
 }

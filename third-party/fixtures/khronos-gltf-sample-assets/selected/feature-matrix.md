@@ -150,9 +150,9 @@ linear RGB color, nonnegative intensity, and node reference. Point and spot
 types reject explicitly; illumination, shadows, exposure, and renderer light
 bindings remain outside this importer evidence.
 
-`diagnostic-v1.toml` separately registers eleven reduced or test-correlated
-diagnostic witnesses: three malformed-input rejections, one unsupported
-boundary, two supported sparse-storage cases, one normalized-integer color
+`diagnostic-v1.toml` separately registers twelve reduced or test-correlated
+diagnostic witnesses: three malformed-input rejections, two unsupported
+boundaries, two supported sparse-storage cases, one normalized-integer color
 case, one normalized-integer weight case, one normalized-integer texture-
 coordinate case, one normalized signed direction-attribute case, and one exact
 differential comparison. Each record is filterable

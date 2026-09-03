@@ -35,6 +35,14 @@ expected = "reject"
 witness = "decode::tests::rejects_unknown_required_extension_before_document_decode"
 
 [[case]]
+id = "unsupported-parent-directory-buffer-uri"
+kind = "unsupported"
+feature = "external buffer parent-directory URI rejection"
+stage = "external-buffer"
+expected = "reject"
+witness = "decode::tests::supplied_buffer_parent_traversal_rejects_before_document_decode"
+
+[[case]]
 id = "supported-sparse-integer-attribute"
 kind = "supported"
 feature = "sparse integer attribute"

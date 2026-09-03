@@ -56,7 +56,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 10 / 10 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, non-indexed geometry, space/Unicode paths and URIs, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 72 / 72 | **100% of current tests** | 49 unit tests, 22 Khronos-selection integration tests, and one resource-budget observation |
+| Focused `gltf-corpus` tests | 74 / 74 | **100% of current tests** | 51 unit tests, 22 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -538,6 +538,10 @@ Deliverables:
       separate from pinned upstream coverage, assigns every case an
       importer-owned diagnostic stage, and records expected rejection or exact
       equality.
+- [x] Constrain external buffer URIs to non-empty local relative paths without
+      lexical parent-directory segments, while preserving valid nested,
+      space-bearing, and Unicode paths. This is URI-profile evidence, not a
+      general filesystem or symlink-containment guarantee.
 - [x] Record corpus-local runtime, allocation-request, requested-byte, and
       selected-artifact ceilings with a headless native observation over every
       selected and expansion variant.
