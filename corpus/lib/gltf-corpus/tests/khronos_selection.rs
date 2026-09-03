@@ -140,6 +140,47 @@ fn box_positions_normals_and_indices_decode() {
 }
 
 #[test]
+fn box_with_spaces_resolves_buffer_and_retains_encoded_image_uris() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/Box With Spaces/glTF/Box With Spaces.gltf");
+    let inspection = inspect_gltf_file(&path).expect("Box With Spaces should inspect");
+
+    assert_eq!(inspection.resolved_buffers.len(), 1);
+    assert_eq!(inspection.resolved_buffers[0].actual_byte_length, 840);
+    assert_eq!(
+        inspection.resolved_buffers[0]
+            .path
+            .file_name()
+            .and_then(|name| name.to_str()),
+        Some("Box With Spaces.bin")
+    );
+    assert_eq!(inspection.images.len(), 3);
+    assert_eq!(
+        inspection.images[0].uri.as_deref(),
+        Some("Normal%20Map.png")
+    );
+    assert_eq!(
+        inspection.images[1].uri.as_deref(),
+        Some("glTF%20Logo%20With%20Spaces.png")
+    );
+    assert_eq!(
+        inspection.images[2].uri.as_deref(),
+        Some("Roughness%20Metallic.png")
+    );
+
+    let model = decode_gltf_file(path).expect("Box With Spaces should decode");
+    assert_eq!(model.primitives.len(), 1);
+    assert_eq!(model.primitives[0].positions.len(), 24);
+    assert_eq!(model.primitives[0].indices.len(), 36);
+    assert_eq!(model.textures.len(), 3);
+    assert_eq!(model.images.len(), 3);
+    assert!(model
+        .images
+        .iter()
+        .all(|image| image.encoded_bytes.is_empty()));
+}
+
+#[test]
 fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb");

@@ -20,6 +20,32 @@ expected = "source-structural-pass; bounded-non-indexed-triangle-decode-pass"
 source_sha256 = "ee329910d99e32017cc8462eb880a42496b3c2ea56692e7b7ee613af331d631d"
 
 [[case]]
+id = "box-with-spaces-gltf"
+logical_model = "Box With Spaces"
+source = "Models/Box With Spaces/glTF/Box With Spaces.gltf"
+dependencies = [
+    "Models/Box With Spaces/glTF/Box With Spaces.bin",
+    "Models/Box With Spaces/glTF/Normal Map.png",
+    "Models/Box With Spaces/glTF/glTF Logo With Spaces.png",
+    "Models/Box With Spaces/glTF/Roughness Metallic.png",
+]
+dependency_sha256 = [
+    "679113188ed21fed63ca4337efde0d2dc2b062b82b8cd9336152e35cd988e532",
+    "bd5b7e8a2a04259917b172fbd669eb3e8331de9fc383219434b74e344398b6ee",
+    "5f2aed0c20db10d798a9e1b6088a91d9683d98760daaa723a1d84f918ddfcc43",
+    "4a1ba1116ddba08cd8d3a9b77e8340a704dff348f7b432165346372fd099380b",
+]
+capability = [
+    "gltf-json",
+    "external-buffer-path-with-spaces",
+    "percent-encoded-external-image-uri-retention",
+    "texture-image-reference-chain",
+]
+reason = "Exercises a source path and external buffer URI containing spaces plus three percent-encoded image URIs; image paths remain source evidence and are not decoded or normalized into provider resources."
+expected = "source-structural-pass; bounded-space-bearing-path-decode-pass"
+source_sha256 = "193aebb6f10813c0f04d809e446ed9b9bf3434366090b504f6fffdd07d528d57"
+
+[[case]]
 id = "interpolation-test-glb"
 logical_model = "InterpolationTest"
 source = "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"
