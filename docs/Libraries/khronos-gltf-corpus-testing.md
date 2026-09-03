@@ -42,20 +42,21 @@ representation.
 
 ## Current Status
 
-As of 2026-08-25, the source-structural and bounded-decoder slices are
+As of 2026-09-02, the source-structural and bounded-decoder slices are
 implemented and pinned to Khronos `glTF-Sample-Assets` revision
 `2bac6f8c57bf471df0d2a1e8a8ec023c7801dddf`.
 
 | Measure | Count | Percentage | Meaning |
 | --- | ---: | ---: | --- |
 | Pinned Khronos sample-asset revision | 1 / 1 | **100%** | The v1 source revision is recorded locally |
-| Logical upstream models represented | 13 | Denominator inventory pending | The closed v1 denominator retains its 10 models; three additional feature-focused models plus one binary variant of BoxTextured are registered separately in expansion-v1 |
+| Logical upstream models represented | 16 / 148 | **10.81% of pinned models** | The closed v1 denominator retains its 10 models; six additional feature-focused models plus one binary variant of BoxTextured are registered separately in expansion-v1 |
+| Upstream source variants represented | 17 / 333 | **5.11% of pinned variants** | Ten closed-v1 variants and seven expansion variants are checksum-pinned; this is selection coverage, not compatibility |
 | Source variants structurally inspected | 10 / 10 selected | **100% of v1 selection** | JSON/external-buffer and GLB framing are validated; BoxInterleaved checks interleaved accessors; SimpleSparseAccessor checks ordered sparse POSITION reconstruction; BoxVertexColors checks authored RGB with opaque-alpha expansion |
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 7 / 7 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 47 / 47 | **100% of current tests** | 31 unit tests and 16 Khronos-selection integration tests |
+| Focused `gltf-corpus` tests | 59 / 59 | **100% of current tests** | 39 unit tests, 19 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -67,12 +68,15 @@ The official importer progress number is therefore:
 1 expansion variant decoded into corpus-owned skin source evidence
 1 expansion variant decoded into corpus-owned morph source evidence
 1 expansion variant decoded into embedded texture/material source evidence
+1 expansion variant decoded into tangent and vertex-color source evidence
+1 expansion variant decoded into camera source evidence
+1 expansion variant decoded into directional-light source evidence
 0 source variants lowered into a shared first-party Tokimu model capability
 ```
 
-A repository-wide percentage cannot be calculated honestly until the logical
-model and source-variant inventories are recorded for the pinned revision.
-Once recorded, those coverage denominators must remain tied to that revision.
+The repository-wide percentages are selection coverage against the pinned
+revision's 148 logical models and 333 source variants. They are not glTF
+conformance or compatibility scores, and must remain tied to that revision.
 
 ## Existing Evidence
 
