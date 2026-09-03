@@ -181,6 +181,44 @@ fn box_with_spaces_resolves_buffer_and_retains_encoded_image_uris() {
 }
 
 #[test]
+fn unicode_fixture_preserves_source_names_and_resolves_unicode_buffer_path() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/Unicode❤♻Test/glTF/Unicode❤♻Test.gltf");
+    let source_bytes = std::fs::read(&path).expect("Unicode source should read");
+    let source: serde_json::Value =
+        serde_json::from_slice(&source_bytes).expect("Unicode source should parse as JSON");
+    assert_eq!(source["meshes"][0]["name"], "Unicode❤♻Mesh");
+
+    let inspection = inspect_gltf_file(&path).expect("Unicode fixture should inspect");
+    assert_eq!(inspection.resolved_buffers.len(), 1);
+    assert_eq!(
+        inspection.resolved_buffers[0]
+            .path
+            .file_name()
+            .and_then(|name| name.to_str()),
+        Some("Unicode❤♻Binary.bin")
+    );
+    assert_eq!(
+        inspection.materials[0].name.as_deref(),
+        Some("Unicode❤♻Material")
+    );
+    assert_eq!(
+        inspection.images[0].uri.as_deref(),
+        Some("Unicode❤♻Texture.png")
+    );
+
+    let model = decode_gltf_file(path).expect("Unicode fixture should decode");
+    assert_eq!(model.primitives.len(), 1);
+    assert_eq!(model.primitives[0].positions.len(), 4);
+    assert_eq!(model.primitives[0].indices.len(), 6);
+    assert_eq!(
+        model.materials[0].name.as_deref(),
+        Some("Unicode❤♻Material")
+    );
+    assert_eq!(model.images[0].uri.as_deref(), Some("Unicode❤♻Texture.png"));
+}
+
+#[test]
 fn box_animated_glb_decodes_linear_rotation_and_translation_channels() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxAnimated/glTF-Binary/BoxAnimated.glb");

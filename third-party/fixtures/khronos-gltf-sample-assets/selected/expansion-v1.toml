@@ -46,6 +46,28 @@ expected = "source-structural-pass; bounded-space-bearing-path-decode-pass"
 source_sha256 = "193aebb6f10813c0f04d809e446ed9b9bf3434366090b504f6fffdd07d528d57"
 
 [[case]]
+id = "unicode-source-and-resource-names-gltf"
+logical_model = "Unicode❤♻Test"
+source = "Models/Unicode❤♻Test/glTF/Unicode❤♻Test.gltf"
+dependencies = [
+    "Models/Unicode❤♻Test/glTF/Unicode❤♻Binary.bin",
+    "Models/Unicode❤♻Test/glTF/Unicode❤♻Texture.png",
+]
+dependency_sha256 = [
+    "6b85548532b3d27f75b17a830ea4ca82ffea93e33fc3911561809ebe0f2af922",
+    "790e56d92356d9cf607e19ef864e9028d16d8b0806b1579cf1ce335be73becf6",
+]
+capability = [
+    "gltf-json",
+    "unicode-source-path",
+    "unicode-buffer-and-image-uri",
+    "unicode-source-names",
+]
+reason = "Exercises non-ASCII source, buffer, texture, material, and mesh names without transliteration; source strings remain importer-owned evidence and do not define durable Tokimu asset identity."
+expected = "source-structural-pass; bounded-unicode-path-and-name-decode-pass"
+source_sha256 = "4b578d1e97bda3a356a9e722dbe0a9d3f9d033d79d35a54382055d5161ba3cf9"
+
+[[case]]
 id = "interpolation-test-glb"
 logical_model = "InterpolationTest"
 source = "Models/InterpolationTest/glTF-Binary/InterpolationTest.glb"
