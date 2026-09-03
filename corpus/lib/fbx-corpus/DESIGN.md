@@ -41,6 +41,11 @@ The `selection_runner` binary provides diagnostic broad runs over the reviewed
 manifest. Exact filters select case, exporter, version, encoding, and feature;
 the requested stage identifies the first interpretation boundary to execute.
 Accepted/rejected totals are stage observations, not compatibility scores.
+An explicit `--artifact-root` additionally writes one deterministic,
+case-scoped JSON envelope for each accepted stage. The envelope records its
+schema, algorithm, case, expected outcome, and provider-local authority without
+embedding a source path. Generated artifacts belong under `target/`; they are
+review evidence, not checked-in importer truth or a Tokimu model contract.
 
 ## Ownership
 

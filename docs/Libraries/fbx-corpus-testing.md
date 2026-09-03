@@ -921,6 +921,9 @@ algorithm identity. It compares source graph shape, static mesh topology and
 attributes, axes, and transform values while deliberately excluding encoding-
 local labels, IDs, offsets, and fingerprints. A synthetic altered control point
 proves that the report identifies the geometry observation that diverges first.
+The selection runner now also writes deterministic, case-scoped structural
+stage artifacts on explicit request. This is a headless evidence mechanism;
+visual artifacts remain a separate open deliverable.
 
 Deliverables:
 
@@ -928,16 +931,41 @@ Deliverables:
       boundaries remain acceptable.
 - [x] Define a normalized comparison schema.
 - [x] Record implementation and algorithm identities.
-- [ ] Save deterministic structural and visual artifacts.
+- [x] Save deterministic structural artifacts.
+- [ ] Save deterministic visual artifacts.
 - [ ] Keep native-window screenshots separately labeled as manual evidence.
 
 Acceptance criteria:
 
 - [x] Differential results identify the first differing observation.
-- [ ] `ufbx` is absent from ordinary engine dependency graphs.
-- [ ] Comparison disagreement is not automatically classified as a Tokimu bug.
-- [ ] Images never replace source, model, transform, or mesh assertions.
-- [ ] Headless structural validation remains available without a GPU.
+- [x] `ufbx` is absent from ordinary engine dependency graphs.
+- [x] Comparison disagreement is not automatically classified as a Tokimu bug.
+- [x] Images never replace source, model, transform, or mesh assertions.
+- [x] Headless structural validation remains available without a GPU.
+
+The optional artifact path is exercised as follows:
+
+```powershell
+cargo run -p fbx-corpus --bin selection_runner -- `
+  --case maya-cube-7500-binary --stage geometry `
+  --artifact-root target/fbx-corpus/selection-artifacts
+```
+
+The runner writes
+`target/fbx-corpus/selection-artifacts/<case>/<stage>.json` only for an
+accepted stage. Manifest case IDs are restricted to ASCII letters, digits,
+hyphen, and underscore before they may become path components. Each artifact
+uses schema `fbx-selection-stage-artifact-v1`, identifies the producing
+algorithm, and explicitly labels its authority as provider-local structural
+evidence rather than compatibility or engine meaning.
+
+The initial 2026-09-02 observation covered record, source, geometry, transform,
+material, animation, skinning, and morph stages across five selected cases.
+Eight artifacts totaled 288,610 bytes, and all eight SHA-256 values were
+unchanged after regeneration. No GPU, native window, source-path field, or
+external implementation participated in the run. This establishes repeatable
+structural artifact emission; it does not close the optional `ufbx` adapter or
+visual-evidence deliverables.
 
 ### Slice 11: Expand And Harden
 
@@ -1014,8 +1042,10 @@ cargo run -p fbx-corpus --bin selection_runner -- `
 
 The exact filters can be combined or omitted. `--stage` accepts `records`,
 `source`, `geometry`, `transforms`, `materials`, `animation`, `skinning`, or
-`morph`. The runner does not replace focused conformance tests and its totals
-remain explicitly non-compatibility evidence.
+`morph`. `--artifact-root` writes accepted stage observations beneath an
+explicit output root; without it the runner remains read-only. The runner does
+not replace focused conformance tests and its totals remain explicitly
+non-compatibility evidence.
 
 ### Slice 12: Architectural Review
 
