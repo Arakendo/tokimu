@@ -67,6 +67,14 @@ expected = "decode"
 witness = "decode::tests::normalized_unsigned_byte_weights_decode_to_unit_sum"
 
 [[case]]
+id = "supported-normalized-integer-tex-coords"
+kind = "supported"
+feature = "normalized unsigned integer TEXCOORD_0 accessor"
+stage = "accessor-decode"
+expected = "decode"
+witness = "decode::tests::normalized_unsigned_short_tex_coords_decode_to_unit_interval"
+
+[[case]]
 id = "differential-box-interleaved"
 kind = "differential"
 feature = "interleaved versus tightly packed accessor decoding"

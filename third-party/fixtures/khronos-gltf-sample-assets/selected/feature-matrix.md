@@ -107,6 +107,11 @@ alpha. Integer colors without the required `normalized=true` declaration
 reject explicitly. This is source-storage decoding, not color-space or
 renderer material meaning.
 
+The same reduced profile accepts normalized unsigned-byte and unsigned-short
+`VEC2` `TEXCOORD_0` storage and rejects integer texture coordinates without
+the normalization declaration. Sampling, wrapping, UV-set selection, and
+renderer texture semantics remain outside this storage evidence.
+
 `Cameras.gltf` adds an independent perspective/orthographic source witness.
 The importer retains finite projection parameters and exact node-to-camera
 references, but it does not select an active camera, build projection matrices,
@@ -119,11 +124,11 @@ linear RGB color, nonnegative intensity, and node reference. Point and spot
 types reject explicitly; illumination, shadows, exposure, and renderer light
 bindings remain outside this importer evidence.
 
-`diagnostic-v1.toml` separately registers nine reduced or test-correlated
+`diagnostic-v1.toml` separately registers ten reduced or test-correlated
 diagnostic witnesses: three malformed-input rejections, one unsupported
 boundary, two supported sparse-storage cases, one normalized-integer color
-case, one normalized-integer weight case, and one exact differential
-comparison. Each record is filterable
+case, one normalized-integer weight case, one normalized-integer texture-
+coordinate case, and one exact differential comparison. Each record is filterable
 by evidence kind, importer-owned stop stage, and expected outcome. These test
 witnesses are not upstream source variants and do not enter either coverage
 denominator.

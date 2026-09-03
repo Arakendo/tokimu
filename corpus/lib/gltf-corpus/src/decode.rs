@@ -422,7 +422,7 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
             let tex_coords_0 = match attributes.get("TEXCOORD_0") {
                 Some(value) => {
                     let accessor = index_value(Some(value), "TEXCOORD_0 accessor")?;
-                    let values = read_vec2_f32(root, buffers, accessor, "TEXCOORD_0")?;
+                    let values = read_tex_coord_0(root, buffers, accessor)?;
                     if values.len() != positions.len() {
                         return Err(invalid(format!(
                             "TEXCOORD_0 count {} does not match POSITION count {}",
@@ -1991,6 +1991,47 @@ fn read_weights_0(
     Ok(weights)
 }
 
+fn read_tex_coord_0(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+) -> CorpusResult<Vec<[f32; 2]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    let normalized = match accessor.get("normalized") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "TEXCOORD_0 accessor {accessor_index} normalized flag is not Boolean"
+            ))
+        })?,
+    };
+    match (component_type, accessor_type, normalized) {
+        (COMPONENT_F32, "VEC2", false) => {
+            read_vec2_f32(root, buffers, accessor_index, "TEXCOORD_0")
+        }
+        (COMPONENT_U8 | COMPONENT_U16, "VEC2", true) => {
+            read_normalized_unsigned_arrays::<2>(
+                root,
+                buffers,
+                accessor_index,
+                "TEXCOORD_0",
+                "VEC2",
+                component_type,
+            )
+        }
+        _ => Err(CorpusError::UnsupportedAccessor(format!(
+            "TEXCOORD_0 accessor {accessor_index} must be FLOAT VEC2 without normalization or normalized unsigned-byte/unsigned-short VEC2, got component {component_type} {accessor_type} normalized={normalized}"
+        ))),
+    }
+}
+
 fn read_mat4_f32(
     root: &Value,
     buffers: &[Vec<u8>],
@@ -2879,6 +2920,48 @@ mod tests {
 
         let error = read_weights_0(&root, &[vec![64, 64, 64, 63]], 0)
             .expect_err("unnormalized integer weights must reject");
+        assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+        assert!(error.to_string().contains("normalized=false"));
+    }
+
+    #[test]
+    fn normalized_unsigned_short_tex_coords_decode_to_unit_interval() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":4}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5123,"normalized":true,
+                    "count":1,"type":"VEC2"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let source = [16_384_u16, 65_535];
+        let bytes = source
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            read_tex_coord_0(&root, &[bytes], 0).expect("TEXCOORD_0"),
+            [[16_384.0 / 65_535.0, 1.0]]
+        );
+    }
+
+    #[test]
+    fn integer_tex_coords_require_explicit_normalization() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":2}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5121,"count":1,"type":"VEC2"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let error = read_tex_coord_0(&root, &[vec![0, 255]], 0)
+            .expect_err("unnormalized integer texture coordinates must reject");
         assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
         assert!(error.to_string().contains("normalized=false"));
     }
