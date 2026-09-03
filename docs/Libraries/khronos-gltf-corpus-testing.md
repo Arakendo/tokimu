@@ -54,7 +54,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Expansion variants structurally inspected and decoded | 6 / 6 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
+| Expansion variants structurally inspected and decoded | 7 / 7 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
 | Focused `gltf-corpus` tests | 47 / 47 | **100% of current tests** | 31 unit tests and 16 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
@@ -479,6 +479,10 @@ Deliverables:
       while active-camera selection and shared projection meaning remain
       unclaimed. Its embedded buffer uses one exact bounded base64 data-URI
       profile.
+- [x] Add a required-extension directional-light source witness:
+      `DirectionalLight.glb` retains bounded color, intensity, and node
+      reference data while point/spot lights and all illumination execution
+      remain explicitly outside the admitted importer profile.
 - [x] Add the first animation-form expansion batch without changing the closed
       v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
       CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
@@ -510,16 +514,16 @@ Acceptance criteria:
 - [x] Structural validation remains headless and deterministic.
 
 The native `budget_observation` test reads source paths directly from both
-selection manifests and decodes all 16 variants under one allocation-request
+selection manifests and decodes all 17 variants under one allocation-request
 observer. After adding the fifth expansion witness, its debug observation on
 2026-09-02 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Vendored selected artifact bytes | 275,152 | 524,288 |
-| Decode allocation requests | 3,986 | 10,000 |
-| Decode requested bytes | 910,882 | 4,194,304 |
-| Decode elapsed time | 6.245 ms | 30 seconds |
+| Vendored selected artifact bytes | 733,613 | 1,048,576 |
+| Decode allocation requests | 4,459 | 10,000 |
+| Decode requested bytes | 3,827,499 | 4,194,304 |
+| Decode elapsed time | 43.826 ms | 30 seconds |
 
 These are coarse regression ceilings owned by this test corpus under ADR-0007,
 not portable importer-performance guarantees, allocator live-set measurements,
@@ -547,9 +551,11 @@ The following are currently unimplemented or explicitly deferred:
   source evidence; encoded image decoding and provider upload;
 - runtime animation sampling, skeleton/deformation execution, and morph-target
   evaluation beyond the admitted source-key, skin, and morph evidence;
-- active-camera selection, projection execution, and lights from glTF;
-  perspective/orthographic source parameters and node references are retained
-  only as importer evidence;
+- active-camera selection and projection execution; perspective/orthographic
+  source parameters and node references are retained only as importer evidence;
+- point/spot lights and all glTF illumination execution; the bounded
+  `KHR_lights_punctual` directional source record and node reference are
+  retained without renderer semantics;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;
 - extension execution beyond the admitted `EXT_meshopt_compression` profile;

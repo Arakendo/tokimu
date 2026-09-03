@@ -129,6 +129,15 @@ pub struct DecodedCamera {
     pub projection: DecodedCameraProjection,
 }
 
+/// Source evidence for the currently admitted directional subset of
+/// `KHR_lights_punctual`. Illumination execution remains outside the importer.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedDirectionalLight {
+    pub name: Option<String>,
+    pub color: [f32; 3],
+    pub intensity: f32,
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub enum DecodedCameraProjection {
     Perspective {
@@ -203,6 +212,7 @@ pub struct DecodedModel {
     pub animations: Vec<DecodedAnimation>,
     pub skins: Vec<DecodedSkin>,
     pub cameras: Vec<DecodedCamera>,
+    pub directional_lights: Vec<DecodedDirectionalLight>,
     pub materials: Vec<DecodedMaterial>,
     pub textures: Vec<DecodedTexture>,
     pub samplers: Vec<DecodedSampler>,
@@ -286,7 +296,8 @@ fn extension_names<'a>(root: &'a Value, key: &str) -> CorpusResult<Vec<&'a str>>
 }
 
 fn supported_required_extension(extension: &str) -> bool {
-    extension == "EXT_meshopt_compression" && cfg!(feature = "meshopt")
+    extension == "KHR_lights_punctual"
+        || (extension == "EXT_meshopt_compression" && cfg!(feature = "meshopt"))
 }
 
 pub fn decode_glb_file(path: impl AsRef<Path>) -> CorpusResult<DecodedModel> {
@@ -306,7 +317,14 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     let cameras = decode_cameras(root)?;
-    let (nodes, scenes) = decode_scenes(root, meshes.len(), skin_count, cameras.len())?;
+    let directional_lights = decode_directional_lights(root)?;
+    let (nodes, scenes) = decode_scenes(
+        root,
+        meshes.len(),
+        skin_count,
+        cameras.len(),
+        directional_lights.len(),
+    )?;
     let DecodedTextureMaterialEvidence {
         materials,
         textures,
@@ -576,11 +594,83 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         animations,
         skins,
         cameras,
+        directional_lights,
         materials,
         textures,
         samplers,
         images,
     })
+}
+
+fn decode_directional_lights(root: &Value) -> CorpusResult<Vec<DecodedDirectionalLight>> {
+    let extension_is_declared =
+        extension_names(root, "extensionsUsed")?.contains(&"KHR_lights_punctual");
+    let extension = root
+        .get("extensions")
+        .and_then(|extensions| extensions.get("KHR_lights_punctual"));
+    if extension.is_some() != extension_is_declared {
+        return Err(invalid(
+            "KHR_lights_punctual root data and extensionsUsed declaration must appear together",
+        ));
+    }
+    let Some(extension) = extension else {
+        return Ok(Vec::new());
+    };
+    let lights = extension
+        .get("lights")
+        .and_then(Value::as_array)
+        .ok_or_else(|| invalid("KHR_lights_punctual has no lights array"))?;
+    lights
+        .iter()
+        .enumerate()
+        .map(|(light_index, light)| {
+            let light_type = light
+                .get("type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| invalid(format!("punctual light {light_index} has no type")))?;
+            if light_type != "directional" {
+                return Err(CorpusError::UnsupportedSourceFeature(format!(
+                    "punctual light {light_index} type `{light_type}` is outside the directional source-evidence profile"
+                )));
+            }
+            let color = light.get("color").map_or(Ok([1.0; 3]), |value| {
+                let values = value.as_array().ok_or_else(|| {
+                    invalid(format!("punctual light {light_index} color is not an array"))
+                })?;
+                if values.len() != 3 {
+                    return Err(invalid(format!(
+                        "punctual light {light_index} color must contain 3 values"
+                    )));
+                }
+                let mut color = [0.0; 3];
+                for (component_index, component) in values.iter().enumerate() {
+                    color[component_index] = finite_f32_value(
+                        component,
+                        &format!("punctual light {light_index} color"),
+                    )?;
+                }
+                if color.iter().any(|component| !(0.0..=1.0).contains(component)) {
+                    return Err(invalid(format!(
+                        "punctual light {light_index} color is outside [0, 1]"
+                    )));
+                }
+                Ok(color)
+            })?;
+            let intensity = light.get("intensity").map_or(Ok(1.0), |value| {
+                finite_f32_value(value, &format!("punctual light {light_index} intensity"))
+            })?;
+            if intensity < 0.0 {
+                return Err(invalid(format!(
+                    "punctual light {light_index} intensity must be nonnegative"
+                )));
+            }
+            Ok(DecodedDirectionalLight {
+                name: light.get("name").and_then(Value::as_str).map(str::to_owned),
+                color,
+                intensity,
+            })
+        })
+        .collect()
 }
 
 fn decode_cameras(root: &Value) -> CorpusResult<Vec<DecodedCamera>> {
@@ -2339,6 +2429,28 @@ mod tests {
                     if extension == "EXT_meshopt_compression"
             ));
         }
+    }
+
+    #[test]
+    fn directional_light_extension_is_supported_only_as_source_evidence() {
+        let root = serde_json::json!({
+            "extensionsUsed": ["KHR_lights_punctual"],
+            "extensionsRequired": ["KHR_lights_punctual"]
+        });
+        validate_required_extensions(&root)
+            .expect("the bounded directional source profile recognizes the extension");
+
+        let point_root = serde_json::json!({
+            "extensionsUsed": ["KHR_lights_punctual"],
+            "extensions": {
+                "KHR_lights_punctual": {
+                    "lights": [{ "type": "point" }]
+                }
+            }
+        });
+        let error = decode_directional_lights(&point_root)
+            .expect_err("point lights remain outside the directional source profile");
+        assert!(matches!(error, CorpusError::UnsupportedSourceFeature(_)));
     }
 
     #[test]

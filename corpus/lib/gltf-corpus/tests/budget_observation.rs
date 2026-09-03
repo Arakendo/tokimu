@@ -8,7 +8,7 @@ use std::{
 
 use gltf_corpus::{decode_glb_file, decode_gltf_file};
 
-const MAX_SELECTED_ARTIFACT_BYTES: u64 = 524_288;
+const MAX_SELECTED_ARTIFACT_BYTES: u64 = 1_048_576;
 const MAX_DECODE_ALLOCATION_REQUESTS: u64 = 10_000;
 const MAX_DECODE_REQUESTED_BYTES: u64 = 4_194_304;
 const MAX_DEBUG_DECODE_ELAPSED: Duration = Duration::from_secs(30);

@@ -473,6 +473,22 @@ fn cameras_fixture_retains_projection_parameters_and_node_references() {
 }
 
 #[test]
+fn directional_light_fixture_retains_extension_record_and_node_reference() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/DirectionalLight/glTF-Binary/DirectionalLight.glb");
+    let model = decode_glb_file(path).expect("DirectionalLight should decode");
+
+    assert_eq!(model.primitives.len(), 3);
+    assert_eq!(model.directional_lights.len(), 1);
+    assert_eq!(model.directional_lights[0].name.as_deref(), Some("Sun"));
+    assert_eq!(model.directional_lights[0].color, [0.9, 0.8, 0.1]);
+    assert_eq!(model.directional_lights[0].intensity, 1.0);
+    assert_eq!(model.nodes.len(), 5);
+    assert_eq!(model.nodes[3].directional_light, Some(0));
+    assert_eq!(model.nodes[4].camera, Some(0));
+}
+
+#[test]
 fn box_textured_positions_normals_indices_and_uvs_decode() {
     let root = fixture_root();
     let path = root.join("upstream/Models/BoxTextured/glTF/BoxTextured.gltf");

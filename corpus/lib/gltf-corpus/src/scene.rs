@@ -13,6 +13,8 @@ pub struct DecodedNode {
     pub skin: Option<usize>,
     /// Source camera index. Active-camera selection remains outside the importer.
     pub camera: Option<usize>,
+    /// `KHR_lights_punctual` source index for the directional profile only.
+    pub directional_light: Option<usize>,
     pub children: Vec<usize>,
     /// Column-major glTF local transform.
     pub local_transform: TransformMatrix,
@@ -38,6 +40,7 @@ pub(crate) fn decode_scenes(
     mesh_count: usize,
     skin_count: usize,
     camera_count: usize,
+    directional_light_count: usize,
 ) -> CorpusResult<(Vec<DecodedNode>, Vec<DecodedScene>)> {
     let nodes = root
         .get("nodes")
@@ -45,7 +48,16 @@ pub(crate) fn decode_scenes(
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .enumerate()
-        .map(|(index, node)| decode_node(node, index, mesh_count, skin_count, camera_count))
+        .map(|(index, node)| {
+            decode_node(
+                node,
+                index,
+                mesh_count,
+                skin_count,
+                camera_count,
+                directional_light_count,
+            )
+        })
         .collect::<CorpusResult<Vec<_>>>()?;
 
     for node in &nodes {
@@ -77,6 +89,7 @@ fn decode_node(
     mesh_count: usize,
     skin_count: usize,
     camera_count: usize,
+    directional_light_count: usize,
 ) -> CorpusResult<DecodedNode> {
     let mesh = node
         .get("mesh")
@@ -105,6 +118,17 @@ fn decode_node(
             "node {index} references missing camera {camera}"
         )));
     }
+    let directional_light = node
+        .get("extensions")
+        .and_then(|extensions| extensions.get("KHR_lights_punctual"))
+        .and_then(|extension| extension.get("light"))
+        .map(|value| index_value(value, "directional light"))
+        .transpose()?;
+    if let Some(light) = directional_light.filter(|light| *light >= directional_light_count) {
+        return Err(invalid(format!(
+            "node {index} references missing directional light {light}"
+        )));
+    }
 
     let children =
         node.get("children")
@@ -122,6 +146,7 @@ fn decode_node(
         mesh,
         skin,
         camera,
+        directional_light,
         children,
         local_transform: local_transform(node)?,
     })
@@ -314,7 +339,7 @@ mod tests {
             "nodes": [{"children": [1]}, {"children": [0]}],
             "scenes": [{"nodes": [0]}]
         });
-        let error = decode_scenes(&root, 0, 0, 0).expect_err("cycles must be rejected");
+        let error = decode_scenes(&root, 0, 0, 0, 0).expect_err("cycles must be rejected");
         assert!(error.to_string().contains("cycle"));
     }
 
@@ -325,8 +350,24 @@ mod tests {
             "scenes": [{ "nodes": [0] }]
         });
 
-        let error =
-            decode_scenes(&root, 0, 0, 0).expect_err("missing source camera reference must reject");
+        let error = decode_scenes(&root, 0, 0, 0, 0)
+            .expect_err("missing source camera reference must reject");
         assert!(error.to_string().contains("references missing camera 0"));
+    }
+
+    #[test]
+    fn rejects_node_light_reference_outside_source_inventory() {
+        let root = serde_json::json!({
+            "nodes": [{
+                "extensions": { "KHR_lights_punctual": { "light": 0 } }
+            }],
+            "scenes": [{ "nodes": [0] }]
+        });
+
+        let error = decode_scenes(&root, 0, 0, 0, 0)
+            .expect_err("missing source light reference must reject");
+        assert!(error
+            .to_string()
+            .contains("references missing directional light 0"));
     }
 }

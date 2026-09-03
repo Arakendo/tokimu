@@ -103,3 +103,19 @@ capability = [
 reason = "Exercises independently authored perspective and orthographic camera parameters and their source node references without selecting an active camera or admitting a shared camera artifact."
 expected = "source-structural-pass; bounded-camera-source-evidence-decode-pass"
 source_sha256 = "155a7205235a111dd83ae61a66f82b48bec26dc5d70aa9f7982cdd68bddeaa29"
+
+[[case]]
+id = "directional-light-glb"
+logical_model = "DirectionalLight"
+source = "Models/DirectionalLight/glTF-Binary/DirectionalLight.glb"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "glb-container",
+    "required-khr-lights-punctual",
+    "directional-light-source-evidence",
+    "node-light-reference",
+]
+reason = "Exercises one required KHR_lights_punctual directional source record and its node reference without executing illumination or admitting shared light semantics."
+expected = "source-structural-pass; bounded-directional-light-source-evidence-decode-pass"
+source_sha256 = "82e50feb151203f431a3b43985e9f4b2a54131b61a7a8677954922630d90f3de"

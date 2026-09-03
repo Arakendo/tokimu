@@ -17,9 +17,9 @@ mod summary;
 pub use decode::{
     decode_glb, decode_glb_file, decode_gltf, decode_gltf_file, decode_gltf_with_buffers,
     AnimationInterpolation, DecodedAnimation, DecodedBounds, DecodedCamera,
-    DecodedCameraProjection, DecodedImage, DecodedMaterial, DecodedModel, DecodedMorphTarget,
-    DecodedPrimitive, DecodedRotationChannel, DecodedSampler, DecodedScaleChannel, DecodedSkin,
-    DecodedTexture, DecodedTranslationChannel, PrimitiveLocation,
+    DecodedCameraProjection, DecodedDirectionalLight, DecodedImage, DecodedMaterial, DecodedModel,
+    DecodedMorphTarget, DecodedPrimitive, DecodedRotationChannel, DecodedSampler,
+    DecodedScaleChannel, DecodedSkin, DecodedTexture, DecodedTranslationChannel, PrimitiveLocation,
 };
 pub use error::{CorpusDiagnosticStage, CorpusError, CorpusResult};
 pub use glb::{inspect_glb, inspect_glb_file, GlbChunk, GlbChunkKind, GlbInspection};

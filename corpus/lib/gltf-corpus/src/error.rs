@@ -28,6 +28,8 @@ pub enum CorpusError {
     InvalidDocument(String),
     #[error("unsupported glTF accessor: {0}")]
     UnsupportedAccessor(String),
+    #[error("unsupported glTF source feature: {0}")]
+    UnsupportedSourceFeature(String),
     #[error("unsupported required glTF extension `{0}`")]
     UnsupportedRequiredExtension(String),
     #[error("accessor data exceeds its buffer or buffer view: {0}")]
@@ -53,9 +55,10 @@ impl CorpusError {
     pub const fn diagnostic_stage(&self) -> CorpusDiagnosticStage {
         match self {
             Self::InvalidGlb(_) => CorpusDiagnosticStage::Container,
-            Self::Json(_) | Self::InvalidDocument(_) | Self::UnsupportedVersion(_) => {
-                CorpusDiagnosticStage::SourceDocument
-            }
+            Self::Json(_)
+            | Self::InvalidDocument(_)
+            | Self::UnsupportedSourceFeature(_)
+            | Self::UnsupportedVersion(_) => CorpusDiagnosticStage::SourceDocument,
             Self::UnsupportedRequiredExtension(_) => CorpusDiagnosticStage::ExtensionNegotiation,
             Self::Read { .. }
             | Self::UnsupportedBufferUri(_)
@@ -88,6 +91,10 @@ mod tests {
             (
                 CorpusError::UnsupportedRequiredExtension(String::new()),
                 CorpusDiagnosticStage::ExtensionNegotiation,
+            ),
+            (
+                CorpusError::UnsupportedSourceFeature(String::new()),
+                CorpusDiagnosticStage::SourceDocument,
             ),
             (
                 CorpusError::MissingBuffer(PathBuf::new()),
