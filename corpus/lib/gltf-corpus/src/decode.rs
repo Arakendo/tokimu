@@ -1944,7 +1944,40 @@ fn read_weights_0(
     buffers: &[Vec<u8>],
     accessor_index: usize,
 ) -> CorpusResult<Vec<[f32; 4]>> {
-    let weights = read_vec4_f32(root, buffers, accessor_index, "WEIGHTS_0")?;
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    let normalized = match accessor.get("normalized") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "WEIGHTS_0 accessor {accessor_index} normalized flag is not Boolean"
+            ))
+        })?,
+    };
+    let weights = match (component_type, accessor_type, normalized) {
+        (COMPONENT_F32, "VEC4", false) => {
+            read_vec4_f32(root, buffers, accessor_index, "WEIGHTS_0")?
+        }
+        (COMPONENT_U8 | COMPONENT_U16, "VEC4", true) => read_normalized_unsigned_arrays::<4>(
+            root,
+            buffers,
+            accessor_index,
+            "WEIGHTS_0",
+            "VEC4",
+            component_type,
+        )?,
+        _ => {
+            return Err(CorpusError::UnsupportedAccessor(format!(
+                "WEIGHTS_0 accessor {accessor_index} must be FLOAT VEC4 without normalization or normalized unsigned-byte/unsigned-short VEC4, got component {component_type} {accessor_type} normalized={normalized}"
+            )));
+        }
+    };
     if weights.iter().any(|weight| {
         weight
             .iter()
@@ -2014,15 +2047,25 @@ fn read_color_0(
         (COMPONENT_F32, "VEC4", false) => {
             read_f32_arrays::<4>(root, buffers, accessor_index, "COLOR_0", "VEC4")?
         }
-        (COMPONENT_U8 | COMPONENT_U16, "VEC3", true) => {
-            normalized_unsigned_colors::<3>(root, buffers, accessor_index, component_type)?
-                .into_iter()
-                .map(|value| [value[0], value[1], value[2], 1.0])
-                .collect()
-        }
-        (COMPONENT_U8 | COMPONENT_U16, "VEC4", true) => {
-            normalized_unsigned_colors::<4>(root, buffers, accessor_index, component_type)?
-        }
+        (COMPONENT_U8 | COMPONENT_U16, "VEC3", true) => read_normalized_unsigned_arrays::<3>(
+            root,
+            buffers,
+            accessor_index,
+            "COLOR_0",
+            "VEC3",
+            component_type,
+        )?
+        .into_iter()
+        .map(|value| [value[0], value[1], value[2], 1.0])
+        .collect(),
+        (COMPONENT_U8 | COMPONENT_U16, "VEC4", true) => read_normalized_unsigned_arrays::<4>(
+            root,
+            buffers,
+            accessor_index,
+            "COLOR_0",
+            "VEC4",
+            component_type,
+        )?,
         _ => {
             return Err(CorpusError::UnsupportedAccessor(format!(
                 "COLOR_0 accessor {accessor_index} must be FLOAT VEC3/VEC4 without normalization or normalized unsigned-byte/unsigned-short VEC3/VEC4, got component {component_type} {accessor_type} normalized={normalized}"
@@ -2045,13 +2088,14 @@ fn read_color_0(
         .collect()
 }
 
-fn normalized_unsigned_colors<const N: usize>(
+fn read_normalized_unsigned_arrays<const N: usize>(
     root: &Value,
     buffers: &[Vec<u8>],
     accessor_index: usize,
+    semantic: &str,
+    accessor_type: &str,
     component_type: u32,
 ) -> CorpusResult<Vec<[f32; N]>> {
-    let accessor_type = if N == 3 { "VEC3" } else { "VEC4" };
     let denominator = match component_type {
         COMPONENT_U8 => f32::from(u8::MAX),
         COMPONENT_U16 => f32::from(u16::MAX),
@@ -2061,7 +2105,7 @@ fn normalized_unsigned_colors<const N: usize>(
         root,
         buffers,
         accessor_index,
-        "COLOR_0",
+        semantic,
         accessor_type,
         &[component_type],
     )
@@ -2797,6 +2841,46 @@ mod tests {
         let error =
             read_weights_0(&root, &[bytes], 0).expect_err("non-normalized weights must reject");
         assert!(error.to_string().contains("does not sum to 1"));
+    }
+
+    #[test]
+    fn normalized_unsigned_byte_weights_decode_to_unit_sum() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":4}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5121,"normalized":true,
+                    "count":1,"type":"VEC4"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let weights =
+            read_weights_0(&root, &[vec![64, 64, 64, 63]], 0).expect("normalized WEIGHTS_0");
+        assert_eq!(
+            weights,
+            [[64.0 / 255.0, 64.0 / 255.0, 64.0 / 255.0, 63.0 / 255.0]]
+        );
+        assert!((weights[0].iter().sum::<f32>() - 1.0).abs() <= 1.0e-4);
+    }
+
+    #[test]
+    fn integer_weights_require_explicit_normalization() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":4}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5121,"count":1,"type":"VEC4"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let error = read_weights_0(&root, &[vec![64, 64, 64, 63]], 0)
+            .expect_err("unnormalized integer weights must reject");
+        assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+        assert!(error.to_string().contains("normalized=false"));
     }
 
     #[test]

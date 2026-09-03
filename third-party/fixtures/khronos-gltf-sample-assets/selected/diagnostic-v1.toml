@@ -59,6 +59,14 @@ expected = "decode"
 witness = "decode::tests::normalized_unsigned_byte_color_vec3_uses_opaque_alpha"
 
 [[case]]
+id = "supported-normalized-integer-weights"
+kind = "supported"
+feature = "normalized unsigned integer WEIGHTS_0 accessor"
+stage = "accessor-decode"
+expected = "decode"
+witness = "decode::tests::normalized_unsigned_byte_weights_decode_to_unit_sum"
+
+[[case]]
 id = "differential-box-interleaved"
 kind = "differential"
 feature = "interleaved versus tightly packed accessor decoding"

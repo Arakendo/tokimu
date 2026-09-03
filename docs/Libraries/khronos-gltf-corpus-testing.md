@@ -56,7 +56,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 7 / 7 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 62 / 62 | **100% of current tests** | 42 unit tests, 19 Khronos-selection integration tests, and one resource-budget observation |
+| Focused `gltf-corpus` tests | 64 / 64 | **100% of current tests** | 44 unit tests, 19 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -504,6 +504,9 @@ Deliverables:
       paired JOINTS_0/WEIGHTS_0 streams, skin joint-node references,
       inverse-bind matrices, and node-to-skin identity without admitting
       deformation or a shared skeleton contract.
+- [x] Extend reduced `WEIGHTS_0` storage coverage to normalized unsigned-byte
+      and unsigned-short `VEC4` accessors while preserving finite unit-range
+      and unit-sum validation.
 - [x] Add the first morph-source expansion batch:
       `MorphPrimitivesTest.glb` preserves POSITION deltas independently for
       two primitives and validates their shared mesh-level default weight

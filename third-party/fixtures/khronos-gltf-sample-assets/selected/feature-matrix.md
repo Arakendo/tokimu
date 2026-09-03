@@ -56,6 +56,12 @@ matrices, and the node-to-skin reference. Joint indices are checked against the
 referenced skin. This is importer-owned source evidence only: no deformation,
 pose evaluation, skeleton capability, or renderer contract is claimed.
 
+Reduced accessor evidence extends the same source profile to normalized
+unsigned-byte and unsigned-short `VEC4` `WEIGHTS_0` storage. Integer weights
+without `normalized=true` reject, and decoded vectors retain the existing
+finite unit-interval and unit-sum checks. This changes storage coverage only;
+deformation evaluation remains unclaimed.
+
 `MorphPrimitivesTest/glTF-Binary/MorphPrimitivesTest.glb` adds the third
 expansion model. Its two primitives retain independent 21- and 9-element
 POSITION-delta target streams plus the mesh's single finite default weight.
@@ -113,10 +119,11 @@ linear RGB color, nonnegative intensity, and node reference. Point and spot
 types reject explicitly; illumination, shadows, exposure, and renderer light
 bindings remain outside this importer evidence.
 
-`diagnostic-v1.toml` separately registers eight reduced or test-correlated
+`diagnostic-v1.toml` separately registers nine reduced or test-correlated
 diagnostic witnesses: three malformed-input rejections, one unsupported
 boundary, two supported sparse-storage cases, one normalized-integer color
-case, and one exact differential comparison. Each record is filterable
+case, one normalized-integer weight case, and one exact differential
+comparison. Each record is filterable
 by evidence kind, importer-owned stop stage, and expected outcome. These test
 witnesses are not upstream source variants and do not enter either coverage
 denominator.
