@@ -71,6 +71,8 @@ pub enum FbxError {
     Material { offset: usize, reason: String },
     #[error("invalid FBX animation evidence at byte {offset}: {reason}")]
     Animation { offset: usize, reason: String },
+    #[error("invalid FBX node-attribute evidence at byte {offset}: {reason}")]
+    NodeAttribute { offset: usize, reason: String },
     #[error("invalid FBX skinning evidence at byte {offset}: {reason}")]
     Skinning { offset: usize, reason: String },
     #[error("invalid FBX morph evidence at byte {offset}: {reason}")]

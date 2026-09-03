@@ -746,8 +746,12 @@ Current evidence:
   separator property. That representation is retained separately as text size
   and fingerprint evidence; it is not assumed to be Base64 or decoded.
 - The selected Maya camera/light fixture retains camera and light
-  `NodeAttribute` identities plus their source connections to model nodes. It
-  does not define camera projection, light evaluation, or renderer resources.
+  `NodeAttribute` identities, source connections to model nodes, declared
+  property metadata, and bounded scalar/vector source values. The demonstrated
+  camera evidence includes focal length and near/far plane source values;
+  light evidence includes the raw light-type ordinal and shadow flag
+  representation. It does not define camera projection, light evaluation,
+  shadow behavior, or renderer resources.
 - The evidence deliberately does not assign Tokimu PBR meanings to FBX
   property names or create renderer resources.
 - The corpus-private Resource Space bridge uses only `RelativeFilename` as
@@ -757,6 +761,39 @@ Current evidence:
   resource authority. Successful immutable-byte lookup composes with the
   existing asset loader lifecycle; missing bytes reject before asset allocation
   or renderer state exists.
+
+### Slice 6A: Retain Camera And Light Node-Attribute Source Evidence
+
+Status: complete for the single selected Maya 7700 binary witness. This is a
+source-retention slice, not camera or lighting admission.
+
+Deliverables:
+
+- [x] Resolve selected `Camera` and `Light` node-attribute identities to their
+      connected source models.
+- [x] Preserve `Properties70` names, declared types, semantic labels, flags,
+      scalar/vector values, and source offsets.
+- [x] Emit the evidence through the selection runner's deterministic
+      `node-attributes` stage.
+
+Acceptance criteria:
+
+- [x] Repeated resolution and JSON serialization are deterministic.
+- [x] Non-finite or unsupported property payloads reject at the node-attribute
+      evidence boundary.
+- [x] Source enum ordinals and numeric Boolean representations remain source
+      facts rather than interpreted projection or lighting behavior.
+- [x] No renderer, camera, light-binding, shadow, or scene contract is added.
+
+The witness retains one camera with 14 source properties and one light with
+two source properties. `FocalLength=35`, `NearPlane=0.1`, and
+`FarPlane=10000` are asserted as raw numeric observations. The light's
+`LightType=1` remains an uninterpreted enum ordinal. `CastShadows` declares
+source type `bool` but is encoded as integer `1`; both facts are retained
+without normalization. The generated artifact hash
+`4c102a99055fa107966a129d61d8b03a3b795f1d08dce7cc24042e820321d100`
+was unchanged on regeneration and names the fixture's manifest-pinned source
+SHA-256 without embedding a machine path.
 
 ### Slice 7: Add Animation
 
@@ -952,12 +989,16 @@ cargo run -p fbx-corpus --bin selection_runner -- `
 ```
 
 The runner writes
-`target/fbx-corpus/selection-artifacts/<case>/<stage>.json` only for an
-accepted stage. Manifest case IDs are restricted to ASCII letters, digits,
+`target/fbx-corpus/selection-artifacts/<case>/<stage>.json` for each selected
+stage outcome. Manifest case IDs are restricted to ASCII letters, digits,
 hyphen, and underscore before they may become path components. Each artifact
 uses schema `fbx-selection-stage-artifact-v1`, identifies the producing
-algorithm, and explicitly labels its authority as provider-local structural
-evidence rather than compatibility or engine meaning.
+algorithm and manifest-pinned source SHA-256, and explicitly labels its
+authority as provider-local structural evidence rather than compatibility or
+engine meaning. Accepted stages retain their observation; rejected stages
+retain the exact diagnostic without manufacturing an observation. Before
+decode, the runner verifies the source bytes against the pinned hash and stops
+the run on acquisition drift rather than emitting falsely attributed evidence.
 
 The initial 2026-09-02 observation covered record, source, geometry, transform,
 material, animation, skinning, and morph stages across five selected cases.
@@ -966,6 +1007,12 @@ unchanged after regeneration. No GPU, native window, source-path field, or
 external implementation participated in the run. This establishes repeatable
 structural artifact emission; it does not close the optional `ufbx` adapter or
 visual-evidence deliverables.
+
+A separate complete record-stage run emitted 33 artifacts: 30 accepted source
+record observations and three expected rejection diagnostics. All 33 hashes
+were stable on regeneration. The rejected artifacts cover the unsupported
+legacy binary header and the two intentionally malformed ASCII sources; their
+presence does not turn those cases into accepted importer inputs.
 
 ### Slice 11: Expand And Harden
 
@@ -1041,11 +1088,11 @@ cargo run -p fbx-corpus --bin selection_runner -- `
 ```
 
 The exact filters can be combined or omitted. `--stage` accepts `records`,
-`source`, `geometry`, `transforms`, `materials`, `animation`, `skinning`, or
-`morph`. `--artifact-root` writes accepted stage observations beneath an
-explicit output root; without it the runner remains read-only. The runner does
-not replace focused conformance tests and its totals remain explicitly
-non-compatibility evidence.
+`source`, `geometry`, `transforms`, `materials`, `animation`, `skinning`,
+`morph`, or `node-attributes`. `--artifact-root` writes accepted observations
+or rejected diagnostics beneath an explicit output root; without it the runner
+remains read-only. The runner does not replace focused conformance tests and
+its totals remain explicitly non-compatibility evidence.
 
 ### Slice 12: Architectural Review
 

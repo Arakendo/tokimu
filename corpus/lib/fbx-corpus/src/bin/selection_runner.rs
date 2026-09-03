@@ -5,11 +5,12 @@ use std::{
 };
 
 use fbx_corpus::{
-    decode_ascii_fbx_file, decode_binary_fbx_file, lower_static_geometry, resolve_animations,
-    resolve_materials, resolve_morphs, resolve_skins, resolve_source_scene, resolve_transforms,
-    source_records_json, FbxLimits, FbxRecordDocument,
+    decode_ascii_fbx, decode_binary_fbx, lower_static_geometry, resolve_animations,
+    resolve_materials, resolve_morphs, resolve_node_attributes, resolve_skins,
+    resolve_source_scene, resolve_transforms, source_records_json, FbxLimits, FbxRecordDocument,
 };
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 
 const ARTIFACT_SCHEMA: &str = "fbx-selection-stage-artifact-v1";
 const ARTIFACT_ALGORITHM: &str = "selected-source-stage-observation-v1";
@@ -24,6 +25,7 @@ enum Stage {
     Animation,
     Skinning,
     Morph,
+    NodeAttributes,
 }
 
 impl Stage {
@@ -37,6 +39,7 @@ impl Stage {
             "animation" => Ok(Self::Animation),
             "skinning" => Ok(Self::Skinning),
             "morph" => Ok(Self::Morph),
+            "node-attributes" => Ok(Self::NodeAttributes),
             _ => Err(format!("unsupported stage `{value}`")),
         }
     }
@@ -51,6 +54,7 @@ impl Stage {
             Self::Animation => "animation",
             Self::Skinning => "skinning",
             Self::Morph => "morph",
+            Self::NodeAttributes => "node-attributes",
         }
     }
 }
@@ -70,6 +74,7 @@ struct Filters {
 struct SelectedCase {
     id: String,
     source: String,
+    source_sha256: String,
     exporter: String,
     encoding: String,
     version: u32,
@@ -83,11 +88,15 @@ struct StageArtifact<'a> {
     schema: &'static str,
     algorithm: &'static str,
     case_id: &'a str,
+    source_sha256: &'a str,
     stage: &'static str,
     expected: &'a str,
-    outcome: &'static str,
+    outcome: &'a str,
     authority: &'static str,
-    observation: serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    observation: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    diagnostic: Option<&'a str>,
 }
 
 fn main() -> ExitCode {
@@ -108,7 +117,7 @@ fn run() -> Result<(), String> {
     {
         println!(
             "usage: selection_runner [--case ID] [--exporter NAME] [--version NUMBER] \
-             [--encoding ascii|binary] [--feature NAME] [--stage records|source|geometry|transforms|materials|animation|skinning|morph] \
+             [--encoding ascii|binary] [--feature NAME] [--stage records|source|geometry|transforms|materials|animation|skinning|morph|node-attributes] \
              [--artifact-root PATH]"
         );
         return Ok(());
@@ -134,11 +143,19 @@ fn run() -> Result<(), String> {
     let mut rejected = 0_usize;
     for case in &selected {
         let path = fixture_root.join("upstream").join(&case.source);
+        let source = std::fs::read(&path).map_err(|error| {
+            format!(
+                "failed to read selected source for case {}: {}",
+                case.id,
+                error.kind()
+            )
+        })?;
+        verify_source_hash(case, &source)?;
         let result = match case.encoding.as_str() {
-            "ascii" => decode_ascii_fbx_file(&path, FbxLimits::default())
+            "ascii" => decode_ascii_fbx(&source, FbxLimits::default())
                 .map_err(|error| error.to_string())
                 .and_then(|document| run_document(&document, stage)),
-            "binary" => decode_binary_fbx_file(&path, FbxLimits::default())
+            "binary" => decode_binary_fbx(&source, FbxLimits::default())
                 .map_err(|error| error.to_string())
                 .and_then(|document| run_binary_document(&document, stage)),
             encoding => Err(format!("unsupported manifest encoding `{encoding}`")),
@@ -147,7 +164,8 @@ fn run() -> Result<(), String> {
             Ok(observation) => {
                 accepted += 1;
                 if let Some(root) = &filters.artifact_root {
-                    let artifact_path = write_artifact(root, case, stage, observation)?;
+                    let artifact_path =
+                        write_artifact(root, case, stage, "accepted", Some(observation), None)?;
                     println!("artifact={}", artifact_path.display());
                 }
                 println!(
@@ -159,6 +177,11 @@ fn run() -> Result<(), String> {
             }
             Err(error) => {
                 rejected += 1;
+                if let Some(root) = &filters.artifact_root {
+                    let artifact_path =
+                        write_artifact(root, case, stage, "rejected", None, Some(&error))?;
+                    println!("artifact={}", artifact_path.display());
+                }
                 println!(
                     "case={} stage={} outcome=rejected expected={} diagnostic={error}",
                     case.id,
@@ -207,6 +230,9 @@ fn run_document(
                 .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
                 .map_err(|error| error.to_string())
         }
+        Stage::NodeAttributes => resolve_node_attributes(document, &scene)
+            .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
+            .map_err(|error| error.to_string()),
         Stage::Morph => Err("morph evidence currently accepts binary documents only".to_owned()),
     }
 }
@@ -229,9 +255,12 @@ fn write_artifact(
     root: &Path,
     case: &SelectedCase,
     stage: Stage,
-    observation: serde_json::Value,
+    outcome: &str,
+    observation: Option<serde_json::Value>,
+    diagnostic: Option<&str>,
 ) -> Result<PathBuf, String> {
     validate_case_id(&case.id)?;
+    validate_sha256(&case.source_sha256)?;
     let directory = root.join(&case.id);
     std::fs::create_dir_all(&directory)
         .map_err(|error| format!("{}: {error}", directory.display()))?;
@@ -240,11 +269,13 @@ fn write_artifact(
         schema: ARTIFACT_SCHEMA,
         algorithm: ARTIFACT_ALGORITHM,
         case_id: &case.id,
+        source_sha256: &case.source_sha256,
         stage: stage.label(),
         expected: &case.expected,
-        outcome: "accepted",
+        outcome,
         authority: "provider-local-structural-evidence-not-compatibility-or-engine-contract",
         observation,
+        diagnostic,
     };
     let mut bytes = serde_json::to_vec_pretty(&artifact).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
@@ -259,6 +290,29 @@ fn validate_case_id(case_id: &str) -> Result<(), String> {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
     {
         return Err(format!("unsafe manifest case ID `{case_id}`"));
+    }
+    Ok(())
+}
+
+fn validate_sha256(value: &str) -> Result<(), String> {
+    if value.len() != 64
+        || !value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err(format!("invalid manifest source SHA-256 `{value}`"));
+    }
+    Ok(())
+}
+
+fn verify_source_hash(case: &SelectedCase, source: &[u8]) -> Result<(), String> {
+    validate_sha256(&case.source_sha256)?;
+    let actual = format!("{:x}", Sha256::digest(source));
+    if actual != case.source_sha256 {
+        return Err(format!(
+            "selected source hash mismatch for case {}: expected {}; actual {actual}",
+            case.id, case.source_sha256
+        ));
     }
     Ok(())
 }
@@ -315,6 +369,7 @@ fn parse_cases(manifest: &str) -> Result<Vec<SelectedCase>, String> {
             Ok(SelectedCase {
                 id: required_quoted(block, "id")?,
                 source: required_quoted(block, "source")?,
+                source_sha256: required_quoted(block, "source_sha256")?,
                 exporter: required_quoted(block, "exporter")?,
                 encoding: required_quoted(block, "encoding")?,
                 version: required_value(block, "fbx_version")?
@@ -367,6 +422,7 @@ mod tests {
 [[case]]
 id = "camera"
 source = "data/camera.fbx"
+source_sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 exporter = "maya"
 encoding = "binary"
 fbx_version = 7700
@@ -410,6 +466,32 @@ expected = "valid-source"
         assert!(validate_case_id("maya-cube-7500-binary").is_ok());
         assert!(validate_case_id("../outside").is_err());
         assert!(validate_case_id("").is_err());
+        assert!(validate_sha256(
+            "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        )
+        .is_ok());
+        assert!(validate_sha256("ABCDEF").is_err());
+    }
+
+    #[test]
+    fn verifies_selected_source_bytes_against_manifest_identity() {
+        let bytes = b"pinned FBX source";
+        let case = SelectedCase {
+            id: "source".to_owned(),
+            source: "data/source.fbx".to_owned(),
+            source_sha256: format!("{:x}", Sha256::digest(bytes)),
+            exporter: "synthetic".to_owned(),
+            encoding: "ascii".to_owned(),
+            version: 7500,
+            capabilities: Vec::new(),
+            expected: "valid-source".to_owned(),
+        };
+        assert!(verify_source_hash(&case, bytes).is_ok());
+
+        let mut mismatched = case;
+        mismatched.source_sha256 =
+            "0000000000000000000000000000000000000000000000000000000000000000".to_owned();
+        assert!(verify_source_hash(&mismatched, bytes).is_err());
     }
 
     #[test]
@@ -421,6 +503,8 @@ expected = "valid-source"
         let case = SelectedCase {
             id: "maya-cube-7500-binary".to_owned(),
             source: "data/maya_cube_7500_binary.fbx".to_owned(),
+            source_sha256: "d80844d7978fd3dc49d779e098fd2ea8a1524ad125c88939edba70ca3eb9d13c"
+                .to_owned(),
             exporter: "maya".to_owned(),
             encoding: "binary".to_owned(),
             version: 7500,
@@ -431,7 +515,9 @@ expected = "valid-source"
             &root,
             &case,
             Stage::Geometry,
-            serde_json::json!({ "meshCount": 1 }),
+            "accepted",
+            Some(serde_json::json!({ "meshCount": 1 })),
+            None,
         )
         .unwrap();
         let artifact: serde_json::Value =
@@ -440,9 +526,51 @@ expected = "valid-source"
         assert_eq!(artifact["schema"], ARTIFACT_SCHEMA);
         assert_eq!(artifact["algorithm"], ARTIFACT_ALGORITHM);
         assert_eq!(artifact["caseId"], case.id);
+        assert_eq!(artifact["sourceSha256"], case.source_sha256);
         assert_eq!(artifact["stage"], "geometry");
         assert_eq!(artifact["outcome"], "accepted");
         assert_eq!(artifact["observation"]["meshCount"], 1);
+
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(root.join(&case.id)).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn writes_a_rejected_stage_artifact_without_an_observation() {
+        let root = std::env::temp_dir().join(format!(
+            "tokimu-fbx-selection-runner-rejected-{}",
+            std::process::id()
+        ));
+        let case = SelectedCase {
+            id: "unsupported-legacy-binary".to_owned(),
+            source: "data/legacy.fbx".to_owned(),
+            source_sha256: "d2d089b574c5dea247a9e6bb3709659dd56d392335c0d3060422722ec4aa444b"
+                .to_owned(),
+            exporter: "3ds-max".to_owned(),
+            encoding: "binary".to_owned(),
+            version: 5800,
+            capabilities: vec!["legacy-version".to_owned()],
+            expected: "unsupported-source".to_owned(),
+        };
+        let path = write_artifact(
+            &root,
+            &case,
+            Stage::Records,
+            "rejected",
+            None,
+            Some("unsupported binary FBX version 3000"),
+        )
+        .unwrap();
+        let artifact: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+
+        assert_eq!(artifact["outcome"], "rejected");
+        assert_eq!(
+            artifact["diagnostic"],
+            "unsupported binary FBX version 3000"
+        );
+        assert!(artifact.get("observation").is_none());
 
         std::fs::remove_file(path).unwrap();
         std::fs::remove_dir(root.join(&case.id)).unwrap();

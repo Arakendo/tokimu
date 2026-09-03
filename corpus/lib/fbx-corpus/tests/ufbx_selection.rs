@@ -6,10 +6,11 @@ use std::{
 use fbx_corpus::{
     animation_json, compare_static_observations, compare_transforms_in_gltf_space,
     decode_ascii_fbx_file, decode_binary_fbx_file, lower_static_geometry, morph_json,
-    resolve_animations, resolve_material_slots, resolve_materials, resolve_morphs,
-    resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms, skeleton_json,
-    skinning_json, source_records_json, FbxError, FbxLimits, FbxProperty, FbxRecord,
-    FbxRecordDocument, GLTF_TRANSFORM_COMPARISON_PROFILE, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
+    node_attributes_json, resolve_animations, resolve_material_slots, resolve_materials,
+    resolve_morphs, resolve_node_attributes, resolve_skeletons, resolve_skins,
+    resolve_source_scene, resolve_transforms, skeleton_json, skinning_json, source_records_json,
+    FbxError, FbxLimits, FbxNodeAttributeValue, FbxProperty, FbxRecord, FbxRecordDocument,
+    GLTF_TRANSFORM_COMPARISON_PROFILE, STATIC_OBSERVATION_COMPARISON_ALGORITHM,
     STATIC_OBSERVATION_COMPARISON_SCHEMA,
 };
 
@@ -861,6 +862,72 @@ fn preserves_selected_maya_camera_and_light_source_connections_without_evaluatio
                 })
         })
     }));
+
+    let first_attributes = resolve_node_attributes(&document, &first).unwrap();
+    let second_attributes = resolve_node_attributes(&document, &second).unwrap();
+    assert_eq!(first_attributes, second_attributes);
+    assert_eq!(
+        node_attributes_json(&first_attributes).unwrap(),
+        node_attributes_json(&second_attributes).unwrap()
+    );
+    assert_eq!(first_attributes.attributes.len(), 2);
+
+    let camera = first_attributes
+        .attributes
+        .iter()
+        .find(|attribute| attribute.class == "Camera")
+        .unwrap();
+    assert_eq!(camera.model_ids.len(), 1);
+    assert_eq!(
+        camera
+            .properties
+            .iter()
+            .find(|property| property.name == "FocalLength")
+            .unwrap()
+            .values,
+        vec![FbxNodeAttributeValue::Number(35.0)]
+    );
+    assert_eq!(
+        camera
+            .properties
+            .iter()
+            .find(|property| property.name == "NearPlane")
+            .unwrap()
+            .values,
+        vec![FbxNodeAttributeValue::Number(0.1)]
+    );
+    assert_eq!(
+        camera
+            .properties
+            .iter()
+            .find(|property| property.name == "FarPlane")
+            .unwrap()
+            .values,
+        vec![FbxNodeAttributeValue::Number(10_000.0)]
+    );
+
+    let light = first_attributes
+        .attributes
+        .iter()
+        .find(|attribute| attribute.class == "Light")
+        .unwrap();
+    assert_eq!(light.model_ids.len(), 1);
+    assert_eq!(
+        light
+            .properties
+            .iter()
+            .find(|property| property.name == "LightType")
+            .unwrap()
+            .values,
+        vec![FbxNodeAttributeValue::Integer(1)]
+    );
+    let cast_shadows = light
+        .properties
+        .iter()
+        .find(|property| property.name == "CastShadows")
+        .unwrap();
+    assert_eq!(cast_shadows.value_type, "bool");
+    assert_eq!(cast_shadows.values, vec![FbxNodeAttributeValue::Integer(1)]);
 }
 
 #[test]

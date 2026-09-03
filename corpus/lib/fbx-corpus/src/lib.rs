@@ -11,6 +11,7 @@ mod error;
 mod geometry;
 mod material;
 mod morph;
+mod node_attribute;
 mod skeleton;
 mod skinning;
 mod source;
@@ -44,6 +45,10 @@ pub use material::{
 pub use morph::{
     morph_json, resolve_morphs, FbxBlendShape, FbxBlendShapeChannel, FbxMorphEvidence,
     FbxMorphTarget,
+};
+pub use node_attribute::{
+    node_attributes_json, resolve_node_attributes, FbxNodeAttributeEvidence,
+    FbxNodeAttributeProperty, FbxNodeAttributeValue, FbxSourceNodeAttribute,
 };
 pub use skeleton::{resolve_skeletons, skeleton_json, FbxSkeletonEvidence, FbxSkeletonJoint};
 pub use skinning::{

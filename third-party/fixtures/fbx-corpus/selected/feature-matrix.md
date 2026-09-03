@@ -13,7 +13,7 @@ currently implements or passes the capability.
 | UV mapping and reference modes | 2 | Binary source layer preserved; legacy ASCII UV arrays decode structurally while name-based Connect graph interpretation remains deferred |
 | Shared geometry instances | 1 | Fixture available |
 | Y-up and Z-up source axes | 2 | Distinct source axes and finite unit metadata preserved |
-| Camera and light source graph | 1 | Camera/light node-attribute identities and source connections preserved without projection, illumination, or renderer claims |
+| Camera and light source graph | 1 | Camera/light node-attribute identities, model connections, declared property metadata, and bounded scalar/vector source values preserved without projection, illumination, shadow, or renderer claims |
 | Material interpretation and texture references | 2 | ASCII/binary source property, texture path, and binding counts agree; no Tokimu material semantics admitted |
 | Multi-material polygon slots | 1 | Seven source material bindings and nontrivial polygon-slot first-use order preserved |
 | Layered texture source graph | 1 | Shading label, multi-layer flag, layered-texture identity, and connections preserved without blend evaluation |

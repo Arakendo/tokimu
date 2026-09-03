@@ -15,6 +15,7 @@ binary FBX bytes
     -> objects, connections, and hierarchy
     -> static geometry, source transforms, and material bindings
     -> animation stacks, layers, curves, and keys
+    -> selected camera/light node-attribute properties without evaluation
     -> skin clusters, `LimbNode` skeleton, and static blend-shape source evidence
     -> deterministic structural artifacts
 ```
@@ -42,10 +43,13 @@ manifest. Exact filters select case, exporter, version, encoding, and feature;
 the requested stage identifies the first interpretation boundary to execute.
 Accepted/rejected totals are stage observations, not compatibility scores.
 An explicit `--artifact-root` additionally writes one deterministic,
-case-scoped JSON envelope for each accepted stage. The envelope records its
-schema, algorithm, case, expected outcome, and provider-local authority without
-embedding a source path. Generated artifacts belong under `target/`; they are
-review evidence, not checked-in importer truth or a Tokimu model contract.
+case-scoped JSON envelope for each selected stage outcome. The envelope records
+its schema, algorithm, case, manifest-pinned source hash, expected outcome, and
+provider-local authority without embedding a source path. Accepted stages
+carry observations; rejected stages carry their exact diagnostic. The runner
+verifies the selected bytes against the manifest hash before interpreting them.
+Generated artifacts belong under `target/`; they are review evidence, not
+checked-in importer truth or a Tokimu model contract.
 
 ## Ownership
 
