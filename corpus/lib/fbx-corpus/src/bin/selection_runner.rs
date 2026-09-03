@@ -6,8 +6,9 @@ use std::{
 
 use fbx_corpus::{
     decode_ascii_fbx, decode_binary_fbx, lower_static_geometry, resolve_animations,
-    resolve_materials, resolve_morphs, resolve_node_attributes, resolve_skins,
-    resolve_source_scene, resolve_transforms, source_records_json, FbxLimits, FbxRecordDocument,
+    resolve_material_slots, resolve_materials, resolve_morphs, resolve_node_attributes,
+    resolve_skeletons, resolve_skins, resolve_source_scene, resolve_transforms,
+    source_records_json, FbxLimits, FbxRecordDocument,
 };
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -22,8 +23,10 @@ enum Stage {
     Geometry,
     Transforms,
     Materials,
+    MaterialSlots,
     Animation,
     Skinning,
+    Skeleton,
     Morph,
     NodeAttributes,
 }
@@ -36,8 +39,10 @@ impl Stage {
             "geometry" => Ok(Self::Geometry),
             "transforms" => Ok(Self::Transforms),
             "materials" => Ok(Self::Materials),
+            "material-slots" => Ok(Self::MaterialSlots),
             "animation" => Ok(Self::Animation),
             "skinning" => Ok(Self::Skinning),
+            "skeleton" => Ok(Self::Skeleton),
             "morph" => Ok(Self::Morph),
             "node-attributes" => Ok(Self::NodeAttributes),
             _ => Err(format!("unsupported stage `{value}`")),
@@ -51,8 +56,10 @@ impl Stage {
             Self::Geometry => "geometry",
             Self::Transforms => "transforms",
             Self::Materials => "materials",
+            Self::MaterialSlots => "material-slots",
             Self::Animation => "animation",
             Self::Skinning => "skinning",
+            Self::Skeleton => "skeleton",
             Self::Morph => "morph",
             Self::NodeAttributes => "node-attributes",
         }
@@ -117,7 +124,7 @@ fn run() -> Result<(), String> {
     {
         println!(
             "usage: selection_runner [--case ID] [--exporter NAME] [--version NUMBER] \
-             [--encoding ascii|binary] [--feature NAME] [--stage records|source|geometry|transforms|materials|animation|skinning|morph|node-attributes] \
+             [--encoding ascii|binary] [--feature NAME] [--stage records|source|geometry|transforms|materials|material-slots|animation|skinning|skeleton|morph|node-attributes] \
              [--artifact-root PATH]"
         );
         return Ok(());
@@ -220,6 +227,13 @@ fn run_document(
         Stage::Materials => resolve_materials(document, &scene)
             .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
             .map_err(|error| error.to_string()),
+        Stage::MaterialSlots => {
+            let geometry =
+                lower_static_geometry(document, &scene).map_err(|error| error.to_string())?;
+            resolve_material_slots(&scene, &geometry)
+                .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
+                .map_err(|error| error.to_string())
+        }
         Stage::Animation => resolve_animations(document, &scene)
             .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
             .map_err(|error| error.to_string()),
@@ -227,6 +241,15 @@ fn run_document(
             let geometry =
                 lower_static_geometry(document, &scene).map_err(|error| error.to_string())?;
             resolve_skins(document, &scene, &geometry)
+                .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
+                .map_err(|error| error.to_string())
+        }
+        Stage::Skeleton => {
+            let geometry =
+                lower_static_geometry(document, &scene).map_err(|error| error.to_string())?;
+            let skins =
+                resolve_skins(document, &scene, &geometry).map_err(|error| error.to_string())?;
+            resolve_skeletons(&scene, &skins)
                 .and_then(|evidence| Ok(serde_json::to_value(evidence)?))
                 .map_err(|error| error.to_string())
         }
@@ -471,6 +494,9 @@ expected = "valid-source"
         )
         .is_ok());
         assert!(validate_sha256("ABCDEF").is_err());
+        assert_eq!(Stage::parse("material-slots"), Ok(Stage::MaterialSlots));
+        assert_eq!(Stage::parse("skeleton"), Ok(Stage::Skeleton));
+        assert_eq!(Stage::parse("node-attributes"), Ok(Stage::NodeAttributes));
     }
 
     #[test]

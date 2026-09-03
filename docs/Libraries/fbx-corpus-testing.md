@@ -658,7 +658,7 @@ Deliverables:
       corpus-private glTF comparison profile.
 - [x] Add pivot, pre/post rotation, and geometric-transform cases
       incrementally.
-- [ ] Compare a shared hierarchy case with glTF canonical evidence.
+- [x] Compare a shared hierarchy case with glTF corpus evidence.
 
 Acceptance criteria:
 
@@ -666,10 +666,10 @@ Acceptance criteria:
       Maya 7500 cube.
 - [x] Axis and unit conversion is explicit and testable for the selected
       comparison profile.
-- [ ] Source transform details do not leak into renderer contracts.
+- [x] Source transform details do not leak into renderer contracts.
 - [x] Unsupported transform semantics stop before producing misleading world
       transforms.
-- [ ] Equivalent FBX and glTF cases can be compared without format-native
+- [x] Equivalent FBX and glTF cases can be compared without format-native
       fields.
 
 Evidence: selected Blender Y-up and Z-up binary fixtures preserve distinct,
@@ -685,6 +685,16 @@ accepts default pivot, pre/post-rotation, offset, and geometric-transform
 properties but rejects the selected non-default `GeometricTranslation` and
 `PreRotation` witnesses with transform-stage diagnostics. Their decoded source
 scenes remain available, so unsupported evaluation does not erase source truth.
+
+The Asset Workbench's corpus-private cube comparison independently observes
+finite indexed triangles, hierarchy, and local/world transforms from selected
+glTF and FBX sources without constructing a shared record. It retains identity,
+vertex-domain, polygon, attribute, coordinate, and precision differences as
+unresolved. The five-case GLB/FBX pressure suite passed again on 2026-09-02.
+`cargo tree -p tokimu-render` contains no `fbx-corpus` dependency, confirming
+that FBX transform records and evaluators have not entered the renderer
+contract. This closes evidence-accounting items only; AR-0011 still blocks a
+shared canonical model vocabulary.
 
 ### Slice 6: Add Materials And Textures
 
@@ -893,12 +903,15 @@ Acceptance criteria:
 - [x] One paired ASCII/binary skin profile agrees on influence and hierarchy
       observations without treating source ordering, label spelling, or f32
       storage precision as semantic differences.
-- [ ] FBX deformation objects do not enter renderer contracts.
+- [x] FBX deformation objects do not enter renderer contracts.
 
 Evidence: the selected transformed-skin fixture emits deterministic source
 `LimbNode` joint evidence with only source-parent relationships and the skin
 cluster IDs that reference each joint. It does not evaluate a pose, normalize
-bind transforms, or define a Tokimu skeleton contract.
+bind transforms, or define a Tokimu skeleton contract. The renderer dependency
+tree contains no `fbx-corpus` crate, and the cross-importer deformation test
+compares observations without passing an FBX skin, cluster, or skeleton object
+into renderer code.
 
 ### Slice 9: Add ASCII FBX
 
@@ -1012,7 +1025,10 @@ A separate complete record-stage run emitted 33 artifacts: 30 accepted source
 record observations and three expected rejection diagnostics. All 33 hashes
 were stable on regeneration. The rejected artifacts cover the unsupported
 legacy binary header and the two intentionally malformed ASCII sources; their
-presence does not turn those cases into accepted importer inputs.
+presence does not turn those cases into accepted importer inputs. Subsequent
+focused runs also exercise the existing material-slot and skeleton evidence as
+first-class runner stages: the selected Suzanne witness emits one assignment
+artifact, and the transformed-skin witness emits five retained source joints.
 
 ### Slice 11: Expand And Harden
 
@@ -1088,11 +1104,12 @@ cargo run -p fbx-corpus --bin selection_runner -- `
 ```
 
 The exact filters can be combined or omitted. `--stage` accepts `records`,
-`source`, `geometry`, `transforms`, `materials`, `animation`, `skinning`,
-`morph`, or `node-attributes`. `--artifact-root` writes accepted observations
-or rejected diagnostics beneath an explicit output root; without it the runner
-remains read-only. The runner does not replace focused conformance tests and
-its totals remain explicitly non-compatibility evidence.
+`source`, `geometry`, `transforms`, `materials`, `material-slots`, `animation`,
+`skinning`, `skeleton`, `morph`, or `node-attributes`. `--artifact-root` writes
+accepted observations or rejected diagnostics beneath an explicit output
+root; without it the runner remains read-only. The runner does not replace
+focused conformance tests and its totals remain explicitly non-compatibility
+evidence.
 
 ### Slice 12: Architectural Review
 
