@@ -83,11 +83,15 @@ now covers finite `FLOAT SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` accessors.
 Together the upstream and reduced cases exercise unsigned-byte,
 unsigned-short, and unsigned-int sparse indices over both implicit-zero and
 explicit base storage. Sparse integer attributes and sparse index accessors
-remain unsupported.
+now use the same bounded ordering, range, and replacement-value validation for
+`JOINTS_0` unsigned vectors and primitive-index unsigned scalars. This admits
+storage decoding only; it does not admit deformation execution or a canonical
+indexed-mesh contract.
 
 `diagnostic-v1.toml` separately registers seven reduced or test-correlated
-diagnostic witnesses: three malformed-input rejections, three unsupported
-boundaries, and one exact differential comparison. Each record is filterable
+diagnostic witnesses: three malformed-input rejections, one unsupported
+boundary, two supported sparse-storage cases, and one exact differential
+comparison. Each record is filterable
 by evidence kind, importer-owned stop stage, and expected outcome. These test
 witnesses are not upstream source variants and do not enter either coverage
 denominator.

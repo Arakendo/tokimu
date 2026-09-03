@@ -35,20 +35,20 @@ expected = "reject"
 witness = "decode::tests::rejects_unknown_required_extension_before_document_decode"
 
 [[case]]
-id = "unsupported-sparse-integer-attribute"
-kind = "unsupported"
+id = "supported-sparse-integer-attribute"
+kind = "supported"
 feature = "sparse integer attribute"
 stage = "accessor-decode"
-expected = "reject"
-witness = "decode::tests::sparse_integer_joint_attribute_stops_at_accessor_decode"
+expected = "decode"
+witness = "decode::tests::sparse_integer_joint_attribute_decodes_over_implicit_zero_base"
 
 [[case]]
-id = "unsupported-sparse-index-accessor"
-kind = "unsupported"
+id = "supported-sparse-index-accessor"
+kind = "supported"
 feature = "sparse primitive index accessor"
 stage = "accessor-decode"
-expected = "reject"
-witness = "decode::tests::sparse_index_accessor_stops_at_accessor_decode"
+expected = "decode"
+witness = "decode::tests::sparse_index_accessor_decodes_over_explicit_base"
 
 [[case]]
 id = "differential-box-interleaved"

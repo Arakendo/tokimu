@@ -1447,26 +1447,8 @@ fn apply_sparse_f32_array_overrides<const N: usize>(
 ) -> CorpusResult<()> {
     let count = values.len();
     let sparse_count = usize_value(sparse, "count")?;
-    if sparse_count == 0 || sparse_count > count {
-        return Err(invalid(format!(
-            "sparse accessor {accessor_index} count {sparse_count} must be between 1 and base count {count}"
-        )));
-    }
-    let sparse_indices = read_sparse_indices(root, buffers, accessor_index, sparse, sparse_count)?;
-    if sparse_indices.windows(2).any(|pair| pair[1] <= pair[0]) {
-        return Err(invalid(format!(
-            "sparse accessor {accessor_index} indices are not strictly increasing"
-        )));
-    }
-    if let Some(index) = sparse_indices
-        .iter()
-        .copied()
-        .find(|index| *index as usize >= count)
-    {
-        return Err(invalid(format!(
-            "sparse accessor {accessor_index} index {index} exceeds base count {count}"
-        )));
-    }
+    let sparse_indices =
+        validated_sparse_indices(root, buffers, accessor_index, sparse, sparse_count, count)?;
 
     let sparse_values = sparse
         .get("values")
@@ -1487,6 +1469,37 @@ fn apply_sparse_f32_array_overrides<const N: usize>(
         values[index as usize] = replacement;
     }
     Ok(())
+}
+
+fn validated_sparse_indices(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    sparse: &Value,
+    sparse_count: usize,
+    base_count: usize,
+) -> CorpusResult<Vec<u32>> {
+    if sparse_count == 0 || sparse_count > base_count {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} count {sparse_count} must be between 1 and base count {base_count}"
+        )));
+    }
+    let sparse_indices = read_sparse_indices(root, buffers, accessor_index, sparse, sparse_count)?;
+    if sparse_indices.windows(2).any(|pair| pair[1] <= pair[0]) {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} indices are not strictly increasing"
+        )));
+    }
+    if let Some(index) = sparse_indices
+        .iter()
+        .copied()
+        .find(|index| *index as usize >= base_count)
+    {
+        return Err(invalid(format!(
+            "sparse accessor {accessor_index} index {index} exceeds base count {base_count}"
+        )));
+    }
+    Ok(sparse_indices)
 }
 
 fn read_sparse_indices(
@@ -1631,36 +1644,20 @@ fn read_joints_0(
     buffers: &[Vec<u8>],
     accessor_index: usize,
 ) -> CorpusResult<Vec<[u16; 4]>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if !matches!(view.component_type, COMPONENT_U8 | COMPONENT_U16) || view.accessor_type != "VEC4"
-    {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "JOINTS_0 accessor {accessor_index} must be UNSIGNED_BYTE or UNSIGNED_SHORT VEC4, got component {} {}",
-            view.component_type, view.accessor_type
-        )));
-    }
-    let component_size = component_size(view.component_type)?;
-    let values = view
-        .elements(component_size * 4)?
-        .map(|element| {
-            let element = element?;
-            let mut joints = [0_u16; 4];
-            for (component_index, joint) in joints.iter_mut().enumerate() {
-                let offset = component_index * component_size;
-                *joint = if component_size == 1 {
-                    u16::from(element[offset])
-                } else {
-                    u16::from_le_bytes(
-                        element[offset..offset + 2]
-                            .try_into()
-                            .expect("component size is checked"),
-                    )
-                };
-            }
-            Ok(joints)
-        })
-        .collect();
-    values
+    read_unsigned_arrays::<4>(
+        root,
+        buffers,
+        accessor_index,
+        "JOINTS_0",
+        "VEC4",
+        &[COMPONENT_U8, COMPONENT_U16],
+    )
+    .map(|values| {
+        values
+            .into_iter()
+            .map(|value| value.map(|component| component as u16))
+            .collect()
+    })
 }
 
 fn read_weights_0(
@@ -1769,40 +1766,108 @@ fn read_indices(
     buffers: &[Vec<u8>],
     accessor_index: usize,
 ) -> CorpusResult<Vec<u32>> {
-    let view = AccessorView::new(root, buffers, accessor_index)?;
-    if view.accessor_type != "SCALAR" {
+    read_unsigned_arrays::<1>(
+        root,
+        buffers,
+        accessor_index,
+        "index",
+        "SCALAR",
+        &[COMPONENT_U8, COMPONENT_U16, COMPONENT_U32],
+    )
+    .map(|values| values.into_iter().map(|value| value[0]).collect())
+}
+
+fn read_unsigned_arrays<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    semantic: &str,
+    expected_type: &str,
+    allowed_components: &[u32],
+) -> CorpusResult<Vec<[u32; N]>> {
+    let accessor = array(root, "accessors")?
+        .get(accessor_index)
+        .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
+    let component_type = u32_value(accessor, "componentType")?;
+    let accessor_type = accessor
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
+    if !allowed_components.contains(&component_type) || accessor_type != expected_type {
         return Err(CorpusError::UnsupportedAccessor(format!(
-            "index accessor {accessor_index} must be SCALAR, got {}",
-            view.accessor_type
+            "{semantic} accessor {accessor_index} must use an admitted unsigned component and {expected_type}, got component {component_type} {accessor_type}"
         )));
     }
-    let component_size = match view.component_type {
-        COMPONENT_U8 => 1,
-        COMPONENT_U16 => 2,
-        COMPONENT_U32 => 4,
-        component => {
-            return Err(CorpusError::UnsupportedAccessor(format!(
-                "index accessor {accessor_index} uses component type {component}"
-            )));
-        }
+
+    let count = usize_value(accessor, "count")?;
+    let component_size = component_size(component_type)?;
+    let mut values = if accessor.get("bufferView").is_some() {
+        let view = AccessorView::new_allowing_sparse(root, buffers, accessor_index)?;
+        let decoded = view
+            .elements(N * component_size)?
+            .map(|element| decode_unsigned_array(element?, component_size))
+            .collect::<CorpusResult<Vec<_>>>()?;
+        decoded
+    } else if accessor.get("sparse").is_some() {
+        vec![[0; N]; count]
+    } else {
+        return Err(invalid(format!(
+            "accessor {accessor_index} has neither bufferView nor sparse values"
+        )));
     };
-    let values = view
-        .elements(component_size)?
-        .map(|element| {
-            let element = element?;
-            match component_size {
-                1 => Ok(u32::from(element[0])),
-                2 => Ok(u32::from(u16::from_le_bytes(
-                    element[..2].try_into().expect("element size is checked"),
-                ))),
-                4 => Ok(u32::from_le_bytes(
-                    element[..4].try_into().expect("element size is checked"),
-                )),
-                _ => unreachable!("component size is constrained above"),
+
+    if let Some(sparse) = accessor.get("sparse") {
+        let sparse_count = usize_value(sparse, "count")?;
+        let sparse_indices =
+            validated_sparse_indices(root, buffers, accessor_index, sparse, sparse_count, count)?;
+        let sparse_values = sparse
+            .get("values")
+            .ok_or_else(|| invalid(format!("sparse accessor {accessor_index} has no values")))?;
+        let replacements = tightly_packed_elements(
+            root,
+            buffers,
+            sparse_values,
+            sparse_count,
+            N * component_size,
+            &format!("sparse accessor {accessor_index} values"),
+        )?
+        .into_iter()
+        .map(|element| decode_unsigned_array(element, component_size))
+        .collect::<CorpusResult<Vec<_>>>()?;
+        for (index, replacement) in sparse_indices.into_iter().zip(replacements) {
+            values[index as usize] = replacement;
+        }
+    }
+    Ok(values)
+}
+
+fn decode_unsigned_array<const N: usize>(
+    element: &[u8],
+    component_size: usize,
+) -> CorpusResult<[u32; N]> {
+    let mut value = [0; N];
+    for (component_index, component) in value.iter_mut().enumerate() {
+        let offset = component_index * component_size;
+        *component = match component_size {
+            1 => u32::from(element[offset]),
+            2 => u32::from(u16::from_le_bytes(
+                element[offset..offset + 2]
+                    .try_into()
+                    .expect("component size is checked"),
+            )),
+            4 => u32::from_le_bytes(
+                element[offset..offset + 4]
+                    .try_into()
+                    .expect("component size is checked"),
+            ),
+            _ => {
+                return Err(CorpusError::UnsupportedAccessor(format!(
+                    "unsigned accessor component width {component_size} is unsupported"
+                )));
             }
-        })
-        .collect();
-    values
+        };
+    }
+    Ok(value)
 }
 
 struct AccessorView<'a> {
@@ -1811,37 +1876,17 @@ struct AccessorView<'a> {
     count: usize,
     stride: usize,
     view_end: usize,
-    component_type: u32,
-    accessor_type: &'a str,
 }
 
 impl<'a> AccessorView<'a> {
-    fn new(root: &'a Value, buffers: &'a [Vec<u8>], accessor_index: usize) -> CorpusResult<Self> {
-        Self::new_internal(root, buffers, accessor_index, false)
-    }
-
     fn new_allowing_sparse(
         root: &'a Value,
         buffers: &'a [Vec<u8>],
         accessor_index: usize,
     ) -> CorpusResult<Self> {
-        Self::new_internal(root, buffers, accessor_index, true)
-    }
-
-    fn new_internal(
-        root: &'a Value,
-        buffers: &'a [Vec<u8>],
-        accessor_index: usize,
-        allow_sparse: bool,
-    ) -> CorpusResult<Self> {
         let accessor = array(root, "accessors")?
             .get(accessor_index)
             .ok_or_else(|| invalid(format!("missing accessor {accessor_index}")))?;
-        if !allow_sparse && accessor.get("sparse").is_some() {
-            return Err(CorpusError::UnsupportedAccessor(format!(
-                "accessor {accessor_index} is sparse"
-            )));
-        }
         let view_index = usize_value(accessor, "bufferView")?;
         let view = array(root, "bufferViews")?
             .get(view_index)
@@ -1897,10 +1942,6 @@ impl<'a> AccessorView<'a> {
             count: usize_value(accessor, "count")?,
             stride,
             view_end,
-            component_type,
-            accessor_type: accessor["type"]
-                .as_str()
-                .expect("accessor type is checked above"),
         })
     }
 
@@ -2596,36 +2637,33 @@ mod tests {
     }
 
     #[test]
-    fn sparse_integer_joint_attribute_stops_at_accessor_decode() {
+    fn sparse_integer_joint_attribute_decodes_over_implicit_zero_base() {
         let root = serde_json::json!({
             "accessors": [{
-                "bufferView": 0,
                 "componentType": COMPONENT_U8,
-                "count": 1,
+                "count": 3,
                 "type": "VEC4",
                 "sparse": {
                     "count": 1,
-                    "indices": { "bufferView": 1, "componentType": COMPONENT_U8 },
-                    "values": { "bufferView": 2 }
+                    "indices": { "bufferView": 0, "componentType": COMPONENT_U8 },
+                    "values": { "bufferView": 1 }
                 }
             }],
             "bufferViews": [
-                { "buffer": 0, "byteLength": 4 },
-                { "buffer": 0, "byteOffset": 4, "byteLength": 1 },
-                { "buffer": 0, "byteOffset": 5, "byteLength": 4 }
+                { "buffer": 0, "byteLength": 1 },
+                { "buffer": 0, "byteOffset": 1, "byteLength": 4 }
             ]
         });
-        let buffers = vec![vec![0_u8; 9]];
+        let buffers = vec![vec![1, 4, 3, 2, 1]];
 
-        let error = read_joints_0(&root, &buffers, 0)
-            .expect_err("sparse integer attributes remain outside the bounded profile");
-        assert!(
-            matches!(error, CorpusError::UnsupportedAccessor(message) if message.contains("accessor 0 is sparse"))
+        assert_eq!(
+            read_joints_0(&root, &buffers, 0).expect("sparse JOINTS_0 decode"),
+            [[0; 4], [4, 3, 2, 1], [0; 4]]
         );
     }
 
     #[test]
-    fn sparse_index_accessor_stops_at_accessor_decode() {
+    fn sparse_index_accessor_decodes_over_explicit_base() {
         let root = serde_json::json!({
             "accessors": [{
                 "bufferView": 0,
@@ -2644,12 +2682,15 @@ mod tests {
                 { "buffer": 0, "byteOffset": 7, "byteLength": 2 }
             ]
         });
-        let buffers = vec![vec![0_u8; 9]];
+        let mut bytes = vec![0_u8; 9];
+        bytes[..6].copy_from_slice(&[0, 0, 1, 0, 2, 0]);
+        bytes[6] = 1;
+        bytes[7..9].copy_from_slice(&5_u16.to_le_bytes());
+        let buffers = vec![bytes];
 
-        let error = read_indices(&root, &buffers, 0)
-            .expect_err("sparse primitive indices remain outside the bounded profile");
-        assert!(
-            matches!(error, CorpusError::UnsupportedAccessor(message) if message.contains("accessor 0 is sparse"))
+        assert_eq!(
+            read_indices(&root, &buffers, 0).expect("sparse index decode"),
+            [0, 5, 2]
         );
     }
 }

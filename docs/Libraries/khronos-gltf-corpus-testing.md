@@ -459,6 +459,9 @@ Deliverables:
       forms: `SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` share one overlay
       implementation; unsigned-byte, unsigned-short, and unsigned-int sparse
       index widths are exercised across implicit-zero and explicit bases.
+- [x] Extend the same bounded sparse overlay rules to `JOINTS_0` unsigned
+      vectors and primitive-index unsigned scalars without admitting
+      deformation execution or canonical indexed-mesh meaning.
 - [x] Add the first selected-extension policy batch: required extensions must
       also appear in `extensionsUsed`, unknown required extensions reject
       before document decoding, unknown optional extensions remain inspectable,
@@ -521,9 +524,10 @@ The following are currently unimplemented or explicitly deferred:
 
 - canonical `.gltf` and `.glb` importer semantics beyond structural corpus
   inspection;
-- sparse integer attributes and sparse index accessors; bounded floating
-  `SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4` reconstruction is admitted only
-  as corpus-owned source evidence;
+- sparse accessor decoding remains corpus-owned source evidence: bounded
+  floating `SCALAR`, `VEC2`, `VEC3`, `VEC4`, and `MAT4`, `JOINTS_0` unsigned
+  vectors, and primitive-index unsigned scalars are admitted without canonical
+  deformation or indexed-mesh meaning;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
 - tangent and normalized-integer color streams in the imported path;
 - canonical scene and node hierarchy import;
@@ -548,9 +552,9 @@ source document, extension negotiation, external buffer acquisition, and
 accessor decode. This is diagnostic classification for this importer study,
 not a shared Tokimu asset-pipeline stage contract. The reduced diagnostic
 manifest registers malformed GLB framing and accessor ranges, unsupported
-required extensions and sparse integer/index accessors, and the exact
-Box/BoxInterleaved differential witness. Reduced cases do not change the
-pinned Khronos variant or logical-model denominators.
+required extensions, supported sparse integer/index storage, and the exact
+Box/BoxInterleaved differential witness. Reduced cases do not change the pinned
+Khronos variant or logical-model denominators.
 
 ## How To Expand The Corpus
 

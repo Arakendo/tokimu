@@ -44,13 +44,13 @@ foreach ($diagnosticCase in $diagnosticCases) {
         throw "Duplicate diagnostic case id: $id"
     }
     $diagnosticIds[$id] = $true
-    if ($kind -notin @("malformed", "unsupported", "differential")) {
+    if ($kind -notin @("malformed", "unsupported", "supported", "differential")) {
         throw "Diagnostic case $id has unknown kind: $kind"
     }
     if ($stage -notin @("container", "source-document", "extension-negotiation", "external-buffer", "accessor-decode")) {
         throw "Diagnostic case $id has unknown stage: $stage"
     }
-    if ($expected -notin @("reject", "equal")) {
+    if ($expected -notin @("reject", "decode", "equal")) {
         throw "Diagnostic case $id has unknown expected result: $expected"
     }
 }
