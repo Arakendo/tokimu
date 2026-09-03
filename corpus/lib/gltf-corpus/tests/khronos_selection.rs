@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use gltf_corpus::{
     decode_glb_file, decode_gltf_file, inspect_glb_file, inspect_gltf_file, AnimationInterpolation,
-    GlbChunkKind,
+    DecodedCameraProjection, GlbChunkKind,
 };
 
 #[test]
@@ -438,6 +438,38 @@ fn vertex_color_test_retains_tangents_and_rgba_source_evidence() {
         .iter()
         .flatten()
         .all(|component| component.is_finite() && (0.0..=1.0).contains(component)));
+}
+
+#[test]
+fn cameras_fixture_retains_projection_parameters_and_node_references() {
+    let root = fixture_root();
+    let path = root.join("upstream/Models/Cameras/glTF-Embedded/Cameras.gltf");
+    let model = decode_gltf_file(path).expect("Cameras should decode");
+
+    assert_eq!(model.cameras.len(), 2);
+    assert_eq!(
+        model.cameras[0].projection,
+        DecodedCameraProjection::Perspective {
+            aspect_ratio: Some(1.0),
+            yfov: 0.7,
+            znear: 0.01,
+            zfar: Some(100.0),
+        }
+    );
+    assert_eq!(
+        model.cameras[1].projection,
+        DecodedCameraProjection::Orthographic {
+            xmag: 1.0,
+            ymag: 1.0,
+            znear: 0.01,
+            zfar: 100.0,
+        }
+    );
+    assert_eq!(model.nodes.len(), 3);
+    assert_eq!(model.nodes[0].camera, None);
+    assert_eq!(model.nodes[1].camera, Some(0));
+    assert_eq!(model.nodes[2].camera, Some(1));
+    assert_eq!(model.scenes[0].roots, [0, 1, 2]);
 }
 
 #[test]

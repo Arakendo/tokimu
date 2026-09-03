@@ -11,6 +11,8 @@ pub struct DecodedNode {
     pub name: Option<String>,
     pub mesh: Option<usize>,
     pub skin: Option<usize>,
+    /// Source camera index. Active-camera selection remains outside the importer.
+    pub camera: Option<usize>,
     pub children: Vec<usize>,
     /// Column-major glTF local transform.
     pub local_transform: TransformMatrix,
@@ -35,6 +37,7 @@ pub(crate) fn decode_scenes(
     root: &Value,
     mesh_count: usize,
     skin_count: usize,
+    camera_count: usize,
 ) -> CorpusResult<(Vec<DecodedNode>, Vec<DecodedScene>)> {
     let nodes = root
         .get("nodes")
@@ -42,7 +45,7 @@ pub(crate) fn decode_scenes(
         .map_or(&[][..], Vec::as_slice)
         .iter()
         .enumerate()
-        .map(|(index, node)| decode_node(node, index, mesh_count, skin_count))
+        .map(|(index, node)| decode_node(node, index, mesh_count, skin_count, camera_count))
         .collect::<CorpusResult<Vec<_>>>()?;
 
     for node in &nodes {
@@ -73,6 +76,7 @@ fn decode_node(
     index: usize,
     mesh_count: usize,
     skin_count: usize,
+    camera_count: usize,
 ) -> CorpusResult<DecodedNode> {
     let mesh = node
         .get("mesh")
@@ -92,6 +96,15 @@ fn decode_node(
             "node {index} references missing skin {skin}"
         )));
     }
+    let camera = node
+        .get("camera")
+        .map(|value| index_value(value, "camera"))
+        .transpose()?;
+    if let Some(camera) = camera.filter(|camera| *camera >= camera_count) {
+        return Err(invalid(format!(
+            "node {index} references missing camera {camera}"
+        )));
+    }
 
     let children =
         node.get("children")
@@ -108,6 +121,7 @@ fn decode_node(
         name: node.get("name").and_then(Value::as_str).map(str::to_owned),
         mesh,
         skin,
+        camera,
         children,
         local_transform: local_transform(node)?,
     })
@@ -300,7 +314,19 @@ mod tests {
             "nodes": [{"children": [1]}, {"children": [0]}],
             "scenes": [{"nodes": [0]}]
         });
-        let error = decode_scenes(&root, 0, 0).expect_err("cycles must be rejected");
+        let error = decode_scenes(&root, 0, 0, 0).expect_err("cycles must be rejected");
         assert!(error.to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn rejects_node_camera_reference_outside_source_inventory() {
+        let root = serde_json::json!({
+            "nodes": [{ "camera": 0 }],
+            "scenes": [{ "nodes": [0] }]
+        });
+
+        let error =
+            decode_scenes(&root, 0, 0, 0).expect_err("missing source camera reference must reject");
+        assert!(error.to_string().contains("references missing camera 0"));
     }
 }

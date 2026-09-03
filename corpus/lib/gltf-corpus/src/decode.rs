@@ -3,6 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -118,6 +119,32 @@ pub struct DecodedSkin {
     pub inverse_bind_matrices: Vec<[f32; 16]>,
 }
 
+/// Importer-owned glTF camera source evidence.
+///
+/// This preserves projection parameters and node references. It does not
+/// select an active camera or admit a shared Tokimu camera artifact.
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub struct DecodedCamera {
+    pub name: Option<String>,
+    pub projection: DecodedCameraProjection,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+pub enum DecodedCameraProjection {
+    Perspective {
+        aspect_ratio: Option<f32>,
+        yfov: f32,
+        znear: f32,
+        zfar: Option<f32>,
+    },
+    Orthographic {
+        xmag: f32,
+        ymag: f32,
+        znear: f32,
+        zfar: f32,
+    },
+}
+
 /// Bounded source material evidence. This is not a Tokimu renderer material.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct DecodedMaterial {
@@ -175,6 +202,7 @@ pub struct DecodedModel {
     pub primitives: Vec<DecodedPrimitive>,
     pub animations: Vec<DecodedAnimation>,
     pub skins: Vec<DecodedSkin>,
+    pub cameras: Vec<DecodedCamera>,
     pub materials: Vec<DecodedMaterial>,
     pub textures: Vec<DecodedTexture>,
     pub samplers: Vec<DecodedSampler>,
@@ -277,7 +305,8 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         .get("skins")
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
-    let (nodes, scenes) = decode_scenes(root, meshes.len(), skin_count)?;
+    let cameras = decode_cameras(root)?;
+    let (nodes, scenes) = decode_scenes(root, meshes.len(), skin_count, cameras.len())?;
     let DecodedTextureMaterialEvidence {
         materials,
         textures,
@@ -546,11 +575,129 @@ fn decode_document(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<DecodedMod
         primitives,
         animations,
         skins,
+        cameras,
         materials,
         textures,
         samplers,
         images,
     })
+}
+
+fn decode_cameras(root: &Value) -> CorpusResult<Vec<DecodedCamera>> {
+    optional_array(root, "cameras")
+        .iter()
+        .enumerate()
+        .map(|(camera_index, camera)| {
+            let camera_type = camera
+                .get("type")
+                .and_then(Value::as_str)
+                .ok_or_else(|| invalid(format!("camera {camera_index} has no type")))?;
+            let projection = match camera_type {
+                "perspective" => {
+                    let perspective = camera.get("perspective").ok_or_else(|| {
+                        invalid(format!("camera {camera_index} has no perspective object"))
+                    })?;
+                    let aspect_ratio = perspective
+                        .get("aspectRatio")
+                        .map(|value| positive_f32(value, "camera perspective aspectRatio"))
+                        .transpose()?;
+                    let yfov = positive_f32(
+                        perspective.get("yfov").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} perspective has no yfov"))
+                        })?,
+                        "camera perspective yfov",
+                    )?;
+                    if yfov >= std::f32::consts::PI {
+                        return Err(invalid(format!(
+                            "camera {camera_index} perspective yfov must be less than pi"
+                        )));
+                    }
+                    let znear = positive_f32(
+                        perspective.get("znear").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} perspective has no znear"))
+                        })?,
+                        "camera perspective znear",
+                    )?;
+                    let zfar = perspective
+                        .get("zfar")
+                        .map(|value| positive_f32(value, "camera perspective zfar"))
+                        .transpose()?;
+                    if zfar.is_some_and(|zfar| zfar <= znear) {
+                        return Err(invalid(format!(
+                            "camera {camera_index} perspective zfar must exceed znear"
+                        )));
+                    }
+                    DecodedCameraProjection::Perspective {
+                        aspect_ratio,
+                        yfov,
+                        znear,
+                        zfar,
+                    }
+                }
+                "orthographic" => {
+                    let orthographic = camera.get("orthographic").ok_or_else(|| {
+                        invalid(format!("camera {camera_index} has no orthographic object"))
+                    })?;
+                    let xmag = positive_f32(
+                        orthographic.get("xmag").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} orthographic has no xmag"))
+                        })?,
+                        "camera orthographic xmag",
+                    )?;
+                    let ymag = positive_f32(
+                        orthographic.get("ymag").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} orthographic has no ymag"))
+                        })?,
+                        "camera orthographic ymag",
+                    )?;
+                    let znear = finite_f32_value(
+                        orthographic.get("znear").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} orthographic has no znear"))
+                        })?,
+                        "camera orthographic znear",
+                    )?;
+                    let zfar = finite_f32_value(
+                        orthographic.get("zfar").ok_or_else(|| {
+                            invalid(format!("camera {camera_index} orthographic has no zfar"))
+                        })?,
+                        "camera orthographic zfar",
+                    )?;
+                    if zfar <= znear {
+                        return Err(invalid(format!(
+                            "camera {camera_index} orthographic zfar must exceed znear"
+                        )));
+                    }
+                    DecodedCameraProjection::Orthographic {
+                        xmag,
+                        ymag,
+                        znear,
+                        zfar,
+                    }
+                }
+                other => {
+                    return Err(invalid(format!(
+                        "camera {camera_index} has unknown type `{other}`"
+                    )));
+                }
+            };
+            Ok(DecodedCamera {
+                name: camera
+                    .get("name")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                projection,
+            })
+        })
+        .collect()
+}
+
+fn positive_f32(value: &Value, label: &str) -> CorpusResult<f32> {
+    let value = finite_f32_value(value, label)?;
+    if value > 0.0 {
+        Ok(value)
+    } else {
+        Err(invalid(format!("{label} must be positive")))
+    }
 }
 
 fn decode_texture_material_evidence(
@@ -1160,7 +1307,12 @@ fn load_gltf_buffers(root: &Value, base_path: &Path) -> CorpusResult<Vec<Vec<u8>
                 .get("uri")
                 .and_then(Value::as_str)
                 .ok_or_else(|| invalid(format!("buffer {index} has no URI outside a GLB")))?;
-            if uri.starts_with("data:") || uri.contains("://") || Path::new(uri).is_absolute() {
+            if uri.starts_with("data:") {
+                let bytes = decode_embedded_buffer_uri(uri)?;
+                validate_buffer_length(buffer, index, Path::new("<gltf-data-uri>"), bytes.len())?;
+                return Ok(bytes);
+            }
+            if uri.contains("://") || Path::new(uri).is_absolute() {
                 return Err(CorpusError::UnsupportedBufferUri(uri.to_owned()));
             }
             let path = base_path.join(uri);
@@ -1169,6 +1321,18 @@ fn load_gltf_buffers(root: &Value, base_path: &Path) -> CorpusResult<Vec<Vec<u8>
             Ok(bytes)
         })
         .collect()
+}
+
+fn decode_embedded_buffer_uri(uri: &str) -> CorpusResult<Vec<u8>> {
+    const PREFIX: &str = "data:application/octet-stream;base64,";
+    let encoded = uri.strip_prefix(PREFIX).ok_or_else(|| {
+        CorpusError::UnsupportedBufferUri(
+            "data URI does not use the admitted application/octet-stream;base64 profile".into(),
+        )
+    })?;
+    STANDARD
+        .decode(encoded)
+        .map_err(|error| invalid(format!("embedded buffer has invalid base64: {error}")))
 }
 
 fn validate_supplied_gltf_buffers(root: &Value, buffers: &[Vec<u8>]) -> CorpusResult<()> {
@@ -2717,5 +2881,30 @@ mod tests {
             read_indices(&root, &buffers, 0).expect("sparse index decode"),
             [0, 5, 2]
         );
+    }
+
+    #[test]
+    fn perspective_camera_rejects_far_plane_before_near_plane() {
+        let root = serde_json::json!({
+            "cameras": [{
+                "type": "perspective",
+                "perspective": { "yfov": 0.7, "znear": 1.0, "zfar": 0.5 }
+            }]
+        });
+
+        let error = decode_cameras(&root).expect_err("invalid camera depth range must reject");
+        assert!(error.to_string().contains("zfar must exceed znear"));
+    }
+
+    #[test]
+    fn embedded_buffer_profile_rejects_unknown_media_type_and_bad_base64() {
+        let media_error = decode_embedded_buffer_uri("data:text/plain;base64,AA==")
+            .expect_err("unknown embedded buffer media type must reject");
+        assert!(matches!(media_error, CorpusError::UnsupportedBufferUri(_)));
+
+        let base64_error =
+            decode_embedded_buffer_uri("data:application/octet-stream;base64,this-is-not-base64")
+                .expect_err("malformed embedded buffer payload must reject");
+        assert!(base64_error.to_string().contains("invalid base64"));
     }
 }

@@ -1263,6 +1263,7 @@ dependencies = [
 name = "gltf-corpus"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "meshopt",
  "serde",
  "serde_json",

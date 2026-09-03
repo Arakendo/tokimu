@@ -54,7 +54,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants with geometry accessors decoded | 10 / 10 selected | **100% of v1 selection** | All selected cases decode into bounded corpus-owned evidence |
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
-| Expansion variants structurally inspected and decoded | 5 / 5 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
+| Expansion variants structurally inspected and decoded | 6 / 6 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
 | Focused `gltf-corpus` tests | 47 / 47 | **100% of current tests** | 31 unit tests and 16 Khronos-selection integration tests |
 
 The official importer progress number is therefore:
@@ -474,6 +474,11 @@ Deliverables:
       `VertexColorTest.glb` retains finite `FLOAT VEC4` tangents, including the
       source handedness component, and `FLOAT VEC4` vertex colors without
       executing normal mapping or admitting renderer tangent semantics.
+- [x] Add an independent camera source-evidence witness: `Cameras.gltf`
+      retains perspective and orthographic parameters plus node references,
+      while active-camera selection and shared projection meaning remain
+      unclaimed. Its embedded buffer uses one exact bounded base64 data-URI
+      profile.
 - [x] Add the first animation-form expansion batch without changing the closed
       v1 denominator: `InterpolationTest.glb` preserves STEP, LINEAR, and
       CUBICSPLINE scale/rotation/translation source keys and cubic tangents.
@@ -505,16 +510,16 @@ Acceptance criteria:
 - [x] Structural validation remains headless and deterministic.
 
 The native `budget_observation` test reads source paths directly from both
-selection manifests and decodes all 15 variants under one allocation-request
+selection manifests and decodes all 16 variants under one allocation-request
 observer. After adding the fifth expansion witness, its debug observation on
 2026-09-02 was:
 
 | Metric | Observation | Corpus-local ceiling |
 | --- | ---: | ---: |
-| Vendored selected artifact bytes | 270,876 | 524,288 |
-| Decode allocation requests | 3,854 | 10,000 |
-| Decode requested bytes | 890,130 | 4,194,304 |
-| Decode elapsed time | 5.126 ms | 30 seconds |
+| Vendored selected artifact bytes | 275,152 | 524,288 |
+| Decode allocation requests | 3,986 | 10,000 |
+| Decode requested bytes | 910,882 | 4,194,304 |
+| Decode elapsed time | 6.245 ms | 30 seconds |
 
 These are coarse regression ceilings owned by this test corpus under ADR-0007,
 not portable importer-performance guarantees, allocator live-set measurements,
@@ -542,7 +547,9 @@ The following are currently unimplemented or explicitly deferred:
   source evidence; encoded image decoding and provider upload;
 - runtime animation sampling, skeleton/deformation execution, and morph-target
   evaluation beyond the admitted source-key, skin, and morph evidence;
-- cameras and lights from glTF;
+- active-camera selection, projection execution, and lights from glTF;
+  perspective/orthographic source parameters and node references are retained
+  only as importer evidence;
 - compression and mesh extensions beyond the admitted
   `EXT_meshopt_compression` profile, including Draco;
 - extension execution beyond the admitted `EXT_meshopt_compression` profile;

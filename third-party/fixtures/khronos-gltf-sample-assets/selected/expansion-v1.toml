@@ -86,3 +86,20 @@ capability = [
 reason = "Exercises independently authored FLOAT VEC4 tangent streams on two primitives and a FLOAT VEC4 COLOR_0 stream without admitting normal-map evaluation or renderer tangent semantics."
 expected = "source-structural-pass; bounded-tangent-and-color-source-evidence-decode-pass"
 source_sha256 = "58006bdcff8084339da0f6e24400160890638c16dbcb83c362ccaf150e8c6e10"
+
+[[case]]
+id = "cameras-gltf-embedded"
+logical_model = "Cameras"
+source = "Models/Cameras/glTF-Embedded/Cameras.gltf"
+dependencies = []
+dependency_sha256 = []
+capability = [
+    "gltf-json",
+    "embedded-buffer",
+    "perspective-camera-source-evidence",
+    "orthographic-camera-source-evidence",
+    "node-camera-reference",
+]
+reason = "Exercises independently authored perspective and orthographic camera parameters and their source node references without selecting an active camera or admitting a shared camera artifact."
+expected = "source-structural-pass; bounded-camera-source-evidence-decode-pass"
+source_sha256 = "155a7205235a111dd83ae61a66f82b48bec26dc5d70aa9f7982cdd68bddeaa29"
