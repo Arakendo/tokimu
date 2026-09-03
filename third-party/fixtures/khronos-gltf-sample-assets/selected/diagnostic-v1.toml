@@ -51,6 +51,14 @@ expected = "decode"
 witness = "decode::tests::sparse_index_accessor_decodes_over_explicit_base"
 
 [[case]]
+id = "supported-normalized-integer-color"
+kind = "supported"
+feature = "normalized unsigned integer COLOR_0 accessor"
+stage = "accessor-decode"
+expected = "decode"
+witness = "decode::tests::normalized_unsigned_byte_color_vec3_uses_opaque_alpha"
+
+[[case]]
 id = "differential-box-interleaved"
 kind = "differential"
 feature = "interleaved versus tightly packed accessor decoding"

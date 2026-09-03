@@ -32,7 +32,7 @@ The matrix describes capability evidence, not file-format conformance.
 
 The pinned repository-wide inventory contains 148 logical models and 333
 advertised source variants across 14 variant kinds. The executable selection
-contains 13 logical models and 14 source variants. The verifier reports these
+contains 16 logical models and 17 source variants. The verifier reports these
 as `16/148` logical-model and `17/333` source-variant coverage; passing decoder
 tests are never substituted for those repository-wide denominators.
 
@@ -94,6 +94,13 @@ handedness component. The same fixture independently exercises a `FLOAT VEC4`
 `COLOR_0` stream. Tangent retention does not execute normal mapping or admit a
 renderer tangent contract.
 
+Reduced accessor evidence also decodes normalized unsigned-byte and
+unsigned-short `VEC3`/`VEC4` `COLOR_0` values into the glTF-defined unit
+interval. `VEC3` receives opaque alpha and `VEC4` preserves normalized authored
+alpha. Integer colors without the required `normalized=true` declaration
+reject explicitly. This is source-storage decoding, not color-space or
+renderer material meaning.
+
 `Cameras.gltf` adds an independent perspective/orthographic source witness.
 The importer retains finite projection parameters and exact node-to-camera
 references, but it does not select an active camera, build projection matrices,
@@ -106,10 +113,10 @@ linear RGB color, nonnegative intensity, and node reference. Point and spot
 types reject explicitly; illumination, shadows, exposure, and renderer light
 bindings remain outside this importer evidence.
 
-`diagnostic-v1.toml` separately registers seven reduced or test-correlated
+`diagnostic-v1.toml` separately registers eight reduced or test-correlated
 diagnostic witnesses: three malformed-input rejections, one unsupported
-boundary, two supported sparse-storage cases, and one exact differential
-comparison. Each record is filterable
+boundary, two supported sparse-storage cases, one normalized-integer color
+case, and one exact differential comparison. Each record is filterable
 by evidence kind, importer-owned stop stage, and expected outcome. These test
 witnesses are not upstream source variants and do not enter either coverage
 denominator.

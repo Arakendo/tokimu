@@ -1996,19 +1996,38 @@ fn read_color_0(
         .get("type")
         .and_then(Value::as_str)
         .ok_or_else(|| invalid(format!("accessor {accessor_index} has no type")))?;
-    if component_type != COMPONENT_F32 || !matches!(accessor_type, "VEC3" | "VEC4") {
-        return Err(CorpusError::UnsupportedAccessor(format!(
-            "COLOR_0 accessor {accessor_index} must be FLOAT VEC3 or VEC4, got component {} {}",
-            component_type, accessor_type
-        )));
-    }
-    let colors = if accessor_type == "VEC3" {
-        read_f32_arrays::<3>(root, buffers, accessor_index, "COLOR_0", "VEC3")?
-            .into_iter()
-            .map(|value| [value[0], value[1], value[2], 1.0])
-            .collect()
-    } else {
-        read_f32_arrays::<4>(root, buffers, accessor_index, "COLOR_0", "VEC4")?
+    let normalized = match accessor.get("normalized") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            invalid(format!(
+                "COLOR_0 accessor {accessor_index} normalized flag is not Boolean"
+            ))
+        })?,
+    };
+    let colors = match (component_type, accessor_type, normalized) {
+        (COMPONENT_F32, "VEC3", false) => {
+            read_f32_arrays::<3>(root, buffers, accessor_index, "COLOR_0", "VEC3")?
+                .into_iter()
+                .map(|value| [value[0], value[1], value[2], 1.0])
+                .collect()
+        }
+        (COMPONENT_F32, "VEC4", false) => {
+            read_f32_arrays::<4>(root, buffers, accessor_index, "COLOR_0", "VEC4")?
+        }
+        (COMPONENT_U8 | COMPONENT_U16, "VEC3", true) => {
+            normalized_unsigned_colors::<3>(root, buffers, accessor_index, component_type)?
+                .into_iter()
+                .map(|value| [value[0], value[1], value[2], 1.0])
+                .collect()
+        }
+        (COMPONENT_U8 | COMPONENT_U16, "VEC4", true) => {
+            normalized_unsigned_colors::<4>(root, buffers, accessor_index, component_type)?
+        }
+        _ => {
+            return Err(CorpusError::UnsupportedAccessor(format!(
+                "COLOR_0 accessor {accessor_index} must be FLOAT VEC3/VEC4 without normalization or normalized unsigned-byte/unsigned-short VEC3/VEC4, got component {component_type} {accessor_type} normalized={normalized}"
+            )));
+        }
     };
     colors
         .into_iter()
@@ -2024,6 +2043,34 @@ fn read_color_0(
             Ok(color)
         })
         .collect()
+}
+
+fn normalized_unsigned_colors<const N: usize>(
+    root: &Value,
+    buffers: &[Vec<u8>],
+    accessor_index: usize,
+    component_type: u32,
+) -> CorpusResult<Vec<[f32; N]>> {
+    let accessor_type = if N == 3 { "VEC3" } else { "VEC4" };
+    let denominator = match component_type {
+        COMPONENT_U8 => f32::from(u8::MAX),
+        COMPONENT_U16 => f32::from(u16::MAX),
+        _ => unreachable!("caller constrains normalized color component type"),
+    };
+    read_unsigned_arrays::<N>(
+        root,
+        buffers,
+        accessor_index,
+        "COLOR_0",
+        accessor_type,
+        &[component_type],
+    )
+    .map(|colors| {
+        colors
+            .into_iter()
+            .map(|color| color.map(|component| component as f32 / denominator))
+            .collect()
+    })
 }
 
 fn read_scalar_f32(
@@ -2646,6 +2693,66 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(read_color_0(&root, &[bytes], 0).expect("COLOR_0"), [color]);
+    }
+
+    #[test]
+    fn normalized_unsigned_byte_color_vec3_uses_opaque_alpha() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":3}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5121,"normalized":true,
+                    "count":1,"type":"VEC3"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let colors = read_color_0(&root, &[vec![0, 128, 255]], 0).expect("COLOR_0");
+        assert_eq!(colors, [[0.0, 128.0 / 255.0, 1.0, 1.0]]);
+    }
+
+    #[test]
+    fn normalized_unsigned_short_color_vec4_preserves_alpha() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":8}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5123,"normalized":true,
+                    "count":1,"type":"VEC4"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+        let source = [0_u16, 16_384, 32_768, 65_535];
+        let bytes = source
+            .iter()
+            .flat_map(|component| component.to_le_bytes())
+            .collect::<Vec<_>>();
+
+        let colors = read_color_0(&root, &[bytes], 0).expect("COLOR_0");
+        assert_eq!(
+            colors,
+            [[0.0, 16_384.0 / 65_535.0, 32_768.0 / 65_535.0, 1.0,]]
+        );
+    }
+
+    #[test]
+    fn integer_color_requires_explicit_normalization() {
+        let root: Value = serde_json::from_str(
+            r#"{
+                "bufferViews":[{"buffer":0,"byteLength":3}],
+                "accessors":[{
+                    "bufferView":0,"componentType":5121,"count":1,"type":"VEC3"
+                }]
+            }"#,
+        )
+        .expect("fixture JSON");
+
+        let error = read_color_0(&root, &[vec![0, 128, 255]], 0)
+            .expect_err("unnormalized integer color must reject");
+        assert!(matches!(error, CorpusError::UnsupportedAccessor(_)));
+        assert!(error.to_string().contains("normalized=false"));
     }
 
     #[test]

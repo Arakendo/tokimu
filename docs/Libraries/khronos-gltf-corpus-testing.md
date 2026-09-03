@@ -56,7 +56,7 @@ implemented and pinned to Khronos `glTF-Sample-Assets` revision
 | Variants lowered into a shared first-party Tokimu model | 0 / 10 | **0%** | `DecodedModel` remains corpus-owned incubation evidence |
 | Focused GLB boundary examples | 2 | Not a corpus-coverage metric | `hello-glb` adapts a Khronos box into renderer-neutral `Mesh`; `hello-hole-punch` exercises local meshopt and animation evidence |
 | Expansion variants structurally inspected and decoded | 7 / 7 selected | **100% of expansion-v1** | Animation, skin, morph, tangent/color, camera/light, and embedded texture/material source evidence is retained; execution and provider realization are not claimed |
-| Focused `gltf-corpus` tests | 59 / 59 | **100% of current tests** | 39 unit tests, 19 Khronos-selection integration tests, and one resource-budget observation |
+| Focused `gltf-corpus` tests | 62 / 62 | **100% of current tests** | 42 unit tests, 19 Khronos-selection integration tests, and one resource-budget observation |
 
 The official importer progress number is therefore:
 
@@ -342,8 +342,9 @@ cargo test -p gltf-corpus
 
 The v1 decoder accepts triangle primitives with `FLOAT VEC3` positions,
 optional `FLOAT VEC3` normals, optional `FLOAT VEC2` `TEXCOORD_0` streams,
-optional `FLOAT VEC3` or `VEC4` `COLOR_0` streams, and unsigned scalar indices.
-RGB colors acquire the glTF-defined opaque alpha. It validates buffer-view bounds, byte offsets and
+optional `FLOAT` or normalized unsigned-byte/unsigned-short `VEC3`/`VEC4`
+`COLOR_0` streams, and unsigned scalar indices. RGB colors acquire the
+glTF-defined opaque alpha. It validates buffer-view bounds, byte offsets and
 strides, finite values, attribute counts, index ranges, triangle counts, and
 computed bounds. `BoxTextured` also verifies that a required external PNG can
 be pinned and retained as source evidence. The inspector records PBR
@@ -484,6 +485,9 @@ Deliverables:
       `VertexColorTest.glb` retains finite `FLOAT VEC4` tangents, including the
       source handedness component, and `FLOAT VEC4` vertex colors without
       executing normal mapping or admitting renderer tangent semantics.
+- [x] Decode reduced normalized unsigned-byte and unsigned-short `COLOR_0`
+      storage for `VEC3` and `VEC4`, including opaque-alpha expansion and
+      explicit rejection when integer storage omits `normalized=true`.
 - [x] Add an independent camera source-evidence witness: `Cameras.gltf`
       retains perspective and orthographic parameters plus node references,
       while active-camera selection and shared projection meaning remain
@@ -553,9 +557,9 @@ The following are currently unimplemented or explicitly deferred:
   vectors, and primitive-index unsigned scalars are admitted without canonical
   deformation or indexed-mesh meaning;
 - canonical indexed-mesh import beyond corpus-owned decoded evidence;
-- normalized-integer color streams; finite `FLOAT VEC4` source tangents are
-  retained, but normal-map evaluation and renderer tangent semantics remain
-  unimplemented;
+- normalized-integer color streams are retained as bounded source evidence;
+  color-space interpretation, normal-map evaluation, and renderer tangent
+  semantics remain unimplemented;
 - canonical scene and node hierarchy import;
 - canonical material, texture, sampler, and image lowering beyond bounded
   source evidence; encoded image decoding and provider upload;
@@ -582,9 +586,10 @@ source document, extension negotiation, external buffer acquisition, and
 accessor decode. This is diagnostic classification for this importer study,
 not a shared Tokimu asset-pipeline stage contract. The reduced diagnostic
 manifest registers malformed GLB framing and accessor ranges, unsupported
-required extensions, supported sparse integer/index storage, and the exact
-Box/BoxInterleaved differential witness. Reduced cases do not change the pinned
-Khronos variant or logical-model denominators.
+required extensions, supported sparse integer/index storage, normalized
+integer color storage, and the exact Box/BoxInterleaved differential witness.
+Reduced cases do not change the pinned Khronos variant or logical-model
+denominators.
 
 ## How To Expand The Corpus
 
